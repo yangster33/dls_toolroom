@@ -38,6 +38,7 @@
               :active="chipActive(symbol)"
               @activate="(item) => emit('activate', item)"
               @deactivate="emit('deactivate')"
+              @locate="(item) => emit('locate', item)"
             />
           </div>
 
@@ -51,6 +52,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import type { CalcStep, CalcSymbol } from '../calcTrace'
+import { flashElement, scrollToElement } from '../traceFlash'
 import SymbolChip from './SymbolChip.vue'
 
 const props = withDefaults(
@@ -66,11 +68,15 @@ const props = withDefaults(
 const emit = defineEmits<{
   activate: [symbol: CalcSymbol]
   deactivate: []
+  locate: [symbol: CalcSymbol]
 }>()
 
 const panelRef = ref<HTMLDetailsElement | null>(null)
 
-const summaryText = computed(() => `计算书（${props.steps.length} 步，点击展开）`)
+const summaryText = computed(() => {
+  const failCount = props.steps.filter((step) => step.pass === false).length
+  return `计算书（${props.steps.length} 步${failCount ? ` · ${failCount} 步不通过` : ''}，点击展开）`
+})
 
 function chipActive(symbol: CalcSymbol): boolean {
   return (
@@ -85,7 +91,8 @@ function openStep(key: string) {
   nextTick(() => {
     const target = document.getElementById(`calc-${key}`)
     if (target instanceof HTMLDetailsElement) target.open = true
-    target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    scrollToElement(target)
+    flashElement(target)
   })
 }
 

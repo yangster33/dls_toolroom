@@ -29,5 +29,23 @@ export function useSymbolLink() {
     )
   }
 
-  return { activeSymbol, isActive, activateSymbol, deactivate, chipActive }
+  function handleSymbolOver(event: Event) {
+    const target = event.target as HTMLElement | null
+    activeSymbol.value = target?.closest<HTMLElement>('[data-symbol]')?.dataset.symbol ?? ''
+  }
+
+  function handleSymbolOut(event: FocusEvent) {
+    const next = event.relatedTarget as HTMLElement | null
+    if (!next?.closest('[data-symbol]')) activeSymbol.value = ''
+  }
+
+  return {
+    activeSymbol,
+    isActive,
+    activateSymbol,
+    deactivate,
+    chipActive,
+    handleSymbolOver,
+    handleSymbolOut,
+  }
 }

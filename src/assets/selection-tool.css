@@ -146,6 +146,17 @@
   min-width: 0;
 }
 
+/* 右栏整条吸顶：左栏滚动时结论/计算书/校核仍可见；内容超高时右栏内部滚动 */
+.selection-tool .output-column {
+  position: sticky;
+  top: 4.5rem;
+  align-self: start;
+  max-height: calc(100vh - 5.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
 .selection-tool .panel {
   border: 1px solid var(--color-base-300);
   background-color: var(--color-base-100);
@@ -200,6 +211,7 @@
 }
 
 .selection-tool .field {
+  position: relative;
   display: block;
   min-width: 0;
 }
@@ -214,6 +226,7 @@
   justify-content: space-between;
   gap: 0.5rem;
   margin-bottom: 0.3rem;
+  padding-right: 1.15rem;
   font-size: 12px;
   line-height: 1.3;
   color: var(--text-muted);
@@ -287,6 +300,39 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+.selection-tool details.verdict > summary.verdict-top {
+  list-style: none;
+  cursor: pointer;
+}
+
+.selection-tool details.verdict > summary.verdict-top::-webkit-details-marker {
+  display: none;
+}
+
+.selection-tool details.verdict > summary.verdict-top::before {
+  content: '▸';
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--text-faint);
+}
+
+.selection-tool details.verdict[open] > summary.verdict-top::before {
+  content: '▾';
+}
+
+.selection-tool details.verdict > summary.verdict-top:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--color-primary) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.selection-tool .verdict-summary-value {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .selection-tool .verdict-kicker {
@@ -399,6 +445,31 @@
   padding: 0.65rem 0.8rem;
 }
 
+.selection-tool .warning-box > summary.warning-title {
+  list-style: none;
+  cursor: pointer;
+}
+
+.selection-tool .warning-box > summary.warning-title::-webkit-details-marker {
+  display: none;
+}
+
+.selection-tool .warning-box > summary.warning-title::before {
+  content: '▸';
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--color-warning);
+}
+
+.selection-tool .warning-box[open] > summary.warning-title::before {
+  content: '▾';
+}
+
+.selection-tool .warning-box > summary.warning-title:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--color-warning) 70%, transparent);
+  outline-offset: 2px;
+}
+
 .selection-tool .warning-title {
   display: flex;
   align-items: center;
@@ -450,9 +521,128 @@
 .selection-tool .field-note.is-warn {
   color: var(--color-warning);
 }
+
+/* 输入 → 计算书/校核 的定位按钮与菜单 */
+
+.trace-locator {
+  position: absolute;
+  top: -2px;
+  right: 0;
+  z-index: 2;
+}
+
+.trace-locator-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  color: var(--text-faint);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  opacity: 0.45;
+  transition:
+    opacity 120ms ease,
+    color 120ms ease;
+}
+
+.trace-locator-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.field:hover .trace-locator-btn,
+.unit-field:hover .trace-locator-btn,
+.trace-locator-btn:focus-visible {
+  color: var(--color-primary);
+  opacity: 1;
+}
+
+.trace-locator-btn:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--color-primary) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.trace-locator-menu {
+  position: fixed;
+  z-index: 1200;
+  max-height: 300px;
+  padding: 0.35rem;
+  overflow-y: auto;
+  background-color: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  box-shadow: 0 10px 24px color-mix(in oklab, var(--color-base-content) 18%, transparent);
+}
+
+.trace-locator-title {
+  margin: 0;
+  padding: 0.2rem 0.45rem 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-faint);
+  border-bottom: 1px dashed var(--color-base-300);
+}
+
+.trace-locator-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.42rem 0.45rem;
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: left;
+  color: var(--color-base-content);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.trace-locator-item:hover,
+.trace-locator-item:focus-visible {
+  background-color: color-mix(in oklab, var(--color-primary) 8%, var(--color-base-100));
+  outline: 0;
+}
+
+.trace-locator-kind {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-faint);
+}
+
+.trace-locator-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.trace-locator-menu .check-status {
+  flex: 0 0 auto;
+  font-size: 9px;
+}
+
+.calc-trace .check-status.is-info {
+  color: var(--text-faint);
+  background-color: var(--color-base-200);
+}
+
+@media (hover: none) {
+  .trace-locator-btn {
+    opacity: 0.8;
+  }
+}
+
 @media (max-width: 1080px) {
   .selection-tool .workbench {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .selection-tool .output-column {
+    position: static;
+    max-height: none;
+    overflow: visible;
   }
 }
 
@@ -467,5 +657,13 @@
 
   .selection-tool .verdict-section {
     font-size: 34px;
+  }
+}
+
+@media print {
+  .selection-tool .output-column {
+    position: static;
+    max-height: none;
+    overflow: visible;
   }
 }

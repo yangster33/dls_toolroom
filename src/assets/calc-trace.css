@@ -28,7 +28,7 @@
 
 .calc-trace .result-strip {
   position: sticky;
-  top: 4.5rem;
+  top: 0;
   z-index: 6;
   display: flex;
   align-items: center;
@@ -109,6 +109,31 @@
 }
 
 /* 校核明细卡片 */
+
+.calc-trace .check-panel > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.calc-trace .check-panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+.calc-trace .check-panel > summary::before {
+  content: '▸';
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--text-faint);
+}
+
+.calc-trace .check-panel[open] > summary::before {
+  content: '▾';
+}
+
+.calc-trace .check-panel > summary:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--color-primary) 70%, transparent);
+  outline-offset: 2px;
+}
 
 .calc-trace .check-list {
   display: flex;
@@ -252,6 +277,10 @@
   cursor: pointer;
   background: none;
   border: 0;
+}
+
+.calc-trace .check-link + .check-link {
+  margin-left: 0.75rem;
 }
 
 .calc-trace .check-link:hover {
@@ -512,4 +541,44 @@
 .calc-trace .is-symbol-active {
   outline: 2px solid color-mix(in oklab, var(--color-primary) 70%, transparent);
   outline-offset: 2px;
+}
+
+/* 定位目标短暂闪烁：用于输入 → 计算书/校核、chip → 输入 */
+
+.calc-trace .is-located {
+  animation: trace-locate-flash 1.2s ease-out;
+}
+
+@keyframes trace-locate-flash {
+  0% {
+    outline: 3px solid color-mix(in oklab, var(--color-primary) 85%, transparent);
+    outline-offset: 3px;
+    background-color: color-mix(in oklab, var(--color-primary) 12%, transparent);
+  }
+
+  100% {
+    outline: 2px solid transparent;
+    outline-offset: 3px;
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calc-trace .is-located {
+    animation: none;
+    outline: 2px solid color-mix(in oklab, var(--color-primary) 70%, transparent);
+    outline-offset: 3px;
+  }
+}
+
+@media (max-width: 1080px) {
+  .calc-trace .result-strip {
+    top: 4.5rem;
+  }
+}
+
+@media print {
+  .calc-trace .result-strip {
+    position: static;
+  }
 }

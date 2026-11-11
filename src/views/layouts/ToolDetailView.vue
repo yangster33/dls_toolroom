@@ -161,9 +161,11 @@ const toolNav = computed(() => {
   overflow-y: auto;
 }
 
-/* 电缆 / 蓄电池选型页用 window 滚动 + sticky 速览条，避免内部滚动容器吞掉 sticky */
+/* 选型页用 window 滚动 + sticky 速览条，避免内部滚动容器吞掉 sticky */
 .tool-detail-cable_sizing,
-.tool-detail-battery_sizing {
+.tool-detail-battery_sizing,
+.tool-detail-dc_power_cabinet,
+.tool-detail-hvac_cooling {
   overflow-y: visible;
 }
 

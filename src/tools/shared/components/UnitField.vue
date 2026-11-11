@@ -3,6 +3,7 @@
     <span class="unit-field-label">
       <span>{{ label }}</span>
       <span v-if="hint" class="unit-field-hint">{{ hint }}</span>
+      <TraceLocatorButton v-if="traceSymbol" :symbol="traceSymbol" />
     </span>
     <span class="unit-field-control">
       <input
@@ -22,9 +23,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, useAttrs, watch } from 'vue'
+import TraceLocatorButton from './TraceLocatorButton.vue'
 
 const model = defineModel<number>({ required: true })
+const attrs = useAttrs()
+
+const traceSymbol = computed(() => {
+  const symbol = attrs['data-symbol']
+  return typeof symbol === 'string' ? symbol : ''
+})
 
 withDefaults(
   defineProps<{
@@ -84,6 +92,7 @@ function handleBlur(event: Event) {
 
 <style scoped>
 .unit-field {
+  position: relative;
   display: block;
   min-width: 0;
 }
@@ -94,6 +103,7 @@ function handleBlur(event: Event) {
   justify-content: space-between;
   gap: 0.5rem;
   margin-bottom: 0.3rem;
+  padding-right: 1.15rem;
   font-size: 12px;
   line-height: 1.3;
   color: var(--text-muted);
