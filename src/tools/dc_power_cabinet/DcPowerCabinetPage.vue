@@ -404,8 +404,8 @@
           v-if="result"
           :value="result.installedNameplateA.toFixed(0)"
           unit="A 标称"
-          :badge="isSimple ? '简易' : ''"
-          :pass="result.overallPass"
+          :badge="badgeLabel"
+          :pass="effectivePass"
           :drivers="result.drivers"
         />
 
@@ -423,11 +423,11 @@
           v-if="result"
           id="verdict"
           class="verdict"
-          :class="result.overallPass ? 'is-pass' : 'is-review'"
+          :class="effectivePass ? 'is-pass' : 'is-review'"
         >
           <div class="verdict-top">
             <span class="verdict-kicker">RECTIFIER + DC DISTRIBUTION</span>
-            <span class="verdict-stamp">{{ result.overallPass ? 'PASS' : 'REVIEW' }}</span>
+            <span class="verdict-stamp">{{ effectivePass ? 'PASS' : 'REVIEW' }}</span>
           </div>
 
           <div class="verdict-main">
@@ -437,8 +437,13 @@
 
           <p class="verdict-spec">{{ specLabel }}</p>
           <p class="verdict-sub">
-            {{ result.overallPass ? '各项校核通过' : '存在需要复核的项' }} · 降额后可用
+            {{ effectivePass ? '各项校核通过' : '存在需要复核的项' }} · 降额后可用
             {{ result.installedEffectiveA.toFixed(0) }} A
+          </p>
+          <p v-if="confirmedCount" class="verdict-mode">
+            含 {{ confirmedCount }} 项人工确认：{{
+              confirmedLabels.join(' / ')
+            }}（原始不通过记录保留）
           </p>
           <p v-if="isSimple" class="verdict-mode">{{ simpleModeNote }}</p>
 
@@ -534,12 +539,13 @@
 
         <CheckList
           v-if="result"
-          :details="checkDetails"
+          :details="confirmedDetails"
           hint="CHECKS"
           :active-symbol="activeSymbol"
           @activate="activateSymbol"
           @deactivate="deactivate"
           @open-step="openCalcStep"
+          @toggle-confirm="toggleConfirm"
         />
 
         <details class="panel source-panel">
@@ -601,6 +607,7 @@ import { formatCheckLines, formatStepLines } from '@/tools/shared/report'
 import { useCopyText } from '@/tools/shared/useCopyText'
 import { useSymbolLink } from '@/tools/shared/useSymbolLink'
 import { useUiMode } from '@/tools/shared/useUiMode'
+import { useCheckConfirmations } from '@/tools/shared/useCheckConfirmations'
 import '@/assets/selection-tool.css'
 import {
   CABINET_HEIGHTS,
@@ -710,6 +717,13 @@ const checkDetails = computed(() => {
   if (!value) return []
   return buildDcCabinetCheckDetails({ ...form }, value)
 })
+const { confirmedDetails, effectivePass, confirmedCount, confirmedLabels, toggleConfirm } =
+  useCheckConfirmations(() => checkDetails.value, form)
+const badgeLabel = computed(() =>
+  [isSimple.value ? '简易' : '', confirmedCount.value ? `人工确认 ${confirmedCount.value}` : '']
+    .filter(Boolean)
+    .join(' · '),
+)
 const calcBookRef = ref<InstanceType<typeof CalcBook> | null>(null)
 
 function openCalcStep(key?: string) {
@@ -739,13 +753,16 @@ function buildReport(): string {
     `U 位：${value.requiredU}U / ${value.usableU * value.cabinetCount}U；模块槽位：${value.moduleSlots} / ${form.maxModulesPerCabinet * value.cabinetCount}`,
     `直流主断路器：${value.mainBreakerA} A；交流输入：${value.acInputPowerKw.toFixed(2)} kW / ${value.acInputCurrentA.toFixed(2)} A / ${value.acBreakerA} A`,
     `控制项：${value.drivers.join(' / ') || '—'}`,
-    `结论：${value.overallPass ? '各项校核通过' : '存在需要复核的项'}`,
+    `结论：${effectivePass.value ? '各项校核通过' : '存在需要复核的项'}` +
+      (confirmedCount.value
+        ? `（含 ${confirmedCount.value} 项人工确认：${confirmedLabels.value.join(' / ')}）`
+        : ''),
     '',
     '计算书：',
     ...formatStepLines(calcSteps.value),
     '',
     '校核明细：',
-    ...formatCheckLines(value.checks, { fail: '复核' }),
+    ...formatCheckLines(confirmedDetails.value, { fail: '复核' }),
     '',
     '注：柜体宽×深×高为工程建议，GB 51194 不规定柜体外形尺寸；正式设计应按现行标准、厂家型谱和注册电气工程师意见复核。',
   ]

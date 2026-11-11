@@ -11,6 +11,8 @@ export interface CheckLineSource {
   pass: boolean
   required: string
   actual: string
+  /** 已人工确认通过；原始 pass 可能仍为 false */
+  confirmed?: boolean
 }
 
 /** 逐步推导行：序号/标题/公式，再跟代入与结果。 */
@@ -29,8 +31,13 @@ export function formatCheckLines(
 ): string[] {
   const passLabel = labels.pass ?? '通过'
   const failLabel = labels.fail ?? '不通过'
-  return checks.map(
-    (check) =>
-      `- ${check.label}：${check.pass ? passLabel : failLabel}；要求 ${check.required}；实际 ${check.actual}`,
-  )
+  return checks.map((check) => {
+    const status =
+      check.confirmed && !check.pass
+        ? '人工确认通过（原不通过）'
+        : check.pass
+          ? passLabel
+          : failLabel
+    return `- ${check.label}：${status}；要求 ${check.required}；实际 ${check.actual}`
+  })
 }

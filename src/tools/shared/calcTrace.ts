@@ -59,6 +59,10 @@ export interface CheckDetail {
   substitution: string
   symbols: CalcSymbol[]
   why: string
+  /** 允许人工确认通过：仅建议/经验类校核；硬约束不设此标记 */
+  confirmable?: boolean
+  /** 已由用户人工确认通过（原始 pass 仍保留 false） */
+  confirmed?: boolean
   /** 关联计算书步骤的 key，如 "ampacity" */
   stepKey?: string
   /** 关联计算书步骤的显示名，如 "④ 载流量" */

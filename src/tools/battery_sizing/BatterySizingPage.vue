@@ -43,9 +43,7 @@
     <div v-if="isSimple" class="notice notice-simple">
       <PhInfo weight="fill" aria-hidden="true" />
       <p>
-        简易模式按 cosφ=0.9、η=0.95、η线=0.99、{{
-          SIMPLE_MODE_FIXED.ambientTempC
-        }}
+        简易模式按 cosφ=0.9、η=0.95、η线=0.99、{{ SIMPLE_MODE_FIXED.ambientTempC }}
         ℃、K=1.25（铅酸）计算，η_ah 按备电时长查表；低温电池室、需要厂家
         W/单体复核或调整终止电压校核时请切「专业」模式。
       </p>
@@ -367,8 +365,8 @@
           v-if="result"
           :value="result.configuredAh.toFixed(0)"
           unit="Ah"
-          :badge="isSimple ? '简易' : ''"
-          :pass="result.overallPass"
+          :badge="badgeLabel"
+          :pass="effectivePass"
           :drivers="result.drivers"
         />
 
@@ -386,7 +384,7 @@
           v-if="result"
           id="verdict"
           class="verdict"
-          :class="result.overallPass ? 'is-pass' : 'is-review'"
+          :class="effectivePass ? 'is-pass' : 'is-review'"
         >
           <div class="verdict-top">
             <span class="verdict-kicker">
@@ -394,7 +392,7 @@
                 result.batteryType === 'lead-acid' ? 'LEAD-ACID / 安时法初选' : 'LITHIUM / 能量法'
               }}
             </span>
-            <span class="verdict-stamp">{{ result.overallPass ? 'PASS' : 'REVIEW' }}</span>
+            <span class="verdict-stamp">{{ effectivePass ? 'PASS' : 'REVIEW' }}</span>
           </div>
 
           <div class="verdict-main">
@@ -404,8 +402,13 @@
 
           <p class="verdict-spec">{{ specLabel }}</p>
           <p class="verdict-sub">
-            {{ result.overallPass ? '各项校核通过' : '存在需要复核的项' }} · 预估备电
+            {{ effectivePass ? '各项校核通过' : '存在需要复核的项' }} · 预估备电
             {{ result.estimatedRuntimeMinutes.toFixed(0) }} min
+          </p>
+          <p v-if="confirmedCount" class="verdict-mode">
+            含 {{ confirmedCount }} 项人工确认：{{
+              confirmedLabels.join(' / ')
+            }}（原始不通过记录保留）
           </p>
           <p v-if="isSimple" class="verdict-mode">{{ simpleModeNote }}</p>
 
@@ -442,12 +445,13 @@
 
         <CheckList
           v-if="result"
-          :details="checkDetails"
+          :details="confirmedDetails"
           hint="CHECKS"
           :active-symbol="activeSymbol"
           @activate="activateSymbol"
           @deactivate="deactivate"
           @open-step="openCalcStep"
+          @toggle-confirm="toggleConfirm"
         />
 
         <div v-if="result && result.warnings.length" class="warning-box">
@@ -520,6 +524,7 @@ import { formatCheckLines, formatStepLines } from '@/tools/shared/report'
 import { useCopyText } from '@/tools/shared/useCopyText'
 import { useSymbolLink } from '@/tools/shared/useSymbolLink'
 import { useUiMode } from '@/tools/shared/useUiMode'
+import { useCheckConfirmations } from '@/tools/shared/useCheckConfirmations'
 import '@/assets/selection-tool.css'
 import {
   SIMPLE_MODE_FIXED,
@@ -675,6 +680,13 @@ const checkDetails = computed(() => {
   if (!value) return []
   return buildBatteryCheckDetails({ ...form }, value)
 })
+const { confirmedDetails, effectivePass, confirmedCount, confirmedLabels, toggleConfirm } =
+  useCheckConfirmations(() => checkDetails.value, form)
+const badgeLabel = computed(() =>
+  [isSimple.value ? '简易' : '', confirmedCount.value ? `人工确认 ${confirmedCount.value}` : '']
+    .filter(Boolean)
+    .join(' · '),
+)
 const calcBookRef = ref<InstanceType<typeof CalcBook> | null>(null)
 
 function openCalcStep(key?: string) {
@@ -703,13 +715,16 @@ function buildReport(): string {
       : `推荐配置：${value.unitAh.toFixed(0)} Ah · ${value.configuredEnergyKwh.toFixed(1)} kWh`,
     `预估备电：${value.estimatedRuntimeMinutes.toFixed(0)} min`,
     `控制项：${value.drivers.join(' / ') || '—'}`,
-    `结论：${value.overallPass ? '各项校核通过' : '存在需要复核的项'}`,
+    `结论：${effectivePass.value ? '各项校核通过' : '存在需要复核的项'}` +
+      (confirmedCount.value
+        ? `（含 ${confirmedCount.value} 项人工确认：${confirmedLabels.value.join(' / ')}）`
+        : ''),
     '',
     '计算书：',
     ...formatStepLines(calcSteps.value),
     '',
     '校核明细：',
-    ...formatCheckLines(value.checks, { fail: '复核' }),
+    ...formatCheckLines(confirmedDetails.value, { fail: '复核' }),
     '',
     '注：本计算书为方案初选，正式设计应按现行标准、厂家放电表及注册电气工程师意见复核。',
   ]

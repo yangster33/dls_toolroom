@@ -441,8 +441,8 @@
           v-if="result"
           :value="result.requiredCapacityKw.toFixed(1)"
           unit="kW"
-          :badge="isSimple ? '简易' : ''"
-          :pass="result.overallPass"
+          :badge="badgeLabel"
+          :pass="effectivePass"
           :drivers="result.drivers"
         />
 
@@ -460,11 +460,11 @@
           v-if="result"
           id="verdict"
           class="verdict"
-          :class="result.overallPass ? 'is-pass' : 'is-review'"
+          :class="effectivePass ? 'is-pass' : 'is-review'"
         >
           <div class="verdict-top">
             <span class="verdict-kicker">COOLING LOAD / 设备所需制冷量</span>
-            <span class="verdict-stamp">{{ result.overallPass ? 'PASS' : 'REVIEW' }}</span>
+            <span class="verdict-stamp">{{ effectivePass ? 'PASS' : 'REVIEW' }}</span>
           </div>
 
           <div class="verdict-main">
@@ -482,6 +482,11 @@
             计算冷负荷 {{ result.totalLoadKw.toFixed(1) }} kW · 设计冷负荷
             {{ result.designLoadKw.toFixed(1) }} kW · 显冷量
             {{ result.sensibleLoadKw.toFixed(1) }} kW
+          </p>
+          <p v-if="confirmedCount" class="verdict-mode">
+            含 {{ confirmedCount }} 项人工确认：{{
+              confirmedLabels.join(' / ')
+            }}（原始不通过记录保留）
           </p>
           <p v-if="isSimple" class="verdict-mode">{{ simpleModeNote }}</p>
 
@@ -567,12 +572,13 @@
 
         <CheckList
           v-if="result"
-          :details="checkDetails"
+          :details="confirmedDetails"
           hint="CHECKS"
           :active-symbol="activeSymbol"
           @activate="activateSymbol"
           @deactivate="deactivate"
           @open-step="openCalcStep"
+          @toggle-confirm="toggleConfirm"
         />
 
         <details class="panel source-panel">
@@ -634,6 +640,7 @@ import { formatCheckLines, formatStepLines } from '@/tools/shared/report'
 import { useCopyText } from '@/tools/shared/useCopyText'
 import { useSymbolLink } from '@/tools/shared/useSymbolLink'
 import { useUiMode } from '@/tools/shared/useUiMode'
+import { useCheckConfirmations } from '@/tools/shared/useCheckConfirmations'
 import '@/assets/selection-tool.css'
 import {
   AC_UNIT_TYPE_OPTIONS,
@@ -775,6 +782,13 @@ const checkDetails = computed(() => {
   if (!value) return []
   return buildHvacCheckDetails({ ...form }, value)
 })
+const { confirmedDetails, effectivePass, confirmedCount, confirmedLabels, toggleConfirm } =
+  useCheckConfirmations(() => checkDetails.value, form)
+const badgeLabel = computed(() =>
+  [isSimple.value ? '简易' : '', confirmedCount.value ? `人工确认 ${confirmedCount.value}` : '']
+    .filter(Boolean)
+    .join(' · '),
+)
 const calcBookRef = ref<InstanceType<typeof CalcBook> | null>(null)
 
 function openCalcStep(key?: string) {
@@ -846,13 +860,16 @@ function buildReport(): string {
     `运行冷量：${value.runningCapacityKw.toFixed(1)} kW；故障后可用：${value.faultCapacityKw.toFixed(1)} kW`,
     `单台负载率：${(value.unitLoadRate * 100).toFixed(1)}%`,
     `控制项：${value.drivers.join(' / ') || '—'}`,
-    `结论：${value.overallPass ? '各项校核通过' : '存在需要复核的项'}`,
+    `结论：${effectivePass.value ? '各项校核通过' : '存在需要复核的项'}` +
+      (confirmedCount.value
+        ? `（含 ${confirmedCount.value} 项人工确认：${confirmedLabels.value.join(' / ')}）`
+        : ''),
     '',
     '计算书：',
     ...formatStepLines(calcSteps.value),
     '',
     '校核明细：',
-    ...formatCheckLines(checkDetails.value, { fail: '复核' }),
+    ...formatCheckLines(confirmedDetails.value, { fail: '复核' }),
   )
 
   if (value.warnings.length) {

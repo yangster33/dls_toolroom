@@ -623,8 +623,8 @@
         <ResultStrip
           v-if="result"
           :value="`${formatSection(result.selectedSection)} mm² / 相`"
-          :badge="isSimple ? '简易' : ''"
-          :pass="result.overallPass"
+          :badge="badgeLabel"
+          :pass="effectivePass"
           :drivers="result.drivers"
         />
 
@@ -642,11 +642,11 @@
           v-if="result"
           id="verdict"
           class="verdict"
-          :class="result.overallPass ? 'is-pass' : 'is-review'"
+          :class="effectivePass ? 'is-pass' : 'is-review'"
         >
           <div class="verdict-top">
             <span class="verdict-kicker">推荐方案 / PRELIMINARY</span>
-            <span class="verdict-stamp">{{ result.overallPass ? 'PASS' : 'REVIEW' }}</span>
+            <span class="verdict-stamp">{{ effectivePass ? 'PASS' : 'REVIEW' }}</span>
           </div>
 
           <div class="verdict-main">
@@ -665,6 +665,12 @@
           </p>
 
           <p class="verdict-why">{{ verdictWhy }}</p>
+
+          <p v-if="confirmedCount" class="verdict-mode">
+            含 {{ confirmedCount }} 项人工确认：{{
+              confirmedLabels.join(' / ')
+            }}（原始不通过记录保留）
+          </p>
 
           <p v-if="isSimple" class="verdict-mode">{{ simpleModeNote }}</p>
 
@@ -705,11 +711,12 @@
 
         <CheckList
           v-if="result"
-          :details="checkDetails"
+          :details="confirmedDetails"
           :active-symbol="activeSymbol"
           @activate="activateSymbol"
           @deactivate="deactivate"
           @open-step="openCalcStep"
+          @toggle-confirm="toggleConfirm"
         />
 
         <details class="panel source-panel">
@@ -770,6 +777,7 @@ import { formatCheckLines } from '@/tools/shared/report'
 import { useCopyText } from '@/tools/shared/useCopyText'
 import { useSymbolLink } from '@/tools/shared/useSymbolLink'
 import { useUiMode } from '@/tools/shared/useUiMode'
+import { useCheckConfirmations } from '@/tools/shared/useCheckConfirmations'
 import '@/assets/selection-tool.css'
 import {
   AMPACITY_DATA_NOTE,
@@ -881,6 +889,13 @@ const checkDetails = computed(() => {
       : detail,
   )
 })
+const { confirmedDetails, effectivePass, confirmedCount, confirmedLabels, toggleConfirm } =
+  useCheckConfirmations(() => checkDetails.value, form)
+const badgeLabel = computed(() =>
+  [isSimple.value ? '简易' : '', confirmedCount.value ? `人工确认 ${confirmedCount.value}` : '']
+    .filter(Boolean)
+    .join(' · '),
+)
 const calcBookRef = ref<InstanceType<typeof CalcBook> | null>(null)
 
 function openCalcStep(key?: string) {
@@ -983,9 +998,12 @@ const verdictWhy = computed(() => {
     `热稳定要求至少 ${value.shortCircuitMinSection.toFixed(1)} mm²`,
     protectionText,
   ]
-  const conclusion = value.overallPass
-    ? `各项校核通过，最终取 ${formatSection(value.selectedSection)} mm²。`
-    : `存在未通过项，当前方案为 ${formatSection(value.selectedSection)} mm²，需调整参数。`
+  const confirmedText = confirmedCount.value
+    ? `；含 ${confirmedCount.value} 项人工确认：${confirmedLabels.value.join(' / ')}`
+    : ''
+  const conclusion = effectivePass.value
+    ? `各项校核通过${confirmedText}，最终取 ${formatSection(value.selectedSection)} mm²。`
+    : `存在未通过项${confirmedText}，当前方案为 ${formatSection(value.selectedSection)} mm²，需调整参数。`
   return `${parts.join('；')}。${conclusion}`
 })
 
@@ -1057,10 +1075,13 @@ function buildReport(): string {
       : [
           `电机启动压降：${value.startingVoltageDropPercent === null ? '未校核' : value.startingVoltageDropPercent.toFixed(2) + ' %'}`,
         ]),
-    `结论：${value.overallPass ? '各项校核通过' : '存在未通过项，需调整参数'}`,
+    `结论：${effectivePass.value ? '各项校核通过' : '存在未通过项，需调整参数'}` +
+      (confirmedCount.value
+        ? `（含 ${confirmedCount.value} 项人工确认：${confirmedLabels.value.join(' / ')}）`
+        : ''),
     '',
     '校核明细：',
-    ...formatCheckLines(value.checks),
+    ...formatCheckLines(confirmedDetails.value),
     '',
     '注：本计算书为方案初选，施工图应由注册电气工程师按现行标准及厂家数据复核。',
   ]

@@ -183,6 +183,7 @@ export function buildHvacCheckDetails(
     actual: marginCheck?.actual ?? `${fmt(designMarginPct, 0)}%`,
     pass: marginPass,
     controlling: false,
+    confirmable: true,
     margin: marginString,
     formula: input.redundancy === 'none' ? 'K_margin ≥ 15%（无备份）' : '有备用台数时可放宽',
     substitution:
@@ -229,6 +230,7 @@ export function buildHvacCheckDetails(
     actual: areaCheck?.actual ?? `${fmt(areaActual, 0)} W/m²`,
     pass: areaPass,
     controlling: false,
+    confirmable: true,
     margin: areaMargin,
     formula: 'q_A,actual = Q_total × 1000 / A',
     substitution: `${fmt(result.totalLoadKw, 1)} × 1000 / ${fmt(result.areaM2, 0)} = ${fmt(areaActual, 0)} W/m²`,

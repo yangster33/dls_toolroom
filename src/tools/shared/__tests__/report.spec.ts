@@ -48,4 +48,18 @@ describe('formatCheckLines', () => {
   it('可自定义结论用词', () => {
     expect(formatCheckLines(checks, { fail: '复核' })[1]).toContain('：复核；')
   })
+
+  it('人工确认项保留“原不通过”记录', () => {
+    expect(
+      formatCheckLines([
+        {
+          label: '面积指标',
+          pass: false,
+          confirmed: true,
+          required: '600~1200 W/m²',
+          actual: '372 W/m²',
+        },
+      ]),
+    ).toEqual(['- 面积指标：人工确认通过（原不通过）；要求 600~1200 W/m²；实际 372 W/m²'])
+  })
 })

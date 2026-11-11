@@ -366,6 +366,7 @@ export function buildCheckDetails(
       actual: `${fmt(result.startingVoltageDropPercent, 2)} %`,
       pass: result.startingPass,
       controlling: false,
+      confirmable: true,
       margin: startingMargin,
       formula: `ΔU_start ≤ ${fmt(input.allowedStartingDropPercent, 1)}%`,
       substitution: `ΔU_start = ${fmt(result.startingVoltageDropPercent, 2)}%`,
