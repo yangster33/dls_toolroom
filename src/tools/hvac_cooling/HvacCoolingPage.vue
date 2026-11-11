@@ -43,7 +43,14 @@
     </div>
 
     <div class="workbench">
-      <div class="input-column">
+      <div
+        ref="inputColumnRef"
+        class="input-column"
+        @mouseover="handleSymbolOver"
+        @mouseleave="activeSymbol = ''"
+        @focusin="handleSymbolOver"
+        @focusout="handleSymbolOut"
+      >
         <div v-if="isSimple" class="notice notice-simple">
           <PhInfo weight="fill" aria-hidden="true" />
           <p>
@@ -324,7 +331,10 @@
               data-symbol="redundancy"
               :class="{ 'is-symbol-active': isActive('redundancy') }"
             >
-              <span class="field-label">冗余方式</span>
+              <span class="field-label">
+                冗余方式
+                <TraceLocatorButton symbol="redundancy" />
+              </span>
               <select v-model="form.redundancy" class="select select-bordered select-sm w-full">
                 <option value="none">无备份</option>
                 <option value="n+1">N+1（1 台备用）</option>
@@ -436,7 +446,7 @@
         </section>
       </div>
 
-      <aside class="output-column">
+      <aside class="output-column" tabindex="0" aria-label="结果、计算书与校核明细">
         <ResultStrip
           v-if="result"
           :value="result.requiredCapacityKw.toFixed(1)"
@@ -454,18 +464,21 @@
           :active-symbol="activeSymbol"
           @activate="activateSymbol"
           @deactivate="deactivate"
+          @locate="locateSymbol"
         />
 
-        <div
+        <details
           v-if="result"
           id="verdict"
           class="verdict"
+          open
           :class="effectivePass ? 'is-pass' : 'is-review'"
         >
-          <div class="verdict-top">
+          <summary class="verdict-top">
             <span class="verdict-kicker">COOLING LOAD / 设备所需制冷量</span>
+            <span class="verdict-summary-value">{{ result.requiredCapacityKw.toFixed(1) }} kW</span>
             <span class="verdict-stamp">{{ effectivePass ? 'PASS' : 'REVIEW' }}</span>
-          </div>
+          </summary>
 
           <div class="verdict-main">
             <span class="verdict-section">{{ result.requiredCapacityKw.toFixed(1) }}</span>
@@ -516,7 +529,7 @@
               <strong>{{ result.faultCapacityKw.toFixed(1) }} kW</strong>
             </div>
           </div>
-        </div>
+        </details>
 
         <div v-else class="panel empty-result">
           <PhWarningCircle aria-hidden="true" />
@@ -526,7 +539,7 @@
         <details v-if="result && result.warnings.length" class="warning-box">
           <summary class="warning-title">
             <PhWarningCircle weight="fill" aria-hidden="true" />
-            需要注意（{{ result.warnings.length }} 条，点击展开）
+            需要注意（{{ result.warnings.length }} 条）
           </summary>
           <ul>
             <li v-for="(warning, index) in result.warnings" :key="index">{{ warning }}</li>
@@ -572,6 +585,7 @@
 
         <CheckList
           v-if="result"
+          ref="checkListRef"
           :details="confirmedDetails"
           hint="CHECKS"
           :active-symbol="activeSymbol"
@@ -579,6 +593,7 @@
           @deactivate="deactivate"
           @open-step="openCalcStep"
           @toggle-confirm="toggleConfirm"
+          @locate="locateSymbol"
         />
 
         <details class="panel source-panel">
@@ -632,6 +647,7 @@ import { getToolById } from '../toolData'
 import AssumptionCard from '@/tools/shared/components/AssumptionCard.vue'
 import CalcBook from '@/tools/shared/components/CalcBook.vue'
 import CheckList from '@/tools/shared/components/CheckList.vue'
+import TraceLocatorButton from '@/tools/shared/components/TraceLocatorButton.vue'
 import ModeSwitch from '@/tools/shared/components/ModeSwitch.vue'
 import ParamDocs from '@/tools/shared/components/ParamDocs.vue'
 import ResultStrip from '@/tools/shared/components/ResultStrip.vue'
@@ -641,6 +657,8 @@ import { useCopyText } from '@/tools/shared/useCopyText'
 import { useSymbolLink } from '@/tools/shared/useSymbolLink'
 import { useUiMode } from '@/tools/shared/useUiMode'
 import { useCheckConfirmations } from '@/tools/shared/useCheckConfirmations'
+import type { CalcSymbol } from '@/tools/shared/calcTrace'
+import { provideTraceNavigation, useTraceNavigation } from '@/tools/shared/useTraceNavigation'
 import '@/assets/selection-tool.css'
 import {
   AC_UNIT_TYPE_OPTIONS,
@@ -669,7 +687,9 @@ const { uiMode, isSimple, setUiMode, reset } = useUiMode<HvacCoolingInput>({
   getForm: () => ({ ...form }),
   setForm: (next) => Object.assign(form, next),
 })
-const { activeSymbol, isActive, activateSymbol, deactivate } = useSymbolLink()
+const inputColumnRef = ref<HTMLElement | null>(null)
+const { activeSymbol, isActive, activateSymbol, deactivate, handleSymbolOver, handleSymbolOut } =
+  useSymbolLink()
 const { copied, copy } = useCopyText()
 
 const result = computed(() => calculateHvacCooling({ ...form }))
@@ -790,6 +810,21 @@ const badgeLabel = computed(() =>
     .join(' · '),
 )
 const calcBookRef = ref<InstanceType<typeof CalcBook> | null>(null)
+const checkListRef = ref<InstanceType<typeof CheckList> | null>(null)
+
+const traceNavigation = useTraceNavigation({
+  inputRoot: () => inputColumnRef.value,
+  calcBook: () => calcBookRef.value,
+  checkList: () => checkListRef.value,
+  steps: () => calcSteps.value,
+  checks: () => checkDetails.value,
+  activeSymbol,
+})
+provideTraceNavigation(traceNavigation)
+
+function locateSymbol(symbol: CalcSymbol) {
+  if (symbol.inputSymbol) traceNavigation.locateInput(symbol.inputSymbol)
+}
 
 function openCalcStep(key?: string) {
   if (key) calcBookRef.value?.openStep(key)

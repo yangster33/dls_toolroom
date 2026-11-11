@@ -50,7 +50,14 @@
     </div>
 
     <div class="workbench">
-      <div class="input-column">
+      <div
+        ref="inputColumnRef"
+        class="input-column"
+        @mouseover="handleSymbolOver"
+        @mouseleave="activeSymbol = ''"
+        @focusin="handleSymbolOver"
+        @focusout="handleSymbolOut"
+      >
         <section class="panel">
           <div class="panel-head">
             <span class="panel-no">01</span>
@@ -236,6 +243,7 @@
                 <span class="field-label">
                   单体规格
                   <span class="field-hint">串联单元</span>
+                  <TraceLocatorButton symbol="cellVoltage" />
                 </span>
                 <select v-model="form.cellVoltage" class="select select-bordered select-sm w-full">
                   <option :value="2">2 V 单体</option>
@@ -360,7 +368,7 @@
         </section>
       </div>
 
-      <aside class="output-column">
+      <aside class="output-column" tabindex="0" aria-label="结果、计算书与校核明细">
         <ResultStrip
           v-if="result"
           :value="result.configuredAh.toFixed(0)"
@@ -378,22 +386,25 @@
           :active-symbol="activeSymbol"
           @activate="activateSymbol"
           @deactivate="deactivate"
+          @locate="locateSymbol"
         />
 
-        <div
+        <details
           v-if="result"
           id="verdict"
           class="verdict"
+          open
           :class="effectivePass ? 'is-pass' : 'is-review'"
         >
-          <div class="verdict-top">
+          <summary class="verdict-top">
             <span class="verdict-kicker">
               {{
                 result.batteryType === 'lead-acid' ? 'LEAD-ACID / 安时法初选' : 'LITHIUM / 能量法'
               }}
             </span>
+            <span class="verdict-summary-value">{{ result.configuredAh.toFixed(0) }} Ah</span>
             <span class="verdict-stamp">{{ effectivePass ? 'PASS' : 'REVIEW' }}</span>
-          </div>
+          </summary>
 
           <div class="verdict-main">
             <span class="verdict-section">{{ result.configuredAh.toFixed(0) }}</span>
@@ -436,7 +447,7 @@
               </strong>
             </div>
           </div>
-        </div>
+        </details>
 
         <div v-else class="panel empty-result">
           <PhWarningCircle aria-hidden="true" />
@@ -445,6 +456,7 @@
 
         <CheckList
           v-if="result"
+          ref="checkListRef"
           :details="confirmedDetails"
           hint="CHECKS"
           :active-symbol="activeSymbol"
@@ -452,17 +464,18 @@
           @deactivate="deactivate"
           @open-step="openCalcStep"
           @toggle-confirm="toggleConfirm"
+          @locate="locateSymbol"
         />
 
-        <div v-if="result && result.warnings.length" class="warning-box">
-          <p class="warning-title">
+        <details v-if="result && result.warnings.length" class="warning-box">
+          <summary class="warning-title">
             <PhWarningCircle weight="fill" aria-hidden="true" />
-            需要注意
-          </p>
+            需要注意（{{ result.warnings.length }} 条）
+          </summary>
           <ul>
             <li v-for="(warning, index) in result.warnings" :key="index">{{ warning }}</li>
           </ul>
-        </div>
+        </details>
 
         <details class="panel source-panel">
           <summary>数据与依据</summary>
@@ -516,6 +529,7 @@ import { getToolById } from '../toolData'
 import AssumptionCard from '@/tools/shared/components/AssumptionCard.vue'
 import CalcBook from '@/tools/shared/components/CalcBook.vue'
 import CheckList from '@/tools/shared/components/CheckList.vue'
+import TraceLocatorButton from '@/tools/shared/components/TraceLocatorButton.vue'
 import ModeSwitch from '@/tools/shared/components/ModeSwitch.vue'
 import ParamDocs from '@/tools/shared/components/ParamDocs.vue'
 import ResultStrip from '@/tools/shared/components/ResultStrip.vue'
@@ -525,6 +539,8 @@ import { useCopyText } from '@/tools/shared/useCopyText'
 import { useSymbolLink } from '@/tools/shared/useSymbolLink'
 import { useUiMode } from '@/tools/shared/useUiMode'
 import { useCheckConfirmations } from '@/tools/shared/useCheckConfirmations'
+import type { CalcSymbol } from '@/tools/shared/calcTrace'
+import { provideTraceNavigation, useTraceNavigation } from '@/tools/shared/useTraceNavigation'
 import '@/assets/selection-tool.css'
 import {
   SIMPLE_MODE_FIXED,
@@ -549,7 +565,9 @@ const { uiMode, isSimple, setUiMode, reset } = useUiMode<BatterySizingInput>({
   getForm: () => ({ ...form }),
   setForm: (next) => Object.assign(form, next),
 })
-const { activeSymbol, isActive, activateSymbol, deactivate } = useSymbolLink()
+const inputColumnRef = ref<HTMLElement | null>(null)
+const { activeSymbol, isActive, activateSymbol, deactivate, handleSymbolOver, handleSymbolOut } =
+  useSymbolLink()
 const { copied, copy } = useCopyText()
 
 const result = computed(() => calculateBatterySizing({ ...form }))
@@ -688,6 +706,21 @@ const badgeLabel = computed(() =>
     .join(' · '),
 )
 const calcBookRef = ref<InstanceType<typeof CalcBook> | null>(null)
+const checkListRef = ref<InstanceType<typeof CheckList> | null>(null)
+
+const traceNavigation = useTraceNavigation({
+  inputRoot: () => inputColumnRef.value,
+  calcBook: () => calcBookRef.value,
+  checkList: () => checkListRef.value,
+  steps: () => calcSteps.value,
+  checks: () => checkDetails.value,
+  activeSymbol,
+})
+provideTraceNavigation(traceNavigation)
+
+function locateSymbol(symbol: CalcSymbol) {
+  if (symbol.inputSymbol) traceNavigation.locateInput(symbol.inputSymbol)
+}
 
 function openCalcStep(key?: string) {
   if (key) calcBookRef.value?.openStep(key)

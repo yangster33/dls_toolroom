@@ -49,6 +49,7 @@
 
     <div class="workbench">
       <div
+        ref="inputColumnRef"
         class="input-column"
         @mouseover="handleSymbolOver"
         @mouseleave="activeSymbol = ''"
@@ -345,6 +346,7 @@
                 <span class="field-label">
                   电缆间距
                   <span class="field-hint">按 B.52.18</span>
+                  <TraceLocatorButton symbol="s" />
                 </span>
                 <select
                   v-model="form.buriedSpacing"
@@ -516,6 +518,7 @@
               <span class="field-label">
                 断路器额定电流 In
                 <span class="field-hint">0 = 自动</span>
+                <TraceLocatorButton symbol="In" />
               </span>
               <input
                 v-model.number="form.breakerRatingA"
@@ -619,7 +622,7 @@
         </section>
       </div>
 
-      <aside class="output-column">
+      <aside class="output-column" tabindex="0" aria-label="结果、计算书与校核明细">
         <ResultStrip
           v-if="result"
           :value="`${formatSection(result.selectedSection)} mm² / 相`"
@@ -636,18 +639,23 @@
           :active-symbol="activeSymbol"
           @activate="activateSymbol"
           @deactivate="deactivate"
+          @locate="locateSymbol"
         />
 
-        <div
+        <details
           v-if="result"
           id="verdict"
           class="verdict"
+          open
           :class="effectivePass ? 'is-pass' : 'is-review'"
         >
-          <div class="verdict-top">
+          <summary class="verdict-top">
             <span class="verdict-kicker">推荐方案 / PRELIMINARY</span>
+            <span class="verdict-summary-value"
+              >{{ formatSection(result.selectedSection) }} mm²</span
+            >
             <span class="verdict-stamp">{{ effectivePass ? 'PASS' : 'REVIEW' }}</span>
-          </div>
+          </summary>
 
           <div class="verdict-main">
             <span class="verdict-section">{{ formatSection(result.selectedSection) }}</span>
@@ -692,31 +700,33 @@
               <strong>{{ formatSection(result.shortCircuitMinSection) }} mm²</strong>
             </div>
           </div>
-        </div>
+        </details>
 
         <div v-else class="panel empty-result">
           <PhWarningCircle aria-hidden="true" />
           <p>请输入有效的系统电压、负荷功率或电流、线路长度后查看选型结果。</p>
         </div>
 
-        <div v-if="result && result.warnings.length" class="warning-box">
-          <p class="warning-title">
+        <details v-if="result && result.warnings.length" class="warning-box">
+          <summary class="warning-title">
             <PhWarningCircle weight="fill" aria-hidden="true" />
-            需要注意
-          </p>
+            需要注意（{{ result.warnings.length }} 条）
+          </summary>
           <ul>
             <li v-for="(warning, index) in result.warnings" :key="index">{{ warning }}</li>
           </ul>
-        </div>
+        </details>
 
         <CheckList
           v-if="result"
+          ref="checkListRef"
           :details="confirmedDetails"
           :active-symbol="activeSymbol"
           @activate="activateSymbol"
           @deactivate="deactivate"
           @open-step="openCalcStep"
           @toggle-confirm="toggleConfirm"
+          @locate="locateSymbol"
         />
 
         <details class="panel source-panel">
@@ -769,6 +779,7 @@ import { getToolById } from '../toolData'
 import AssumptionCard from '@/tools/shared/components/AssumptionCard.vue'
 import CalcBook from '@/tools/shared/components/CalcBook.vue'
 import CheckList from '@/tools/shared/components/CheckList.vue'
+import TraceLocatorButton from '@/tools/shared/components/TraceLocatorButton.vue'
 import ModeSwitch from '@/tools/shared/components/ModeSwitch.vue'
 import ParamDocs from '@/tools/shared/components/ParamDocs.vue'
 import ResultStrip from '@/tools/shared/components/ResultStrip.vue'
@@ -778,6 +789,8 @@ import { useCopyText } from '@/tools/shared/useCopyText'
 import { useSymbolLink } from '@/tools/shared/useSymbolLink'
 import { useUiMode } from '@/tools/shared/useUiMode'
 import { useCheckConfirmations } from '@/tools/shared/useCheckConfirmations'
+import type { CalcSymbol } from '@/tools/shared/calcTrace'
+import { provideTraceNavigation, useTraceNavigation } from '@/tools/shared/useTraceNavigation'
 import '@/assets/selection-tool.css'
 import {
   AMPACITY_DATA_NOTE,
@@ -818,7 +831,9 @@ const { uiMode, isSimple, setUiMode, reset } = useUiMode<CableSizingInput>({
   setForm: (next) => Object.assign(form, cloneInput(next)),
   clone: cloneInput,
 })
-const { activeSymbol, isActive, activateSymbol, deactivate } = useSymbolLink()
+const inputColumnRef = ref<HTMLElement | null>(null)
+const { activeSymbol, isActive, activateSymbol, deactivate, handleSymbolOver, handleSymbolOut } =
+  useSymbolLink()
 const { copied, copy } = useCopyText()
 
 const result = computed(() => calculateCableSizing({ ...form }))
@@ -897,6 +912,21 @@ const badgeLabel = computed(() =>
     .join(' · '),
 )
 const calcBookRef = ref<InstanceType<typeof CalcBook> | null>(null)
+const checkListRef = ref<InstanceType<typeof CheckList> | null>(null)
+
+const traceNavigation = useTraceNavigation({
+  inputRoot: () => inputColumnRef.value,
+  calcBook: () => calcBookRef.value,
+  checkList: () => checkListRef.value,
+  steps: () => calcSteps.value,
+  checks: () => checkDetails.value,
+  activeSymbol,
+})
+provideTraceNavigation(traceNavigation)
+
+function locateSymbol(symbol: CalcSymbol) {
+  if (symbol.inputSymbol) traceNavigation.locateInput(symbol.inputSymbol)
+}
 
 function openCalcStep(key?: string) {
   if (key) calcBookRef.value?.openStep(key)
@@ -1029,16 +1059,6 @@ watch(
     }
   },
 )
-
-function handleSymbolOver(event: Event) {
-  const target = event.target as HTMLElement | null
-  activeSymbol.value = target?.closest<HTMLElement>('[data-symbol]')?.dataset.symbol ?? ''
-}
-
-function handleSymbolOut(event: FocusEvent) {
-  const next = event.relatedTarget as HTMLElement | null
-  if (!next?.closest('[data-symbol]')) activeSymbol.value = ''
-}
 
 function buildReport(): string {
   if (!result.value) return ''
