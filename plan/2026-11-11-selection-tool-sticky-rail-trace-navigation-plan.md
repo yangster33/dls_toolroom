@@ -2,7 +2,7 @@
 
 > 分支：`master`
 > 日期：2026-11-11
-> 状态：待实施
+> 状态：已实施（2026-11-11，提交见 §9）
 > 范围：工具 23 电缆 / 24 蓄电池 / 25 直流电源柜 / 26 空调
 > 约束：不改任何选型计算口径；只改右栏布局、折叠与输入/计算书/校核之间的导航
 
@@ -270,6 +270,48 @@ npm run build-only
 - 简易模式隐藏的字段不应出现在目标菜单；索引只从当前可见的 steps/checks 生成，定位时再检查可见性；
 - `details` 折叠与打印/复制报告的关系：复制报告走文本，不受折叠影响；打印需要 CSS 兜底。
 
-## 9. 实施记录
+## 9. 实施记录（2026-11-11）
 
-（实施后回填：提交号、与计划的差异、验证结果、未做项。）
+### 9.1 提交
+
+| # | 提交 | 内容 |
+|---|---|---|
+| 1 | `d2208e6` | 共用层：右栏吸顶/折叠样式、`useTraceIndex`、`useTraceNavigation`、`TraceLocatorButton`、`traceFlash`；`UnitField` 按 `data-symbol` 自动挂载定位按钮，`SymbolChip` 增加 `locate`；25/26 改为 window 滚动 |
+| 2 | `a204281` | 四个页面接入：结论改 `<details>`、校核/警告折叠、右栏吸顶、输入区 hover/focus 联动、定位菜单上下文、chip 回跳输入 |
+| 3 | `b212950` | 单测与 Playwright：索引/导航/定位菜单/`openCheck`，四工具吸顶、折叠、菜单、悬停高亮、chip 回跳与 1024 降级 |
+
+> 计划原列 6 个提交，实际按“共用层 / 页面接入 / 测试 / 文档”合并为 4 个，避免共用组件与页面在同一次提交里互相等待；
+> 每个提交都保持可编译、可回滚。
+
+### 9.2 与计划的差异
+
+1. **结论卡折叠方式**：没有引入新的 `SectionPanel`，直接把 `.verdict` 改成 `<details>`、`.verdict-top` 改成 `<summary>`，保留现有卡片视觉和 `#verdict` 锚点。
+2. **校核明细折叠**：`CheckList` 根节点改为 `<details>`，panel head 即 summary；摘要显示 `5 项 · 1 不通过 · 1 人工确认`，原 `hint` 降为 `title`。
+3. **警告折叠**：25/26 原本已有 `<details class="warning-box">`，统一到 `.warning-title` summary 样式；23/24 本轮补齐。
+4. **定位按钮挂载**：没有给 80 个字段逐个写按钮；`UnitField` 读取继承的 `data-symbol` 自动挂载，原生 `<label class="field">` / `div.field` 只补了 8 处（23 的 `s`/`In`、24 的 `cellVoltage`、25 的 `U_dc`/`redundancy`/`cabinetHeightMm`/`U_ac`、26 的 `redundancy`）。
+5. **定位菜单标签**：`TraceTarget.label` 只存纯标签（如 `⑤ 所需容量`、`面积指标`），菜单渲染时再加“计算书 / 校核”类型前缀，避免“校核 校核 面积指标”。
+6. **右栏滚动**：`ResultStrip` 在吸顶右栏内改为 `top: 0`；1080px 以下恢复 `top: 4.5rem`，右栏自身改为 static。
+7. **未做**：折叠状态 `localStorage` 记忆、计算书步骤 → 校核卡的反向按钮（本轮通过 chip 回跳输入已覆盖“计算书到输入”，未新增“步骤到校核”）。
+
+### 9.3 验证
+
+| 门禁 | 结果 |
+|---|---|
+| `npx vue-tsc --build` | 通过 |
+| `npx eslint src/tools/shared src/tools/cable_sizing src/tools/battery_sizing src/tools/dc_power_cabinet src/tools/hvac_cooling src/views/layouts/ToolDetailView.vue` | 通过 |
+| `npx vitest run` | 96 files / 1121 tests 通过 |
+| `npx vite build` | 通过 |
+| `npx playwright test e2e/selection-trace-navigation.spec.ts` | 2 tests 通过 |
+
+页面验证：
+
+- 1440×900：四个工具右栏 `position: sticky`，左栏滚动 900px 后右栏顶部仍在 120px 内；结论、校核面板可折叠；定位菜单可见、Esc 关闭；chip 点击后焦点回到 `[data-symbol="A"]` 输入框；
+- 1024×768：右栏 `position: static`，不吸顶、不内部滚动；
+- 视觉截图：`test-results/trace-locator-menu.png`、`test-results/trace-rail-1440.png`（本地验证产物，未入库）。
+
+### 9.4 未做 / 后续
+
+- 折叠状态记忆：如果用户希望“上次收起结论，下次仍收起”，再补 `localStorage`；
+- 计算书步骤 → 对应校核卡的反向入口：当前校核 → 计算书已存在，chip → 输入已存在；步骤 → 校核可按 `check.stepKey === step.key` 再加一个“查看校核”按钮；
+- 移动端折叠密度：1024 以下目前是普通单列，若手机端右栏过长，可进一步改成 tab。
+
