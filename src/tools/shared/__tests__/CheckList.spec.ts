@@ -1,7 +1,10 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { nextTick } from 'vue'
+import { describe, expect, it, vi } from 'vitest'
 import CheckList from '../components/CheckList.vue'
 import type { CheckDetail } from '../calcTrace'
+
+Element.prototype.scrollIntoView = vi.fn()
 
 function detail(overrides: Partial<CheckDetail> & Pick<CheckDetail, 'key' | 'label'>): CheckDetail {
   return {
@@ -56,5 +59,23 @@ describe('CheckList · 人工确认', () => {
     expect(wrapper.text()).toContain('人工确认')
     expect(wrapper.text()).toContain('已人工确认')
     expect(wrapper.find('.check-item').classes()).toContain('is-confirmed')
+  })
+
+  it('openCheck 展开校核面板并打开指定卡片', async () => {
+    const wrapper = mount(CheckList, {
+      props: {
+        details: [detail({ key: 'area-index', label: '面积指标', pass: false })],
+      },
+      attachTo: document.body,
+    })
+
+    const root = wrapper.element as HTMLDetailsElement
+    root.open = false
+    ;(wrapper.vm as unknown as { openCheck: (key: string) => void }).openCheck('area-index')
+    await nextTick()
+
+    expect(root.open).toBe(true)
+    expect(wrapper.find('#check-area-index').attributes('open')).toBeDefined()
+    wrapper.unmount()
   })
 })
