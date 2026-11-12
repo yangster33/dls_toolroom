@@ -28,6 +28,7 @@ import {
 export interface SheetGridOptions {
   doc: Ref<SheetDocument>
   selectedCellId: Ref<string | null>
+  selectedCellIds: Ref<string[]>
   selectedGridCell: ComputedRef<GridCell | null>
   isGridMode: ComputedRef<boolean>
   centerTab: Ref<'grid' | 'preview'>
@@ -36,7 +37,21 @@ export interface SheetGridOptions {
 }
 
 export function useSheetGrid(options: SheetGridOptions) {
-  const { doc, selectedCellId, selectedGridCell, isGridMode, centerTab, mutate, flash } = options
+  const {
+    doc,
+    selectedCellId,
+    selectedCellIds,
+    selectedGridCell,
+    isGridMode,
+    centerTab,
+    mutate,
+    flash,
+  } = options
+
+  function selectGridCell(id: string | null): void {
+    selectedCellId.value = id
+    selectedCellIds.value = id ? [id] : []
+  }
 
   function gridOf(): TitleBlockGrid | null {
     return doc.value.template.titleBlock.grid ?? null
@@ -68,7 +83,6 @@ export function useSheetGrid(options: SheetGridOptions) {
           row: index,
           rowSpan: bottomSpan,
           label: undefined,
-          field: undefined,
           text: undefined,
         })
         count += 1
@@ -91,7 +105,6 @@ export function useSheetGrid(options: SheetGridOptions) {
           col: index,
           colSpan: rightSpan,
           label: undefined,
-          field: undefined,
           text: undefined,
         })
         count += 1
@@ -126,7 +139,7 @@ export function useSheetGrid(options: SheetGridOptions) {
       normalizeGrid(grid, doc.value.template.titleBlock.width, doc.value.template.titleBlock.height)
       const cell = createGridCellAt(index, selected?.col ?? 0, 1, selected?.colSpan ?? 1)
       grid.cells.push(cell)
-      selectedCellId.value = cell.id
+      selectGridCell(cell.id)
       syncCellsFromGrid(doc.value.template)
       flash(split > 0 ? '已插入行并创建新单元格（跨行合并单元格已拆分）' : '已插入行并创建新单元格')
     })
@@ -149,7 +162,7 @@ export function useSheetGrid(options: SheetGridOptions) {
       normalizeGrid(grid, doc.value.template.titleBlock.width, doc.value.template.titleBlock.height)
       const cell = createGridCellAt(selected?.row ?? 0, index, selected?.rowSpan ?? 1, 1)
       grid.cells.push(cell)
-      selectedCellId.value = cell.id
+      selectGridCell(cell.id)
       syncCellsFromGrid(doc.value.template)
       flash(split > 0 ? '已插入列并创建新单元格（跨列合并单元格已拆分）' : '已插入列并创建新单元格')
     })
@@ -179,16 +192,10 @@ export function useSheetGrid(options: SheetGridOptions) {
     mutate(() => {
       const cell = createGridCellAt(row, col)
       grid.cells.push(cell)
-      selectedCellId.value = cell.id
+      selectGridCell(cell.id)
       syncCellsFromGrid(doc.value.template)
     })
     flash('已添加单元格')
-  }
-
-  function gridUpdateField(field: string, value: string): void {
-    mutate(() => {
-      doc.value.values[field] = value
-    })
   }
 
   function gridUpdateCellText(cellId: string, value: string, target: 'label' | 'text'): void {
@@ -212,7 +219,7 @@ export function useSheetGrid(options: SheetGridOptions) {
         flash(result.reason ?? '无法合并')
         return
       }
-      if (result.cell) selectedCellId.value = result.cell.id
+      if (result.cell) selectGridCell(result.cell.id)
       syncCellsFromGrid(doc.value.template)
     })
   }
@@ -228,7 +235,7 @@ export function useSheetGrid(options: SheetGridOptions) {
     }
     withGrid((gridValue) => {
       splitGridCell(gridValue, cellId)
-      selectedCellId.value = null
+      selectGridCell(null)
     }, '已拆分单元格')
   }
 
@@ -260,11 +267,10 @@ export function useSheetGrid(options: SheetGridOptions) {
       autoFitGridColumns(
         gridValue,
         doc.value.template.titleBlock.width,
-        doc.value.values,
         doc.value.template.styles.fontFamily,
         bodySize,
       )
-      autoFitGridRows(gridValue, doc.value.template.titleBlock.height, doc.value.values, bodySize)
+      autoFitGridRows(gridValue, doc.value.template.titleBlock.height, bodySize)
     }, '已按内容自适应')
   }
 
@@ -318,7 +324,7 @@ export function useSheetGrid(options: SheetGridOptions) {
         border: true,
       }
       grid.cells.push(cell)
-      selectedCellId.value = cell.id
+      selectGridCell(cell.id)
       syncCellsFromGrid(doc.value.template)
     })
   }
@@ -341,7 +347,6 @@ export function useSheetGrid(options: SheetGridOptions) {
           rowSpan: 1,
           colSpan: 1,
           label: current.label,
-          field: current.field,
           text: current.text,
           textStyle: current.textStyle,
           align: current.align,
@@ -355,7 +360,7 @@ export function useSheetGrid(options: SheetGridOptions) {
         colSpan: 1,
       }
       grid.cells.push(clone)
-      selectedCellId.value = clone.id
+      selectGridCell(clone.id)
       syncCellsFromGrid(doc.value.template)
     })
   }
@@ -376,7 +381,7 @@ export function useSheetGrid(options: SheetGridOptions) {
     mutate(() => {
       migrateToGrid(doc.value.template)
       syncCellsFromGrid(doc.value.template)
-      selectedCellId.value = null
+      selectGridCell(null)
       centerTab.value = 'grid'
       flash('已转换为网格模式')
     })
@@ -397,7 +402,6 @@ export function useSheetGrid(options: SheetGridOptions) {
     gridInsertColumn,
     gridDeleteColumn,
     gridAddCellAt,
-    gridUpdateField,
     gridUpdateCellText,
     gridMerge,
     gridSplit,

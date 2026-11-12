@@ -141,7 +141,7 @@
           />
           <template v-else>
             <span v-if="cell.label" class="cell-label">{{ cell.label }}</span>
-            <span v-if="cell.field || cell.text" class="cell-value">{{ cellValue(cell) }}</span>
+            <span v-if="cell.text" class="cell-value">{{ cellValue(cell) }}</span>
           </template>
         </div>
 
@@ -172,16 +172,16 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import type { GridCell, GridRange, SheetFieldValues, SheetTemplate } from './sheetTemplate'
+import type { GridCell, GridRange, SheetTemplate } from './sheetTemplate'
 
 const props = defineProps<{
   template: SheetTemplate
-  values: SheetFieldValues
   selectedCellId: string | null
 }>()
 
 const emit = defineEmits<{
   (e: 'select-cell', id: string | null): void
+  (e: 'select-cells', ids: string[]): void
   (e: 'begin-edit'): void
   (e: 'end-edit'): void
   (e: 'insert-row', index: number, position: 'above' | 'below'): void
@@ -197,7 +197,6 @@ const emit = defineEmits<{
   (e: 'auto-fit'): void
   (e: 'normalize'): void
   (e: 'add-cell-at', row: number, col: number): void
-  (e: 'update-field', field: string, value: string): void
   (e: 'update-cell-text', cellId: string, value: string, target: 'label' | 'text'): void
 }>()
 
@@ -297,22 +296,19 @@ function columnLabel(index: number): string {
 }
 
 function cellValue(cell: GridCell): string {
-  if (cell.field) return props.values[cell.field] ?? ''
-  return cell.text ?? ''
+  return cell.text ?? cell.label ?? ''
 }
 
 function cellTitle(cell: GridCell): string {
-  const parts = [cell.label, cell.field ? `字段：${cell.field}` : '', cellValue(cell)].filter(
-    Boolean,
+  return (
+    [cell.label ? `预设：${cell.label}` : '', cell.text ?? ''].filter(Boolean).join(' · ') ||
+    cell.id
   )
-  return parts.join(' · ') || cell.id
 }
 
 function startEdit(cell: GridCell, initialValue?: string, selectAll = true): void {
   editingCellId.value = cell.id
-  editingValue.value =
-    initialValue ??
-    (cell.field ? (props.values[cell.field] ?? '') : (cell.text ?? cell.label ?? ''))
+  editingValue.value = initialValue ?? cell.text ?? cell.label ?? ''
   nextTick(() => {
     const input = document.querySelector('.cell-editor') as HTMLInputElement | null
     if (!input) return
@@ -330,9 +326,7 @@ function commitEdit(): void {
   editingCellId.value = null
   editingValue.value = ''
   if (!cell) return
-  if (cell.field) {
-    emit('update-field', cell.field, value)
-  } else if (cell.text !== undefined) {
+  if (cell.text !== undefined || cell.label === undefined) {
     emit('update-cell-text', id, value, 'text')
   } else {
     emit('update-cell-text', id, value, 'label')
@@ -361,9 +355,27 @@ function isSelected(cell: GridCell): boolean {
   )
 }
 
+function selectedIds(): string[] {
+  const range = selection.value
+  return grid.value.cells
+    .filter(
+      (cell) =>
+        cell.row < range.row + range.rowSpan &&
+        cell.row + cell.rowSpan > range.row &&
+        cell.col < range.col + range.colSpan &&
+        cell.col + cell.colSpan > range.col,
+    )
+    .map((cell) => cell.id)
+}
+
+function emitSelection(): void {
+  emit('select-cells', selectedIds())
+}
+
 function selectCell(cell: GridCell): void {
   selection.value = { row: cell.row, col: cell.col, rowSpan: cell.rowSpan, colSpan: cell.colSpan }
   emit('select-cell', cell.id)
+  emitSelection()
 }
 
 function onCellDown(event: PointerEvent, cell: GridCell): void {
@@ -379,6 +391,8 @@ function onCellDown(event: PointerEvent, cell: GridCell): void {
       rowSpan: rowEnd - rowStart,
       colSpan: colEnd - colStart,
     }
+    emit('select-cell', cell.id)
+    emitSelection()
     tableRef.value?.focus()
     return
   }
@@ -401,6 +415,7 @@ function onCellEnter(cell: GridCell): void {
     rowSpan: rowEnd - rowStart,
     colSpan: colEnd - colStart,
   }
+  emitSelection()
 }
 
 function endDrag(): void {

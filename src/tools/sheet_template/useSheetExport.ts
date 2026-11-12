@@ -19,6 +19,7 @@ export interface SheetExportOptions {
   viewState: Ref<ViewState>
   activeTemplateKind: Ref<'gb' | 'simple' | 'minimal'>
   selectedCellId: Ref<string | null>
+  selectedCellIds: Ref<string[]>
   centerTab: Ref<'grid' | 'preview'>
   snapshot: () => SheetDocument
   mutate: (fn: () => void) => void
@@ -42,6 +43,7 @@ export function useSheetExport(options: SheetExportOptions) {
     viewState,
     activeTemplateKind,
     selectedCellId,
+    selectedCellIds,
     centerTab,
     snapshot,
     mutate,
@@ -55,7 +57,7 @@ export function useSheetExport(options: SheetExportOptions) {
 
   async function exportPng(): Promise<void> {
     try {
-      const svg = sheetToSvg(doc.value.template, doc.value.values, { viewState: viewState.value })
+      const svg = sheetToSvg(doc.value.template, { viewState: viewState.value })
       const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
       const url = URL.createObjectURL(svgBlob)
       const image = new Image()
@@ -106,7 +108,7 @@ export function useSheetExport(options: SheetExportOptions) {
   }
 
   function exportSvg(): void {
-    const svg = sheetToSvg(doc.value.template, doc.value.values, { viewState: viewState.value })
+    const svg = sheetToSvg(doc.value.template, { viewState: viewState.value })
     downloadBlob(
       new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }),
       `sheet-${doc.value.template.paper.size}-${doc.value.template.paper.orientation}.svg`,
@@ -117,7 +119,7 @@ export function useSheetExport(options: SheetExportOptions) {
   async function exportDxf(): Promise<void> {
     try {
       const { sheetToDxf } = await import('./sheetDxf')
-      const dxf = sheetToDxf(doc.value.template, doc.value.values, {
+      const dxf = sheetToDxf(doc.value.template, {
         viewState: viewState.value,
         textScale: dxfTextScale.value,
         calibrateTextHeight: dxfCalibrate.value,
@@ -143,6 +145,10 @@ export function useSheetExport(options: SheetExportOptions) {
     try {
       const text = await file.text()
       const parsed = JSON.parse(text) as unknown
+      if ((parsed as { schemaVersion?: number })?.schemaVersion !== 2) {
+        flash('旧版 JSON（schemaVersion 1 或更早）不再支持，请重新导出 v2 数据')
+        return
+      }
       const validator = await getDocumentValidator()
       if (!validator(parsed)) {
         const messages = (validator.errors ?? [])
@@ -153,12 +159,17 @@ export function useSheetExport(options: SheetExportOptions) {
         return
       }
       const imported = parsed as SheetDocument
+      if (imported.schemaVersion !== 2) {
+        flash('旧版 JSON（schemaVersion 1）不再支持，请使用 v2 数据')
+        return
+      }
       ensureTextStyles(imported.template)
       migrateToGrid(imported.template)
       syncCellsFromGrid(imported.template)
       mutate(() => {
         doc.value = imported
         selectedCellId.value = null
+        selectedCellIds.value = []
         centerTab.value = 'grid'
         activeTemplateKind.value = imported.template.id.startsWith('simple')
           ? 'simple'

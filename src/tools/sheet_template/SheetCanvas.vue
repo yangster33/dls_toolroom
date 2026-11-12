@@ -183,7 +183,7 @@
           "
           :dominant-baseline="baselineAttr(text.baseline)"
           :font-weight="text.bold ? 700 : 400"
-          :font-family="template.styles.fontFamily"
+          :font-family="text.fontFamily || template.styles.fontFamily"
           :data-semantic-id="text.semanticId"
           :data-name="text.name"
           :data-standard="text.standard"
@@ -266,7 +266,6 @@ import {
   type LayoutLine,
   type LayoutShape,
   type LayoutText,
-  type SheetFieldValues,
   type SheetTemplate,
   type TextVAlign,
 } from './sheetTemplate'
@@ -274,7 +273,6 @@ import { isGroupVisible, type ViewState } from './sheetView'
 
 const props = defineProps<{
   template: SheetTemplate
-  values: SheetFieldValues
   selectedCellId: string | null
   zoom: number
   showGrid: boolean
@@ -307,7 +305,7 @@ interface HoverState {
 }
 
 const svgRef = ref<SVGSVGElement | null>(null)
-const layout = computed(() => buildSheetLayout(props.template, props.values))
+const layout = computed(() => buildSheetLayout(props.template))
 const selectedCell = computed(
   () => layout.value.cells.find((cell) => cell.id === props.selectedCellId) ?? null,
 )
@@ -369,9 +367,9 @@ function shapeValue(shape: LayoutShape): string {
 }
 
 function cellValue(cell: LayoutCell): string {
-  const label = cell.label ? `标签：${cell.label}` : ''
-  const field = cell.field ? `字段：${cell.field}` : ''
-  return [label, field].filter(Boolean).join(' · ') || cell.id
+  const label = cell.label ? `预设：${cell.label}` : ''
+  const text = cell.text ? `文字：${cell.text}` : ''
+  return [label, text].filter(Boolean).join(' · ') || cell.id
 }
 
 function groupVisible(group: string | undefined): boolean {

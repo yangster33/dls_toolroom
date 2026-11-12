@@ -1,7 +1,7 @@
 /**
  * 图框图签页的编辑器状态与动作（从 SheetTemplatePage.vue 抽出）。
  *
- * 页面只保留模板；文档/历史/纸张/字体/字段/视图/快捷键/本地草稿都收在这里。
+ * 页面只保留模板；文档/历史/纸张/字体/视图/快捷键/本地草稿都收在这里。
  * 网格编辑与导出分别拆到 useSheetGrid / useSheetExport。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -9,7 +9,6 @@ import {
   createDefaultDocument,
   createTemplate,
   defaultMargins,
-  FIELD_DEFINITIONS,
   formatPaper,
   migrateToGrid,
   paperDimensions,
@@ -24,6 +23,7 @@ import {
   type SheetDocument,
   type SheetTemplate,
   type TextAlign,
+  type TextVAlign,
   type TitleBlockCell,
 } from './sheetTemplate'
 import {
@@ -35,19 +35,14 @@ import {
   type ViewGroup,
   type ViewState,
 } from './sheetView'
-import { alignOptions, fontPresets, paperSizes } from './sheetTemplateUi'
-import {
-  cellContentMode,
-  cellContentText,
-  setCellContentMode,
-  setCellContentText,
-  type CellContentMode,
-} from './sheetCellContent'
+import { alignOptions, fontPresets, paperSizes, valignOptions } from './sheetTemplateUi'
+import { cellPresetText, cellText, resetCellText, setCellText } from './sheetCellContent'
 import { useSheetStatus } from './useSheetStatus'
 import { useSheetGrid } from './useSheetGrid'
 import { useSheetExport } from './useSheetExport'
 
-const STORAGE_KEY = 'dls.sheet-template.v1'
+const STORAGE_KEY = 'dls.sheet-template.v2'
+const LEGACY_STORAGE_KEY = 'dls.sheet-template.v1'
 const VIEW_STATE_KEY = 'dls.sheet-template.view.v1'
 const DXF_SETTINGS_KEY = 'dls.sheet-template.dxf-settings'
 
@@ -57,6 +52,7 @@ export function useSheetEditor() {
   const doc = ref<SheetDocument>(createDefaultDocument('gb'))
   const activeTemplateKind = ref<'gb' | 'simple' | 'minimal'>('gb')
   const selectedCellId = ref<string | null>(null)
+  const selectedCellIds = ref<string[]>([])
   const zoom = ref(1)
   const fitMode = ref(true)
   const snapEnabled = ref(true)
@@ -73,7 +69,7 @@ export function useSheetEditor() {
   let saveTimer: number | undefined
   let viewSaveTimer: number | undefined
 
-  const issues = computed(() => validateTemplate(doc.value.template, doc.value.values))
+  const issues = computed(() => validateTemplate(doc.value.template))
   const errorCount = computed(
     () => issues.value.filter((issue) => issue.severity === 'error').length,
   )
@@ -97,9 +93,23 @@ export function useSheetEditor() {
   const editCell = computed<GridCell | TitleBlockCell | null>(
     () => selectedGridCell.value ?? selectedCell.value,
   )
-  const contentMode = computed<CellContentMode>(() => cellContentMode(editCell.value))
-  const contentText = computed(() => cellContentText(editCell.value, doc.value.values))
+  const selectedCells = computed<(GridCell | TitleBlockCell)[]>(() => {
+    const ids = new Set(selectedCellIds.value)
+    if (!ids.size) return editCell.value ? [editCell.value] : []
+    const gridCells = doc.value.template.titleBlock.grid?.cells
+    if (gridCells?.length) {
+      const matched = gridCells.filter((cell) => ids.has(cell.id))
+      if (matched.length) return matched
+    }
+    const absolute = titleBlockCells.value.filter((cell) => ids.has(cell.id))
+    if (absolute.length) return absolute
+    return editCell.value ? [editCell.value] : []
+  })
+  const isMultiSelection = computed(() => selectedCells.value.length > 1)
+  const contentText = computed(() => cellText(editCell.value))
+  const contentPreset = computed(() => cellPresetText(editCell.value))
   const selectedCellPosition = computed(() => {
+    if (isMultiSelection.value) return `已选 ${selectedCells.value.length} 个单元格`
     const gridCell = selectedGridCell.value
     if (gridCell) return `第 ${gridCell.row + 1} 行 · ${gridColumnName(gridCell.col)} 列`
     const cell = selectedCell.value
@@ -115,8 +125,6 @@ export function useSheetEditor() {
   )
   const zoomLabel = computed(() => (fitMode.value ? '适应' : `${Math.round(zoom.value * 100)}%`))
   const textStyleKeys = computed(() => Object.keys(doc.value.template.styles.textStyles))
-  const customFields = computed(() => doc.value.customFields ?? [])
-  const fieldDefinitions = computed(() => [...FIELD_DEFINITIONS, ...customFields.value])
   const fontPreset = computed(() => {
     if (fontCustom.value) return 'custom'
     return (
@@ -131,6 +139,13 @@ export function useSheetEditor() {
     { key: 'note', label: '注释', style: doc.value.template.styles.textStyles.note! },
     { key: 'label', label: '标签', style: doc.value.template.styles.textStyles.label! },
   ])
+  const cellFontFamily = computed(() => editCell.value?.fontFamily ?? '')
+  const cellFontSize = computed(() => editCell.value?.fontSize ?? '')
+  const cellBold = computed(() =>
+    editCell.value?.bold === undefined ? '' : editCell.value.bold ? '1' : '0',
+  )
+  const cellValign = computed(() => editCell.value?.valign ?? 'middle')
+  const cellBorder = computed(() => editCell.value?.border !== false)
 
   function gridColumnName(index: number): string {
     let value = index + 1
@@ -154,6 +169,31 @@ export function useSheetEditor() {
     fn()
   }
 
+  function applyToSelected(fn: (cell: GridCell | TitleBlockCell) => void): void {
+    const cells = selectedCells.value
+    if (!cells.length) return
+    mutate(() => {
+      for (const cell of cells) fn(cell)
+      syncCellsFromGrid(doc.value.template)
+    })
+  }
+
+  function selectCell(id: string | null): void {
+    selectedCellId.value = id
+    selectedCellIds.value = id ? [id] : []
+  }
+
+  function selectCells(ids: string[]): void {
+    selectedCellIds.value = ids
+    if (!ids.length) {
+      selectedCellId.value = null
+      return
+    }
+    if (!selectedCellId.value || !ids.includes(selectedCellId.value)) {
+      selectedCellId.value = ids[0] ?? null
+    }
+  }
+
   function setFontPreset(event: Event): void {
     const value = (event.target as HTMLSelectElement).value
     if (value === 'custom') {
@@ -164,77 +204,76 @@ export function useSheetEditor() {
     }
   }
 
-  function setContentMode(mode: CellContentMode): void {
-    const cell = editCell.value
-    if (!cell || contentMode.value === mode) return
-    mutate(() => {
-      const fallbackField = fieldDefinitions.value[0]?.key ?? 'projectName'
-      setCellContentMode(cell, mode, doc.value.values, fallbackField)
-      if (mode === 'field' && cell.field && doc.value.values[cell.field] === undefined) {
-        doc.value.values[cell.field] = ''
-      }
-      syncCellsFromGrid(doc.value.template)
-    })
-  }
-
   function setContentText(event: Event): void {
     const cell = editCell.value
-    if (!cell) return
-    const value = (event.target as HTMLInputElement).value
-    setCellContentText(cell, value)
+    if (!cell || isMultiSelection.value) return
+    setCellText(cell, (event.target as HTMLInputElement).value)
     syncCellsFromGrid(doc.value.template)
   }
 
-  function setCellField(event: Event): void {
+  function resetContentText(): void {
     const cell = editCell.value
     if (!cell) return
-    const value = (event.target as HTMLSelectElement).value
     mutate(() => {
-      if (!value) {
-        delete cell.field
-      } else {
-        cell.field = value
-        if (doc.value.values[value] === undefined) doc.value.values[value] = ''
-      }
+      resetCellText(cell)
       syncCellsFromGrid(doc.value.template)
     })
   }
 
-  function setFieldValue(event: Event): void {
-    const cell = editCell.value
-    if (!cell?.field) return
-    doc.value.values[cell.field] = (event.target as HTMLInputElement).value
+  function setCellFontFamily(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value
+    applyToSelected((cell) => {
+      cell.fontFamily = value || undefined
+    })
+  }
+
+  function setCellFontSize(event: Event): void {
+    const raw = (event.target as HTMLInputElement).value.trim()
+    const value = Number(raw)
+    applyToSelected((cell) => {
+      cell.fontSize = raw && Number.isFinite(value) && value > 0 ? value : undefined
+    })
+  }
+
+  function snapSelectedFontSize(): void {
+    applyToSelected((cell) => {
+      const style = doc.value.template.styles.textStyles[cell.textStyle ?? 'body']!
+      cell.fontSize = snapToSeries(cell.fontSize ?? style.fontSize)
+    })
+  }
+
+  function setCellBold(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value
+    applyToSelected((cell) => {
+      cell.bold = value === '' ? undefined : value === '1'
+    })
   }
 
   function setCellTextStyle(event: Event): void {
-    const cell = editCell.value
-    if (!cell) return
     const value = (event.target as HTMLSelectElement).value
-    mutate(() => {
+    applyToSelected((cell) => {
       cell.textStyle = value
-      syncCellsFromGrid(doc.value.template)
     })
   }
 
   function setCellAlign(align: TextAlign): void {
-    const cell = editCell.value
-    if (!cell) return
-    mutate(() => {
+    applyToSelected((cell) => {
       cell.align = align
-      syncCellsFromGrid(doc.value.template)
+    })
+  }
+
+  function setCellValign(valign: TextVAlign): void {
+    applyToSelected((cell) => {
+      cell.valign = valign
     })
   }
 
   function setCellBorder(event: Event): void {
-    const cell = editCell.value
-    if (!cell) return
     const checked = (event.target as HTMLInputElement).checked
-    mutate(() => {
+    applyToSelected((cell) => {
       cell.border = checked
-      syncCellsFromGrid(doc.value.template)
     })
   }
-
   function setPaper(size: PaperSize): void {
     mutate(() => {
       const orientation = doc.value.template.paper.orientation
@@ -363,7 +402,7 @@ export function useSheetEditor() {
     if (!previous) return
     future.value.push(snapshot())
     doc.value = previous
-    selectedCellId.value = null
+    selectCell(null)
     flash('已撤销')
   }
 
@@ -372,14 +411,14 @@ export function useSheetEditor() {
     if (!next) return
     history.value.push(snapshot())
     doc.value = next
-    selectedCellId.value = null
+    selectCell(null)
     flash('已重做')
   }
 
   function reset(): void {
     mutate(() => {
       doc.value = createDefaultDocument(activeTemplateKind.value)
-      selectedCellId.value = resolveTitleBlockCells(doc.value.template)[0]?.id ?? null
+      selectCell(resolveTitleBlockCells(doc.value.template)[0]?.id ?? null)
       draftNotice.value = null
       brokenDraft.value = null
       zoom.value = 1
@@ -394,7 +433,7 @@ export function useSheetEditor() {
     migrateToGrid(draft.template)
     syncCellsFromGrid(draft.template)
     doc.value = draft
-    selectedCellId.value = resolveTitleBlockCells(draft.template)[0]?.id ?? null
+    selectCell(resolveTitleBlockCells(draft.template)[0]?.id ?? null)
     draftNotice.value = null
     brokenDraft.value = null
     centerTab.value = 'grid'
@@ -474,6 +513,7 @@ export function useSheetEditor() {
   const grid = useSheetGrid({
     doc,
     selectedCellId,
+    selectedCellIds,
     selectedGridCell,
     isGridMode,
     centerTab,
@@ -484,6 +524,7 @@ export function useSheetEditor() {
   function addCell(): void {
     if (isGridMode.value) {
       grid.addGridCell()
+      selectCell(selectedCellId.value)
       return
     }
     mutate(() => {
@@ -502,7 +543,7 @@ export function useSheetEditor() {
         border: true,
       }
       cells.push(cell)
-      selectedCellId.value = id
+      selectCell(id)
     })
   }
 
@@ -512,7 +553,7 @@ export function useSheetEditor() {
     if (isGridMode.value) {
       grid.withGrid((gridValue) => {
         gridValue.cells = gridValue.cells.filter((cell) => cell.id !== id)
-        selectedCellId.value = null
+        selectCell(null)
       }, '已删除单元格')
       return
     }
@@ -520,7 +561,7 @@ export function useSheetEditor() {
       const cells = doc.value.template.titleBlock.cells
       const index = cells.findIndex((cell) => cell.id === id)
       if (index >= 0) cells.splice(index, 1)
-      selectedCellId.value = null
+      selectCell(null)
     })
   }
 
@@ -529,6 +570,7 @@ export function useSheetEditor() {
     if (!current) return
     if (isGridMode.value) {
       grid.duplicateGridCell(current)
+      selectCell(selectedCellId.value)
       return
     }
     mutate(() => {
@@ -540,7 +582,7 @@ export function useSheetEditor() {
         y: current.y + 2,
       }
       cells.push(clone)
-      selectedCellId.value = clone.id
+      selectCell(clone.id)
     })
   }
 
@@ -590,6 +632,7 @@ export function useSheetEditor() {
     viewState,
     activeTemplateKind,
     selectedCellId,
+    selectedCellIds,
     centerTab,
     snapshot,
     mutate,
@@ -637,14 +680,15 @@ export function useSheetEditor() {
   onMounted(() => {
     window.addEventListener('keydown', onKeydown)
     try {
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY)
       const raw = window.localStorage.getItem(STORAGE_KEY)
       if (raw) {
         const parsed = JSON.parse(raw) as SheetDocument
-        if (parsed?.schemaVersion === 1 && parsed.template && parsed.values) {
+        if (parsed?.schemaVersion === 2 && parsed.template) {
           ensureTextStyles(parsed.template)
           migrateToGrid(parsed.template)
           syncCellsFromGrid(parsed.template)
-          const savedIssues = validateTemplate(parsed.template, parsed.values)
+          const savedIssues = validateTemplate(parsed.template)
           const savedErrors = savedIssues.filter((issue) => issue.severity === 'error').length
           const savedWarnings = savedIssues.filter((issue) => issue.severity === 'warning').length
           if (savedErrors > 0) {
@@ -653,6 +697,9 @@ export function useSheetEditor() {
           } else {
             doc.value = parsed
           }
+        } else {
+          window.localStorage.removeItem(STORAGE_KEY)
+          flash('旧版草稿已忽略；当前版本使用 v2 图签数据')
         }
       }
       const rawView = window.localStorage.getItem(VIEW_STATE_KEY)
@@ -680,7 +727,10 @@ export function useSheetEditor() {
     }
     if (!selectedCellId.value) {
       const first = resolveTitleBlockCells(doc.value.template)[0]
-      if (first) selectedCellId.value = first.id
+      if (first) {
+        selectedCellId.value = first.id
+        selectedCellIds.value = [first.id]
+      }
     }
   })
 
@@ -762,27 +812,40 @@ export function useSheetEditor() {
     isGridMode,
     selectedCell,
     selectedGridCell,
+    selectedCellIds,
+    selectedCells,
+    isMultiSelection,
     editCell,
-    contentMode,
     contentText,
+    contentPreset,
     selectedCellPosition,
+    cellFontFamily,
+    cellFontSize,
+    cellBold,
+    cellValign,
+    cellBorder,
     paperLabel,
     zoomLabel,
     textStyleKeys,
-    fieldDefinitions,
     fontPreset,
     viewTree,
     fontRows,
     paperSizes,
     fontPresets,
     alignOptions,
+    valignOptions,
+    selectCell,
+    selectCells,
     setFontPreset,
-    setContentMode,
     setContentText,
-    setCellField,
-    setFieldValue,
+    resetContentText,
+    setCellFontFamily,
+    setCellFontSize,
+    snapSelectedFontSize,
+    setCellBold,
     setCellTextStyle,
     setCellAlign,
+    setCellValign,
     setCellBorder,
     setPaper,
     setOrientation,

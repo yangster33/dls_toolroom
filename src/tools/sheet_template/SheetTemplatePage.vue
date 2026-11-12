@@ -161,7 +161,7 @@
         <section class="panel-section">
           <div class="panel-head">
             <h2>字体 / 字高</h2>
-            <span class="panel-hint">GB/T 14691</span>
+            <span class="panel-hint">模板默认</span>
           </div>
           <label class="field">
             <span>字体</span>
@@ -207,7 +207,9 @@
           <button type="button" class="btn btn-sm btn-ghost wide" @click="applyRecommendedFonts">
             按图幅推荐
           </button>
-          <p class="hint">标准系列：1.8 / 2.5 / 3.5 / 5 / 7 / 10 / 14 / 20 mm</p>
+          <p class="hint">
+            标准系列：1.8 / 2.5 / 3.5 / 5 / 7 / 10 / 14 / 20 mm；逐格样式在右侧“单元格”里覆盖模板。
+          </p>
         </section>
 
         <section class="panel-section">
@@ -412,9 +414,9 @@
           <TitleBlockGridEditor
             v-if="isGridMode"
             :template="doc.template"
-            :values="doc.values"
             :selected-cell-id="selectedCellId"
             @select-cell="onSelectCell"
+            @select-cells="selectCells"
             @begin-edit="onBeginEdit"
             @end-edit="onEndEdit"
             @insert-row="gridInsertRow"
@@ -430,7 +432,6 @@
             @auto-fit="gridAutoFit"
             @normalize="gridNormalize"
             @add-cell-at="gridAddCellAt"
-            @update-field="gridUpdateField"
             @update-cell-text="gridUpdateCellText"
           />
           <div v-else class="grid-empty">
@@ -444,7 +445,6 @@
         <div v-else ref="canvasScrollRef" class="canvas-scroll" :class="{ 'is-fit': fitMode }">
           <SheetCanvas
             :template="doc.template"
-            :values="doc.values"
             :selected-cell-id="selectedCellId"
             :zoom="zoom"
             :fit="fitMode"
@@ -478,66 +478,84 @@
             <span v-if="editCell" class="panel-hint">{{ selectedCellPosition }}</span>
           </div>
           <template v-if="editCell">
-            <div class="segmented two" role="group" aria-label="内容来源">
-              <button
-                type="button"
-                :class="{ active: contentMode === 'field' }"
-                @click="setContentMode('field')"
-              >
-                预设字段
-              </button>
-              <button
-                type="button"
-                :class="{ active: contentMode === 'text' }"
-                @click="setContentMode('text')"
-              >
-                自定义文字
-              </button>
-            </div>
-            <template v-if="contentMode === 'field'">
-              <label class="field">
-                <span>字段</span>
-                <select :value="editCell.field || ''" @change="setCellField">
-                  <option value="">（未绑定）</option>
-                  <option v-for="field in fieldDefinitions" :key="field.key" :value="field.key">
-                    {{ field.label }}
-                  </option>
-                </select>
-              </label>
-              <label v-if="editCell.field" class="field">
-                <span>内容</span>
-                <input
-                  :value="doc.values[editCell.field] ?? ''"
-                  type="text"
-                  placeholder="填写字段值"
-                  @input="setFieldValue"
-                />
-              </label>
-            </template>
+            <p v-if="isMultiSelection" class="multi-note">
+              已选 {{ selectedCells.length }} 个单元格；修改样式会应用到全部。
+            </p>
             <label v-else class="field">
               <span>文字</span>
               <input
                 :value="contentText"
                 type="text"
-                placeholder="填写单元格文字"
+                :placeholder="contentPreset ? `预设：${contentPreset}` : '填写单元格文字'"
                 @input="setContentText"
               />
             </label>
+            <div v-if="!isMultiSelection && contentPreset" class="preset-row">
+              <span>预设文字：{{ contentPreset }}</span>
+              <button
+                v-if="editCell.text !== undefined"
+                type="button"
+                class="mini-btn"
+                @click="resetContentText"
+              >
+                恢复预设
+              </button>
+            </div>
             <p class="hint">
               {{
-                contentMode === 'field'
-                  ? '预设字段在整张图签共享，改一处会同步所有绑定单元格。'
-                  : '自定义文字只写入当前单元格。'
+                isMultiSelection
+                  ? '多选只修改样式；文字请单选编辑。'
+                  : editCell.text !== undefined && contentPreset
+                    ? '输入内容覆盖预设，清空后恢复预设。'
+                    : contentPreset
+                      ? '这是模板自带的预设文字，可直接修改。'
+                      : '填写当前单元格的文字。'
               }}
             </p>
-            <label class="field">
-              <span>文字样式</span>
-              <select :value="editCell.textStyle || 'body'" @change="setCellTextStyle">
-                <option v-for="key in textStyleKeys" :key="key" :value="key">{{ key }}</option>
-              </select>
-            </label>
+
+            <div class="style-grid">
+              <label class="field">
+                <span>字体</span>
+                <select :value="cellFontFamily" @change="setCellFontFamily">
+                  <option value="">跟随模板</option>
+                  <option v-for="preset in fontPresets" :key="preset.value" :value="preset.value">
+                    {{ preset.label }}
+                  </option>
+                </select>
+              </label>
+              <label class="field">
+                <span>字号</span>
+                <input
+                  :value="cellFontSize"
+                  type="number"
+                  min="1"
+                  max="40"
+                  step="0.1"
+                  placeholder="跟随样式"
+                  @change="setCellFontSize"
+                />
+              </label>
+              <label class="field">
+                <span>加粗</span>
+                <select :value="cellBold" @change="setCellBold">
+                  <option value="">跟随样式</option>
+                  <option value="1">加粗</option>
+                  <option value="0">常规</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>文字样式</span>
+                <select :value="editCell.textStyle || 'body'" @change="setCellTextStyle">
+                  <option v-for="key in textStyleKeys" :key="key" :value="key">{{ key }}</option>
+                </select>
+              </label>
+            </div>
+            <button type="button" class="btn btn-sm btn-ghost wide" @click="snapSelectedFontSize">
+              字号吸附到标准系列
+            </button>
+
             <div class="field">
-              <span>对齐</span>
+              <span>水平对齐</span>
               <div class="segmented three" role="group" aria-label="水平对齐">
                 <button
                   v-for="align in alignOptions"
@@ -550,8 +568,22 @@
                 </button>
               </div>
             </div>
+            <div class="field">
+              <span>垂直对齐</span>
+              <div class="segmented three" role="group" aria-label="垂直对齐">
+                <button
+                  v-for="align in valignOptions"
+                  :key="align.value"
+                  type="button"
+                  :class="{ active: cellValign === align.value }"
+                  @click="setCellValign(align.value)"
+                >
+                  {{ align.label }}
+                </button>
+              </div>
+            </div>
             <label class="check">
-              <input type="checkbox" :checked="editCell.border !== false" @change="setCellBorder" />
+              <input type="checkbox" :checked="cellBorder" @change="setCellBorder" />
               显示边框
             </label>
             <div class="cell-actions">
@@ -656,26 +688,38 @@ const {
   titleBlockCells,
   isGridMode,
   editCell,
-  contentMode,
+  selectedCells,
+  isMultiSelection,
   contentText,
+  contentPreset,
   selectedCellPosition,
+  cellFontFamily,
+  cellFontSize,
+  cellBold,
+  cellValign,
+  cellBorder,
   paperLabel,
   zoomLabel,
   textStyleKeys,
-  fieldDefinitions,
   fontPreset,
   viewTree,
   fontRows,
   paperSizes,
   fontPresets,
   alignOptions,
+  valignOptions,
+  selectCell,
+  selectCells,
   setFontPreset,
-  setContentMode,
   setContentText,
-  setCellField,
-  setFieldValue,
+  resetContentText,
+  setCellFontFamily,
+  setCellFontSize,
+  snapSelectedFontSize,
+  setCellBold,
   setCellTextStyle,
   setCellAlign,
+  setCellValign,
   setCellBorder,
   setPaper,
   setOrientation,
@@ -710,7 +754,6 @@ const {
   gridInsertColumn,
   gridDeleteColumn,
   gridAddCellAt,
-  gridUpdateField,
   gridUpdateCellText,
   gridMerge,
   gridSplit,
@@ -734,7 +777,7 @@ const {
 } = useSheetEditor()
 
 function onSelectCell(id: string | null): void {
-  selectedCellId.value = id
+  selectCell(id)
 }
 </script>
 

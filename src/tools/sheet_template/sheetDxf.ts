@@ -9,7 +9,6 @@ import {
   buildSheetLayout,
   type LayoutLine,
   type LayoutText,
-  type SheetFieldValues,
   type SheetTemplate,
 } from './sheetTemplate'
 import { isGroupVisible, type ViewState } from './sheetView'
@@ -72,12 +71,8 @@ function dxfTextHeight(text: LayoutText, options: DxfRenderOptions): number {
   return nominal * (hasCjk ? 1.12 : 0.8)
 }
 
-export function sheetToDxf(
-  template: SheetTemplate,
-  values: SheetFieldValues,
-  options: DxfRenderOptions = {},
-): string {
-  const layout = buildSheetLayout(template, values)
+export function sheetToDxf(template: SheetTemplate, options: DxfRenderOptions = {}): string {
+  const layout = buildSheetLayout(template)
   const flipY = (y: number): number => layout.paper.h - y
   const dxf = new DxfWriter()
   dxf.setUnits(Units.Millimeters)

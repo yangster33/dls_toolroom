@@ -5,7 +5,7 @@
     <DlsHeader />
   </div>
 
-  <div class="drawer lg:drawer-open">
+  <div class="drawer lg:drawer-open" :class="{ 'sidebar-collapsed': collapsed }">
     <input id="my-drawer-4" type="checkbox" class="drawer-toggle" />
     <div class="drawer-content">
       <div class="page-body">
@@ -18,10 +18,35 @@
     <div class="drawer-side">
       <label for="my-drawer-4" aria-label="关闭目录" class="drawer-overlay"></label>
       <div class="sidebar">
+        <div class="sidebar-top">
+          <button
+            v-if="collapsed"
+            type="button"
+            class="sidebar-rail-btn"
+            title="搜索工具"
+            aria-label="搜索工具"
+            @click="expandForSearch"
+          >
+            <PhMagnifyingGlass />
+          </button>
+          <button
+            type="button"
+            class="sidebar-collapse"
+            :title="collapsed ? '展开目录' : '收起目录'"
+            :aria-label="collapsed ? '展开目录' : '收起目录'"
+            :aria-expanded="!collapsed"
+            @click="toggleSidebar"
+          >
+            <PhCaretRight v-if="collapsed" />
+            <PhCaretLeft v-else />
+          </button>
+        </div>
+
         <div class="sidebar-search-wrap">
           <div class="sidebar-search">
             <PhMagnifyingGlass class="sidebar-search-icon" />
             <input
+              ref="searchInputRef"
               v-model="searchQuery"
               type="search"
               placeholder="搜索工具"
@@ -94,18 +119,59 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import DlsHeader from './DlsHeader.vue'
 import DlsFooter from './DlsFooter.vue'
 import FiberColorStrip from './FiberColorStrip.vue'
-import { PhHouse, PhToolbox, PhInfo, PhHeart, PhBooks, PhMagnifyingGlass, PhX } from '@phosphor-icons/vue'
+import {
+  PhBooks,
+  PhCaretLeft,
+  PhCaretRight,
+  PhHeart,
+  PhHouse,
+  PhInfo,
+  PhMagnifyingGlass,
+  PhToolbox,
+  PhX,
+} from '@phosphor-icons/vue'
 import { toolConfigs } from '@/tools/toolData'
 import { professions } from '@/tools/toolTaxonomy'
 
+const SIDEBAR_COLLAPSED_KEY = 'dls.sidebar.collapsed.v1'
 const route = useRoute()
 const searchQuery = ref('')
+const collapsed = ref(false)
+const searchInputRef = ref<HTMLInputElement | null>(null)
 const toolCount = toolConfigs.length
+
+function persistCollapsed(value: boolean): void {
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, value ? '1' : '0')
+  } catch {
+    /* localStorage 不可用时忽略 */
+  }
+}
+
+function toggleSidebar(): void {
+  collapsed.value = !collapsed.value
+  persistCollapsed(collapsed.value)
+  if (collapsed.value) searchQuery.value = ''
+}
+
+function expandForSearch(): void {
+  collapsed.value = false
+  persistCollapsed(false)
+  void nextTick(() => searchInputRef.value?.focus())
+}
+
+onMounted(() => {
+  try {
+    collapsed.value = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
+  } catch {
+    /* localStorage 不可用时忽略 */
+  }
+})
 
 const isMainActive = (path: string) =>
   path === '/' ? route.path === '/' : route.path === path || route.path.startsWith(`${path}/`)
@@ -184,6 +250,74 @@ const clearSearch = () => {
   align-items: stretch;
   background-color: var(--color-base-200);
   border-right: 1px solid var(--color-base-300);
+  overflow: hidden;
+  transition: width 0.18s ease;
+}
+
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid var(--color-base-300);
+}
+
+.sidebar-rail-btn,
+.sidebar-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--text-muted);
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sidebar-rail-btn {
+  margin-right: auto;
+}
+
+.sidebar-rail-btn:hover,
+.sidebar-collapse:hover {
+  color: var(--color-primary);
+  border-color: var(--color-base-300);
+  background-color: var(--color-base-100);
+}
+
+.sidebar-rail-btn svg,
+.sidebar-collapse svg {
+  width: 15px;
+  height: 15px;
+}
+
+.sidebar-collapsed .sidebar {
+  width: 3.5rem;
+}
+
+.sidebar-collapsed .sidebar-search-wrap,
+.sidebar-collapsed .sidebar-heading,
+.sidebar-collapsed .sidebar-foot,
+.sidebar-collapsed .nav-item > span:not(.nav-badge) {
+  display: none;
+}
+
+.sidebar-collapsed .nav-item {
+  justify-content: center;
+  padding: 0.5rem 0;
+  border-left-width: 2px;
+}
+
+.sidebar-collapsed .nav-badge {
+  width: 22px;
+  height: 22px;
+}
+
+.sidebar-collapsed .sidebar-search-wrap {
+  padding: 0;
 }
 
 .sidebar-search-wrap {
@@ -340,5 +474,34 @@ const clearSearch = () => {
 
 .sidebar-foot-sub {
   margin-top: 0.125rem;
+}
+
+@media (max-width: 1023px) {
+  .drawer .sidebar,
+  .drawer.sidebar-collapsed .sidebar {
+    width: 13rem;
+  }
+
+  .drawer .sidebar-top {
+    display: none;
+  }
+
+  .drawer.sidebar-collapsed .sidebar-search-wrap {
+    display: block;
+  }
+
+  .drawer.sidebar-collapsed .sidebar-heading,
+  .drawer.sidebar-collapsed .sidebar-foot {
+    display: block;
+  }
+
+  .drawer.sidebar-collapsed .nav-item > span:not(.nav-badge) {
+    display: inline;
+  }
+
+  .drawer.sidebar-collapsed .nav-item {
+    justify-content: flex-start;
+    padding: 0.4rem 0.75rem;
+  }
 }
 </style>

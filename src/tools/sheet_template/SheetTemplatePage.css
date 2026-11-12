@@ -579,6 +579,33 @@
   color: var(--color-error);
   background: color-mix(in oklab, var(--color-error) 14%, var(--color-base-100));
 }
+.preset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: -2px 0 6px;
+  padding: 5px 7px;
+  border: 1px dashed var(--color-base-300);
+  border-radius: 6px;
+  font-size: 10px;
+  color: color-mix(in oklab, var(--color-base-content) 58%, transparent);
+}
+.multi-note {
+  margin: 0 0 8px;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in oklab, var(--color-primary) 26%, var(--color-base-300));
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--color-primary) 7%, var(--color-base-100));
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-primary);
+}
+.style-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 8px;
+}
 .cell-actions {
   display: flex;
   gap: 6px;

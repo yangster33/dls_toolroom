@@ -24,3 +24,9 @@ export const alignOptions = [
   { value: 'center', label: '中' },
   { value: 'right', label: '右' },
 ] as const
+
+export const valignOptions = [
+  { value: 'top', label: '上' },
+  { value: 'middle', label: '中' },
+  { value: 'bottom', label: '下' },
+] as const

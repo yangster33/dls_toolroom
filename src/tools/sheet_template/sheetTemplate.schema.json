@@ -2,27 +2,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dlslab.cn/schemas/sheet-template.schema.json",
   "title": "SheetDocument",
-  "description": "图框 / 图签模板与字段值",
+  "description": "图框 / 图签模板（v2，单元格仅预设文字与用户文字）",
   "type": "object",
-  "required": ["schemaVersion", "template", "values"],
+  "required": ["schemaVersion", "template"],
   "properties": {
     "schemaVersion": {
-      "const": 1
+      "const": 2
     },
     "exportedAt": {
       "type": "string"
     },
     "template": {
       "$ref": "#/$defs/template"
-    },
-    "values": {
-      "$ref": "#/$defs/values"
-    },
-    "customFields": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/customField"
-      }
     }
   },
   "additionalProperties": false,
@@ -42,7 +33,7 @@
       ],
       "properties": {
         "schemaVersion": {
-          "const": 1
+          "const": 2
         },
         "id": {
           "type": "string",
@@ -204,9 +195,6 @@
         "label": {
           "type": "string"
         },
-        "field": {
-          "type": "string"
-        },
         "text": {
           "type": "string"
         },
@@ -244,6 +232,9 @@
         },
         "showLabel": {
           "type": "boolean"
+        },
+        "fontFamily": {
+          "type": "string"
         },
         "fontSize": {
           "type": "number",
@@ -349,9 +340,6 @@
         "label": {
           "type": "string"
         },
-        "field": {
-          "type": "string"
-        },
         "text": {
           "type": "string"
         },
@@ -375,6 +363,9 @@
         },
         "showLabel": {
           "type": "boolean"
+        },
+        "fontFamily": {
+          "type": "string"
         },
         "fontSize": {
           "type": "number",
@@ -451,27 +442,6 @@
         },
         "grid": {
           "type": "string"
-        }
-      },
-      "additionalProperties": false
-    },
-    "values": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string"
-      }
-    },
-    "customField": {
-      "type": "object",
-      "required": ["key", "label"],
-      "properties": {
-        "key": {
-          "type": "string",
-          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
-        },
-        "label": {
-          "type": "string",
-          "minLength": 1
         }
       },
       "additionalProperties": false

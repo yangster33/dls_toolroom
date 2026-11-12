@@ -1,4 +1,4 @@
-import { buildSheetLayout, type SheetFieldValues, type SheetTemplate } from './sheetTemplate'
+import { buildSheetLayout, type SheetTemplate } from './sheetTemplate'
 import { isGroupVisible, type ViewState } from './sheetView'
 
 export interface SvgRenderOptions {
@@ -45,12 +45,8 @@ function semanticAttrs(item: {
  * 把图框/图签渲染为独立 SVG 字符串。
  * 坐标单位 mm，viewBox 与纸张 1:1。
  */
-export function sheetToSvg(
-  template: SheetTemplate,
-  values: SheetFieldValues,
-  options: SvgRenderOptions = {},
-): string {
-  const layout = buildSheetLayout(template, values)
+export function sheetToSvg(template: SheetTemplate, options: SvgRenderOptions = {}): string {
+  const layout = buildSheetLayout(template)
   const { paper } = layout
   const width = paper.w
   const height = paper.h
@@ -97,9 +93,10 @@ export function sheetToSvg(
   for (const text of layout.texts) {
     if (!isGroupVisible(viewState, text.group)) continue
     const weight = text.bold ? ' font-weight="700"' : ''
+    const textFont = text.fontFamily ? ` font-family="${escapeXml(text.fontFamily)}"` : ''
     const anchor = text.anchor === 'left' ? 'start' : text.anchor === 'right' ? 'end' : 'middle'
     parts.push(
-      `<text x="${text.x}" y="${text.y}" font-size="${text.fontSize}" fill="${text.color}" text-anchor="${anchor}" dominant-baseline="${baselineAttr(text.baseline)}"${weight}${semanticAttrs(text)}>${escapeXml(text.text)}</text>`,
+      `<text x="${text.x}" y="${text.y}" font-size="${text.fontSize}"${textFont} fill="${text.color}" text-anchor="${anchor}" dominant-baseline="${baselineAttr(text.baseline)}"${weight}${semanticAttrs(text)}>${escapeXml(text.text)}</text>`,
     )
   }
   parts.push(`</g>`)
@@ -108,13 +105,12 @@ export function sheetToSvg(
 }
 
 /** 生成带交互命中信息的 SVG（用于编辑器/预览）。 */
-export function sheetToInteractiveSvg(template: SheetTemplate, values: SheetFieldValues): string {
-  const svg = sheetToSvg(template, values)
+export function sheetToInteractiveSvg(template: SheetTemplate): string {
+  const svg = sheetToSvg(template)
   return svg.replace(
     '<g id="sheet-text"',
     `<g id="sheet-cells" fill="none" stroke="transparent" pointer-events="all">${buildSheetLayout(
       template,
-      values,
     )
       .cells.map(
         (cell) =>

@@ -42,7 +42,7 @@ export const VIEW_TREE: ViewGroup[] = [
       { id: 'titleBlock.border', label: '图签外框', defaultVisible: true },
       { id: 'titleBlock.cellBorder', label: '单元格边框', defaultVisible: true },
       { id: 'titleBlock.label', label: '标签文字', defaultVisible: true },
-      { id: 'titleBlock.value', label: '字段值文字', defaultVisible: true },
+      { id: 'titleBlock.value', label: '用户文字', defaultVisible: true },
     ],
   },
   {
