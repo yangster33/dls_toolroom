@@ -221,7 +221,7 @@ workbenchHeight.value = availableWorkbenchHeight(top, window.innerHeight)
 
 ### 9.1 已完成
 
-- 分支：`feat/tool27-professional-compact`（从 `master` 创建；未提交用户工作区里的 standards 相关改动）。
+- 分支：`feat/tool27-professional-compact`（提交 `3ae3992`，从 `master` 创建；未提交用户工作区里的 standards 相关改动）。
 - 删除新手引导：移除 `uiMode/wizardStep/showHelp/focusMode`、向导模板、缩略图与相关 CSS；页面只保留专业模式。
 - 精简 / 完整布局：
   - 默认精简（比计划初稿进一步收紧：所有宽度默认精简，完整由用户手动切换并持久化）；
