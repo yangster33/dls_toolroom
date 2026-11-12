@@ -204,6 +204,8 @@ interface SheetDocument {
 
 ## 8. 实施记录
 
+提交：`44d190d` `feat(sheet-template): 侧栏窄栏与单元格 v2 逐格样式`。
+
 ### 8.1 已完成
 
 - 网站侧栏：
