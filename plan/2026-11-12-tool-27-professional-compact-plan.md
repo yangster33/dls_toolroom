@@ -246,7 +246,7 @@
 ### 9.4 与第一版的关系
 
 - 第一版提交 `3ae3992` 包含的布局/抽屉代码已在本轮删除；单元格简化、fit 预览、删除引导保留。
-- 本轮的修正提交见 `git log --oneline`（同一分支）。
+- 本轮修正提交：`b3f86b0` `fix(sheet-template): 恢复原三栏并改为中间预览吸顶`。
 - 第一版遗留的 `dls.sheet-template.panel-mode.v1` localStorage 键不再读取，旧值不会影响页面。
 
 ### 9.5 后续可选
