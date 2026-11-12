@@ -99,7 +99,7 @@ import { useRoute } from 'vue-router'
 import DlsHeader from './DlsHeader.vue'
 import DlsFooter from './DlsFooter.vue'
 import FiberColorStrip from './FiberColorStrip.vue'
-import { PhHouse, PhToolbox, PhInfo, PhHeart, PhMagnifyingGlass, PhX } from '@phosphor-icons/vue'
+import { PhHouse, PhToolbox, PhInfo, PhHeart, PhBooks, PhMagnifyingGlass, PhX } from '@phosphor-icons/vue'
 import { toolConfigs } from '@/tools/toolData'
 import { professions } from '@/tools/toolTaxonomy'
 
@@ -115,6 +115,7 @@ const isProfessionActive = (key: string) => route.path === '/tools' && route.que
 const mainNav = [
   { path: '/', label: '首页', icon: PhHouse },
   { path: '/tools', label: '工具索引', icon: PhToolbox },
+  { path: '/standards', label: '标准库', icon: PhBooks },
   { path: '/about', label: '关于', icon: PhInfo },
   { path: '/donate', label: '支持我', icon: PhHeart },
 ]

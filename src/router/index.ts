@@ -40,6 +40,16 @@ const routes = [
         component: () => import('@/views/pages/donate/DonatePage.vue'),
       },
       {
+        path: 'standards',
+        name: 'Standards',
+        component: () => import('@/views/pages/standards/StandardsListPage.vue'),
+      },
+      {
+        path: 'standards/:sourceId',
+        name: 'StandardDetail',
+        component: () => import('@/views/pages/standards/StandardDetailPage.vue'),
+      },
+      {
         path: ':pathMatch(.*)*',
         name: 'NotFound',
         component: () => import('@/views/pages/404/NotFoundPage.vue'),
@@ -73,7 +83,8 @@ router.afterEach((to) => {
 
   const pageName = to.name as string
   const pagePath = to.path
-  const toolId = to.params.toolId as string | undefined
+  // 标准库详情页的参数名是 sourceId，不是 toolId；不兼容会把所有详情页统计挤到同一个 key
+  const toolId = (to.params.sourceId ?? to.params.toolId) as string | undefined
   const timestamp = Date.now()
   const userAgent = navigator.userAgent
   const referrer = document.referrer
