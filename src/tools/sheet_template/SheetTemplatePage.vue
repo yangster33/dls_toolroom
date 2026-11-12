@@ -135,7 +135,7 @@
         <button type="button" class="btn btn-sm btn-ghost" @click="openLeftDrawer">更多设置</button>
         <button type="button" class="btn btn-sm btn-ghost" @click="openRightDrawer">单元格</button>
         <button type="button" class="btn btn-sm btn-ghost" @click="openRightDrawer">
-          校验 {{ errorCount }} / {{ warningCount }}
+          校验 {{ errorCount }} 错误 / {{ warningCount }} 警告
         </button>
       </div>
 
