@@ -1,5 +1,9 @@
 <template>
-  <div class="sheet-canvas" :style="{ width: `${zoom * 100}%` }">
+  <div
+    class="sheet-canvas"
+    :class="{ 'is-fit': fit }"
+    :style="fit ? undefined : { width: `${zoom * 100}%` }"
+  >
     <svg
       ref="svgRef"
       :viewBox="viewBox"
@@ -277,6 +281,7 @@ const props = defineProps<{
   snapStep: number
   viewState: ViewState
   readonly?: boolean
+  fit?: boolean
   cropToTitleBlock?: boolean
   hideTooltip?: boolean
 }>()
@@ -540,6 +545,24 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   overflow: hidden;
   transition: width 0.15s ease;
+}
+.sheet-canvas.is-fit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: hidden;
+  transition: none;
+}
+.sheet-canvas.is-fit .sheet-svg {
+  width: 100%;
+  height: 100%;
 }
 .sheet-svg {
   display: block;

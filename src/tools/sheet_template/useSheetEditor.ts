@@ -7,7 +7,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   createDefaultDocument,
-  createDefaultValues,
   createTemplate,
   defaultMargins,
   FIELD_DEFINITIONS,
@@ -24,6 +23,7 @@ import {
   type PaperSize,
   type SheetDocument,
   type SheetTemplate,
+  type TextAlign,
   type TitleBlockCell,
 } from './sheetTemplate'
 import {
@@ -35,28 +35,28 @@ import {
   type ViewGroup,
   type ViewState,
 } from './sheetView'
+import { alignOptions, fontPresets, paperSizes } from './sheetTemplateUi'
 import {
-  alignOptions,
-  commonFields,
-  fontPresets,
-  guidedSteps,
-  paperCardLabel,
-  paperSizes,
-  templateDesc,
-  templateKinds,
-  templateName,
-  templateThumbnail,
-  valignOptions,
-} from './sheetTemplateUi'
+  cellContentMode,
+  cellContentText,
+  setCellContentMode,
+  setCellContentText,
+  type CellContentMode,
+} from './sheetCellContent'
 import { useSheetStatus } from './useSheetStatus'
 import { useSheetGrid } from './useSheetGrid'
 import { useSheetExport } from './useSheetExport'
 
 const STORAGE_KEY = 'dls.sheet-template.v1'
 const VIEW_STATE_KEY = 'dls.sheet-template.view.v1'
-const UI_MODE_KEY = 'dls.sheet-template.ui-mode'
-const WIZARD_STEP_KEY = 'dls.sheet-template.wizard-step'
+const PANEL_MODE_KEY = 'dls.sheet-template.panel-mode.v1'
 const DXF_SETTINGS_KEY = 'dls.sheet-template.dxf-settings'
+
+export type SheetPanelMode = 'compact' | 'full'
+
+function defaultPanelMode(): SheetPanelMode {
+  return 'compact'
+}
 
 export function useSheetEditor() {
   const { status, flash, dispose: disposeStatus } = useSheetStatus()
@@ -65,6 +65,7 @@ export function useSheetEditor() {
   const activeTemplateKind = ref<'gb' | 'simple' | 'minimal'>('gb')
   const selectedCellId = ref<string | null>(null)
   const zoom = ref(1)
+  const fitMode = ref(true)
   const snapEnabled = ref(true)
   const snapStep = ref(1)
   const history = ref<SheetDocument[]>([])
@@ -73,13 +74,10 @@ export function useSheetEditor() {
   const canvasScrollRef = ref<HTMLDivElement | null>(null)
   const viewState = ref<ViewState>(createDefaultViewState())
   const centerTab = ref<'grid' | 'preview'>('grid')
-  const uiMode = ref<'guided' | 'advanced'>('guided')
-  const wizardStep = ref(0)
-  const showHelp = ref(false)
-  const focusMode = ref(false)
+  const panelMode = ref<SheetPanelMode>(defaultPanelMode())
+  const leftDrawerOpen = ref(false)
+  const rightDrawerOpen = ref(false)
   const fontCustom = ref(false)
-  const newFieldLabel = ref('')
-  const newFieldKey = ref('')
   const draftNotice = ref<{ errors: number; warnings: number } | null>(null)
   const brokenDraft = ref<SheetDocument | null>(null)
   let saveTimer: number | undefined
@@ -109,9 +107,18 @@ export function useSheetEditor() {
   const editCell = computed<GridCell | TitleBlockCell | null>(
     () => selectedGridCell.value ?? selectedCell.value,
   )
-  const absoluteCell = computed<TitleBlockCell>(
-    () => selectedCell.value ?? { id: '', x: 0, y: 0, w: 0, h: 0 },
+  const isCompact = computed(() => panelMode.value === 'compact')
+  const hasOpenDrawer = computed(
+    () => isCompact.value && (leftDrawerOpen.value || rightDrawerOpen.value),
   )
+  const contentMode = computed<CellContentMode>(() => cellContentMode(editCell.value))
+  const contentText = computed(() => cellContentText(editCell.value, doc.value.values))
+  const selectedCellPosition = computed(() => {
+    const gridCell = selectedGridCell.value
+    if (gridCell) return `第 ${gridCell.row + 1} 行 · ${gridColumnName(gridCell.col)} 列`
+    const cell = selectedCell.value
+    return cell ? `X ${cell.x} · Y ${cell.y}` : ''
+  })
   const paperLabel = computed(() =>
     formatPaper(
       doc.value.template.paper.size,
@@ -120,7 +127,7 @@ export function useSheetEditor() {
       doc.value.template.paper.height,
     ),
   )
-  const zoomLabel = computed(() => `${Math.round(zoom.value * 100)}%`)
+  const zoomLabel = computed(() => (fitMode.value ? '适应' : `${Math.round(zoom.value * 100)}%`))
   const textStyleKeys = computed(() => Object.keys(doc.value.template.styles.textStyles))
   const customFields = computed(() => doc.value.customFields ?? [])
   const fieldDefinitions = computed(() => [...FIELD_DEFINITIONS, ...customFields.value])
@@ -138,11 +145,17 @@ export function useSheetEditor() {
     { key: 'note', label: '注释', style: doc.value.template.styles.textStyles.note! },
     { key: 'label', label: '标签', style: doc.value.template.styles.textStyles.label! },
   ])
-  const templateThumbs = computed<Record<'gb' | 'simple' | 'minimal', string>>(() => ({
-    gb: templateThumbnail('gb'),
-    simple: templateThumbnail('simple'),
-    minimal: templateThumbnail('minimal'),
-  }))
+
+  function gridColumnName(index: number): string {
+    let value = index + 1
+    let label = ''
+    while (value > 0) {
+      const remainder = (value - 1) % 26
+      label = String.fromCharCode(65 + remainder) + label
+      value = Math.floor((value - 1) / 26)
+    }
+    return label
+  }
 
   function snapshot(): SheetDocument {
     return JSON.parse(JSON.stringify(doc.value)) as SheetDocument
@@ -155,12 +168,33 @@ export function useSheetEditor() {
     fn()
   }
 
-  function setUiMode(mode: 'guided' | 'advanced'): void {
-    uiMode.value = mode
-    if (mode === 'guided') {
-      wizardStep.value = 2
-      focusMode.value = false
+  function persistPanelMode(mode: SheetPanelMode): void {
+    try {
+      window.localStorage.setItem(PANEL_MODE_KEY, mode)
+    } catch {
+      /* localStorage 不可用时忽略 */
     }
+  }
+
+  function setPanelMode(mode: SheetPanelMode): void {
+    panelMode.value = mode
+    closeDrawers()
+    persistPanelMode(mode)
+  }
+
+  function openLeftDrawer(): void {
+    leftDrawerOpen.value = true
+    rightDrawerOpen.value = false
+  }
+
+  function openRightDrawer(): void {
+    rightDrawerOpen.value = true
+    leftDrawerOpen.value = false
+  }
+
+  function closeDrawers(): void {
+    leftDrawerOpen.value = false
+    rightDrawerOpen.value = false
   }
 
   function setFontPreset(event: Event): void {
@@ -173,103 +207,75 @@ export function useSheetEditor() {
     }
   }
 
-  function addCustomField(): void {
-    const label = newFieldLabel.value.trim()
-    const key = newFieldKey.value.trim() || `custom${customFields.value.length + 1}`
-    if (!label) {
-      flash('请填写字段名称')
-      return
-    }
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
-      flash('字段键只能使用字母、数字、下划线，且不能以数字开头')
-      return
-    }
-    if (fieldDefinitions.value.some((field) => field.key === key)) {
-      flash('字段键已存在，请换一个')
-      return
-    }
+  function setContentMode(mode: CellContentMode): void {
+    const cell = editCell.value
+    if (!cell || contentMode.value === mode) return
     mutate(() => {
-      doc.value.customFields = [...customFields.value, { key, label }]
-      if (doc.value.values[key] === undefined) doc.value.values[key] = ''
-    })
-    newFieldLabel.value = ''
-    newFieldKey.value = ''
-    flash(`已添加自定义字段：${label}`)
-  }
-
-  function removeCustomField(key: string): void {
-    const label = fieldLabel(key)
-    mutate(() => {
-      doc.value.customFields = customFields.value.filter((field) => field.key !== key)
-      delete doc.value.values[key]
-      const grid = doc.value.template.titleBlock.grid
-      if (grid) {
-        for (const cell of grid.cells) {
-          if (cell.field === key) cell.field = undefined
-        }
-      }
-      for (const cell of doc.value.template.titleBlock.cells) {
-        if (cell.field === key) cell.field = undefined
+      const fallbackField = fieldDefinitions.value[0]?.key ?? 'projectName'
+      setCellContentMode(cell, mode, doc.value.values, fallbackField)
+      if (mode === 'field' && cell.field && doc.value.values[cell.field] === undefined) {
+        doc.value.values[cell.field] = ''
       }
       syncCellsFromGrid(doc.value.template)
     })
-    flash(`已删除自定义字段：${label}`)
   }
 
-  function setCellFontSize(event: Event): void {
+  function setContentText(event: Event): void {
     const cell = editCell.value
     if (!cell) return
-    const raw = (event.target as HTMLInputElement).value.trim()
-    const value = Number(raw)
-    mutate(() => {
-      if (!raw || !Number.isFinite(value) || value <= 0) delete cell.fontSize
-      else cell.fontSize = value
-      syncCellsFromGrid(doc.value.template)
-    })
+    const value = (event.target as HTMLInputElement).value
+    setCellContentText(cell, value)
+    syncCellsFromGrid(doc.value.template)
   }
 
-  function setCellBold(event: Event): void {
+  function setCellField(event: Event): void {
     const cell = editCell.value
     if (!cell) return
     const value = (event.target as HTMLSelectElement).value
     mutate(() => {
-      if (value === '') delete cell.bold
-      else cell.bold = value === '1'
+      if (!value) {
+        delete cell.field
+      } else {
+        cell.field = value
+        if (doc.value.values[value] === undefined) doc.value.values[value] = ''
+      }
       syncCellsFromGrid(doc.value.template)
     })
   }
 
-  function nextStep(): void {
-    wizardStep.value = Math.min(3, wizardStep.value + 1)
+  function setFieldValue(event: Event): void {
+    const cell = editCell.value
+    if (!cell?.field) return
+    doc.value.values[cell.field] = (event.target as HTMLInputElement).value
   }
 
-  function prevStep(): void {
-    wizardStep.value = Math.max(0, wizardStep.value - 1)
-  }
-
-  function fieldLabel(key?: string): string {
-    if (!key) return ''
-    return fieldDefinitions.value.find((field) => field.key === key)?.label ?? key
-  }
-
-  function updateGuidedText(event: Event): void {
+  function setCellTextStyle(event: Event): void {
     const cell = editCell.value
     if (!cell) return
-    const value = (event.target as HTMLInputElement).value
-    if (cell.text !== undefined) cell.text = value
-    else cell.label = value
-  }
-
-  function fillSampleData(): void {
+    const value = (event.target as HTMLSelectElement).value
     mutate(() => {
-      doc.value.values = createDefaultValues()
+      cell.textStyle = value
+      syncCellsFromGrid(doc.value.template)
     })
-    flash('已填入示例数据')
   }
 
-  function finishGuided(): void {
-    uiMode.value = 'advanced'
-    flash('已完成，已切换到专业模式，可继续调整结构')
+  function setCellAlign(align: TextAlign): void {
+    const cell = editCell.value
+    if (!cell) return
+    mutate(() => {
+      cell.align = align
+      syncCellsFromGrid(doc.value.template)
+    })
+  }
+
+  function setCellBorder(event: Event): void {
+    const cell = editCell.value
+    if (!cell) return
+    const checked = (event.target as HTMLInputElement).checked
+    mutate(() => {
+      cell.border = checked
+      syncCellsFromGrid(doc.value.template)
+    })
   }
 
   function setPaper(size: PaperSize): void {
@@ -487,11 +493,6 @@ export function useSheetEditor() {
     toggleView(id, (event.target as HTMLInputElement).checked)
   }
 
-  function onBorderChange(event: Event): void {
-    if (!editCell.value) return
-    editCell.value.border = (event.target as HTMLInputElement).checked
-  }
-
   function toggleParent(group: ViewGroup, visible: boolean): void {
     setGroupState(viewState.value, group, visible)
     viewState.value.showGrid = viewState.value.groups.grid !== false
@@ -586,11 +587,33 @@ export function useSheetEditor() {
     })
   }
 
+  function currentFitZoom(): number {
+    const element = canvasScrollRef.value
+    if (!element) return 1
+    const width = Math.max(1, element.clientWidth - 28)
+    const height = Math.max(1, element.clientHeight - 28)
+    const paper = doc.value.template.paper
+    if (!paper.width || !paper.height) return 1
+    const scale = Math.min(width / paper.width, height / paper.height)
+    return Math.max(0.1, Math.min(2.5, (paper.width * scale) / width))
+  }
+
   function setZoom(next: number): void {
+    fitMode.value = false
     zoom.value = Math.min(2.5, Math.max(0.5, Math.round(next * 100) / 100))
   }
 
+  function adjustZoom(delta: number): void {
+    const base = fitMode.value ? currentFitZoom() : zoom.value
+    setZoom(base + delta)
+  }
+
+  function fitToWindow(): void {
+    fitMode.value = true
+  }
+
   function focusTitleBlock(): void {
+    fitMode.value = false
     zoom.value = 2.2
     nextTick(() => {
       window.setTimeout(() => {
@@ -619,6 +642,10 @@ export function useSheetEditor() {
 
   function onKeydown(event: KeyboardEvent): void {
     const target = event.target as HTMLElement | null
+    if (event.key === 'Escape' && hasOpenDrawer.value) {
+      closeDrawers()
+      return
+    }
     if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault()
@@ -687,16 +714,9 @@ export function useSheetEditor() {
           }
         }
       }
-      const savedMode = window.localStorage.getItem(UI_MODE_KEY)
-      if (savedMode === 'guided' || savedMode === 'advanced') {
-        uiMode.value = savedMode
-      } else {
-        showHelp.value = true
-      }
-      const savedStep = Number(window.localStorage.getItem(WIZARD_STEP_KEY))
-      if (Number.isFinite(savedStep)) {
-        wizardStep.value = Math.max(0, Math.min(3, Math.round(savedStep)))
-        if (wizardStep.value > 0) showHelp.value = false
+      const savedPanelMode = window.localStorage.getItem(PANEL_MODE_KEY)
+      if (savedPanelMode === 'compact' || savedPanelMode === 'full') {
+        panelMode.value = savedPanelMode
       }
       const rawDxfSettings = window.localStorage.getItem(DXF_SETTINGS_KEY)
       if (rawDxfSettings) {
@@ -747,16 +767,6 @@ export function useSheetEditor() {
     { deep: true },
   )
 
-  watch([uiMode, wizardStep], ([, step]) => {
-    if (step > 0) showHelp.value = false
-    try {
-      window.localStorage.setItem(UI_MODE_KEY, uiMode.value)
-      window.localStorage.setItem(WIZARD_STEP_KEY, String(wizardStep.value))
-    } catch {
-      /* 忽略 */
-    }
-  })
-
   watch([exporter.dxfCalibrate, exporter.dxfTextScale], () => {
     try {
       window.localStorage.setItem(
@@ -785,6 +795,7 @@ export function useSheetEditor() {
     activeTemplateKind,
     selectedCellId,
     zoom,
+    fitMode,
     snapEnabled,
     snapStep,
     history,
@@ -793,13 +804,11 @@ export function useSheetEditor() {
     canvasScrollRef,
     viewState,
     centerTab,
-    uiMode,
-    wizardStep,
-    showHelp,
-    focusMode,
-    fontCustom,
-    newFieldLabel,
-    newFieldKey,
+    panelMode,
+    isCompact,
+    hasOpenDrawer,
+    leftDrawerOpen,
+    rightDrawerOpen,
     draftNotice,
     brokenDraft,
     issues,
@@ -810,38 +819,31 @@ export function useSheetEditor() {
     selectedCell,
     selectedGridCell,
     editCell,
-    absoluteCell,
+    contentMode,
+    contentText,
+    selectedCellPosition,
     paperLabel,
     zoomLabel,
     textStyleKeys,
-    customFields,
     fieldDefinitions,
     fontPreset,
     viewTree,
     fontRows,
-    templateThumbs,
-    commonFields,
     paperSizes,
     fontPresets,
-    templateKinds,
-    guidedSteps,
     alignOptions,
-    valignOptions,
-    paperCardLabel: (size: PaperSize) => paperCardLabel(size, doc.value.template.paper.orientation),
-    templateName,
-    templateDesc,
-    setUiMode,
+    setPanelMode,
+    openLeftDrawer,
+    openRightDrawer,
+    closeDrawers,
     setFontPreset,
-    addCustomField,
-    removeCustomField,
-    setCellFontSize,
-    setCellBold,
-    nextStep,
-    prevStep,
-    fieldLabel,
-    updateGuidedText,
-    fillSampleData,
-    finishGuided,
+    setContentMode,
+    setContentText,
+    setCellField,
+    setFieldValue,
+    setCellTextStyle,
+    setCellAlign,
+    setCellBorder,
     setPaper,
     setOrientation,
     setBindingEdge,
@@ -861,7 +863,6 @@ export function useSheetEditor() {
     isViewVisible,
     toggleView,
     onViewCheck,
-    onBorderChange,
     toggleParent,
     setAllView,
     viewGroupState,
@@ -870,6 +871,8 @@ export function useSheetEditor() {
     deleteCell,
     duplicateCell,
     setZoom,
+    adjustZoom,
+    fitToWindow,
     focusTitleBlock,
     ...grid,
     ...exporter,

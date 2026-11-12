@@ -104,12 +104,14 @@ const height = text.fontSize * (hasCjk ? 1.12 : 0.8) * textScale
 - `SheetCanvas.vue` 用 SVG 渲染，不用 Canvas，保证输出即最终矢量；
 - 指针坐标通过 `getScreenCTM().inverse()` 转 mm；
 - 支持拖动、右下角缩放、1/2/5/10mm 吸附；
-- 单元格属性面板修改标签、字段、坐标、宽高、文字样式、对齐、边框；
-- 单元格可覆盖 `fontSize` / `bold`，渲染时优先于文字样式；
+- 单元格面板只保留内容来源（预设字段 / 自定义文字）、文字样式、水平对齐、边框；
+- 位置与行列结构由“表格编辑”工具栏维护，不在属性面板里填坐标；
+- `fontSize` / `bold` 仍可由导入的 JSON 携带并在渲染时优先于文字样式，但页面不再提供逐格覆盖入口；
 - 全局字体通过 `styles.fontFamily` 控制，SVG 的 `font-family`、换行测量和导出共用同一值；
 - 撤销/重做使用整文档快照，拖动时只在结束时入栈；
 - 方向键微调，Shift 加速；
-- “专注编辑”通过 CSS 隐藏左右面板，把中间编辑区扩展到整屏；预览区高度用 `clamp()` 跟随视口。
+- 精简布局把左右栏改成覆盖式抽屉，画布占满宽度；
+- 工作台高度由 `useSheetViewport` 按“文档顶部到视口底部”计算，左右栏内部滚动；预览用 `fit` 模式按宽高两个方向适应窗口，手动缩放时退出 fit。
 
 ## 七、性能
 
@@ -192,55 +194,46 @@ interface ViewState {
 - 图层/元素开关不改变几何、尺寸和指标；
 - 导出当前视图会移除隐藏元素，完整导出保留全部。
 
-## 十、新手引导模式
+## 十、布局与单元格内容
 
-### 1. 双轨 UI
-
-```ts
-uiMode: 'guided' | 'advanced'
-wizardStep: 0 | 1 | 2 | 3
-```
-
-- 默认 `guided`，首次访问显示帮助条；
-- `uiMode` 与 `wizardStep` 分别保存在 `localStorage`：
-  - `dls.sheet-template.ui-mode`
-  - `dls.sheet-template.wizard-step`
-- 两种模式共用同一个 `SheetDocument`、`ViewState`、撤销栈和草稿保存逻辑，切换模式不会丢数据；
-- 切回新手模式时回到第 3 步（内容），避免用户重新走一遍图幅和模板。
-
-### 2. 四步向导
-
-| 步骤 | 内容 | 复用能力 |
-|---|---|---|
-| 图幅 | A0~A5 卡片、横竖版 | `setPaper()` / `setOrientation()` |
-| 图签 | 3 张模板卡片 + 缩略图 | `createTemplate()` + `sheetToSvg()` 裁切 |
-| 内容 | 放大图签 + 单元格表单 | `SheetCanvas` 的 `cropToTitleBlock` |
-| 导出 | 完整预览 + 导出卡片 | `sheetToSvg()` / `sheetToDxf()` / PNG 光栅化 |
-
-模板缩略图直接由 `sheetToSvg()` 生成，再把 `viewBox` 裁到图签范围，因此缩略图与最终导出保持一致。
-
-### 3. 图签放大预览
-
-`SheetCanvas` 增加两个 props：
+### 1. 精简 / 完整布局
 
 ```ts
-cropToTitleBlock?: boolean  // viewBox 裁到图签区域
-hideTooltip?: boolean       // 引导模式下关闭悬浮 Tips
+panelMode: 'compact' | 'full'
 ```
 
-- 引导模式第 3 步使用 `cropToTitleBlock`，让几十个单元格填满可用宽度；
-- `hideTooltip` 避免新手在点单元格时被图元提示层遮挡；
-- 点击单元格仍然走 `select-cell`，右侧表单通过 `editCell` 读取当前单元格。
+- 默认 `compact`；用户切换后写入 `localStorage['dls.sheet-template.panel-mode.v1']`；
+- `compact` 下左右面板是 `position: fixed` 抽屉，不参与网格布局，画布全宽；
+- `full` 下恢复 300 / 1fr / 340 三栏，左右面板内部滚动；
+- 两种布局共用同一份 `SheetDocument`、`ViewState`、撤销栈和草稿逻辑。
 
-### 4. 字段绑定
+### 2. 工作台高度
 
-- 引导模式的下拉框直接写 `cell.field`，与专业模式完全同一份数据；
-- 字段值写 `doc.values[field]`；
-- 无字段单元格编辑 `cell.text` 或 `cell.label`；
-- 不引入第二套字段模型，导出 JSON 结构不变。
+`useSheetViewport` 用“工作台文档顶部到视口底部”计算高度，写到 `--workbench-h`；窗口 resize、字体加载、布局切换、草稿提示出现时重算。画布/表格只在内部滚动，不再用 `100vh - 固定值`。
+
+### 3. 预览适应窗口
+
+`SheetCanvas` 新增 `fit?: boolean`：
+
+- `fit=true`：画布宽高 100%，SVG 保持默认 `preserveAspectRatio`，整张纸完整可见；
+- `fit=false`：沿用 `width: zoom * 100%` 手动缩放；
+- 预览工具栏 `+ / -` 自动退出 fit，“适应”恢复；手动缩放范围 0.5–2.5。
+
+### 4. 单元格内容来源
+
+数据模型不变，UI 从现有字段派生两种来源：
+
+```ts
+type CellContentMode = 'field' | 'text'
+```
+
+- `cell.field` 存在 → 预设字段，值写 `doc.values[field]`；
+- 否则 → 自定义文字，写 `cell.text`；只有标签的模板格写回 `cell.label`；
+- 预设 → 自定义时把当前值复制到 `text`，再解绑字段；
+- 自定义 → 预设时保留原文字到撤销栈，再设置字段；
+- 页面不再提供逐格改标签、坐标、字号覆盖、粗细、垂直对齐、框线的入口；结构编辑留在“表格编辑”工具栏。
 
 ### 5. 导出
 
-- SVG / DXF 复用专业模式导出函数；
-- PNG 通过 `sheetToSvg()` → `Blob` → `Image` → `canvas`，按 4 px/mm 光栅化；
+- SVG / DXF / JSON / Schema 复用原有导出函数，内容与字段结构不变；
 - 导出前只把 `error` 级别问题显示为阻断提示，`warning` 折叠为一句提示。
