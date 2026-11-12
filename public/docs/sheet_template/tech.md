@@ -110,8 +110,7 @@ const height = text.fontSize * (hasCjk ? 1.12 : 0.8) * textScale
 - 全局字体通过 `styles.fontFamily` 控制，SVG 的 `font-family`、换行测量和导出共用同一值；
 - 撤销/重做使用整文档快照，拖动时只在结束时入栈；
 - 方向键微调，Shift 加速；
-- 精简布局把左右栏改成覆盖式抽屉，画布占满宽度；
-- 工作台高度由 `useSheetViewport` 按“文档顶部到视口底部”计算，左右栏内部滚动；预览用 `fit` 模式按宽高两个方向适应窗口，手动缩放时退出 fit。
+- 中间画布和右栏吸顶，左侧设置随页面滚动；预览用 `fit` 模式按宽高两个方向适应窗口，手动缩放时退出 fit。
 
 ## 七、性能
 
@@ -196,22 +195,16 @@ interface ViewState {
 
 ## 十、布局与单元格内容
 
-### 1. 精简 / 完整布局
+### 1. 三栏 + 吸顶预览
 
-```ts
-panelMode: 'compact' | 'full'
-```
+- 保持原三栏：左设置 300px / 中间画布 / 右单元格 340px；
+- 中间 `.canvas-panel` 使用 `position: sticky; top: 78px; height: calc(100dvh - 94px)`，左侧设置和页面一起滚动，画布在视口内固定；
+- 右侧 `.right-panel` 同样吸顶，内容较短时按内容高度显示；
+- 因此向下滚动左侧“字体 / 图签 / 显示 / 导出”等选项时，中间图纸仍然可见；
+- 工具页通过 `.tool-detail-sheet_template { overflow-y: visible }` 让 window 滚动承担 sticky，避免内部滚动容器吞掉吸顶；
+- 1100px 以下右栏回到画布下方；900px 以下取消吸顶、单列显示。
 
-- 默认 `compact`；用户切换后写入 `localStorage['dls.sheet-template.panel-mode.v1']`；
-- `compact` 下左右面板是 `position: fixed` 抽屉，不参与网格布局，画布全宽；
-- `full` 下恢复 300 / 1fr / 340 三栏，左右面板内部滚动；
-- 两种布局共用同一份 `SheetDocument`、`ViewState`、撤销栈和草稿逻辑。
-
-### 2. 工作台高度
-
-`useSheetViewport` 用“工作台文档顶部到视口底部”计算高度，写到 `--workbench-h`；窗口 resize、字体加载、布局切换、草稿提示出现时重算。画布/表格只在内部滚动，不再用 `100vh - 固定值`。
-
-### 3. 预览适应窗口
+### 2. 预览适应窗口
 
 `SheetCanvas` 新增 `fit?: boolean`：
 
@@ -219,7 +212,7 @@ panelMode: 'compact' | 'full'
 - `fit=false`：沿用 `width: zoom * 100%` 手动缩放；
 - 预览工具栏 `+ / -` 自动退出 fit，“适应”恢复；手动缩放范围 0.5–2.5。
 
-### 4. 单元格内容来源
+### 3. 单元格内容来源
 
 数据模型不变，UI 从现有字段派生两种来源：
 
@@ -233,7 +226,7 @@ type CellContentMode = 'field' | 'text'
 - 自定义 → 预设时保留原文字到撤销栈，再设置字段；
 - 页面不再提供逐格改标签、坐标、字号覆盖、粗细、垂直对齐、框线的入口；结构编辑留在“表格编辑”工具栏。
 
-### 5. 导出
+### 4. 导出
 
 - SVG / DXF / JSON / Schema 复用原有导出函数，内容与字段结构不变；
 - 导出前只把 `error` 级别问题显示为阻断提示，`warning` 折叠为一句提示。

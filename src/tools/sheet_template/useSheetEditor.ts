@@ -49,14 +49,7 @@ import { useSheetExport } from './useSheetExport'
 
 const STORAGE_KEY = 'dls.sheet-template.v1'
 const VIEW_STATE_KEY = 'dls.sheet-template.view.v1'
-const PANEL_MODE_KEY = 'dls.sheet-template.panel-mode.v1'
 const DXF_SETTINGS_KEY = 'dls.sheet-template.dxf-settings'
-
-export type SheetPanelMode = 'compact' | 'full'
-
-function defaultPanelMode(): SheetPanelMode {
-  return 'compact'
-}
 
 export function useSheetEditor() {
   const { status, flash, dispose: disposeStatus } = useSheetStatus()
@@ -74,9 +67,6 @@ export function useSheetEditor() {
   const canvasScrollRef = ref<HTMLDivElement | null>(null)
   const viewState = ref<ViewState>(createDefaultViewState())
   const centerTab = ref<'grid' | 'preview'>('grid')
-  const panelMode = ref<SheetPanelMode>(defaultPanelMode())
-  const leftDrawerOpen = ref(false)
-  const rightDrawerOpen = ref(false)
   const fontCustom = ref(false)
   const draftNotice = ref<{ errors: number; warnings: number } | null>(null)
   const brokenDraft = ref<SheetDocument | null>(null)
@@ -106,10 +96,6 @@ export function useSheetEditor() {
   )
   const editCell = computed<GridCell | TitleBlockCell | null>(
     () => selectedGridCell.value ?? selectedCell.value,
-  )
-  const isCompact = computed(() => panelMode.value === 'compact')
-  const hasOpenDrawer = computed(
-    () => isCompact.value && (leftDrawerOpen.value || rightDrawerOpen.value),
   )
   const contentMode = computed<CellContentMode>(() => cellContentMode(editCell.value))
   const contentText = computed(() => cellContentText(editCell.value, doc.value.values))
@@ -166,35 +152,6 @@ export function useSheetEditor() {
     if (history.value.length > 60) history.value.shift()
     future.value = []
     fn()
-  }
-
-  function persistPanelMode(mode: SheetPanelMode): void {
-    try {
-      window.localStorage.setItem(PANEL_MODE_KEY, mode)
-    } catch {
-      /* localStorage 不可用时忽略 */
-    }
-  }
-
-  function setPanelMode(mode: SheetPanelMode): void {
-    panelMode.value = mode
-    closeDrawers()
-    persistPanelMode(mode)
-  }
-
-  function openLeftDrawer(): void {
-    leftDrawerOpen.value = true
-    rightDrawerOpen.value = false
-  }
-
-  function openRightDrawer(): void {
-    rightDrawerOpen.value = true
-    leftDrawerOpen.value = false
-  }
-
-  function closeDrawers(): void {
-    leftDrawerOpen.value = false
-    rightDrawerOpen.value = false
   }
 
   function setFontPreset(event: Event): void {
@@ -642,10 +599,6 @@ export function useSheetEditor() {
 
   function onKeydown(event: KeyboardEvent): void {
     const target = event.target as HTMLElement | null
-    if (event.key === 'Escape' && hasOpenDrawer.value) {
-      closeDrawers()
-      return
-    }
     if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault()
@@ -713,10 +666,6 @@ export function useSheetEditor() {
             groups: { ...defaults.groups, ...parsedView.groups },
           }
         }
-      }
-      const savedPanelMode = window.localStorage.getItem(PANEL_MODE_KEY)
-      if (savedPanelMode === 'compact' || savedPanelMode === 'full') {
-        panelMode.value = savedPanelMode
       }
       const rawDxfSettings = window.localStorage.getItem(DXF_SETTINGS_KEY)
       if (rawDxfSettings) {
@@ -804,11 +753,6 @@ export function useSheetEditor() {
     canvasScrollRef,
     viewState,
     centerTab,
-    panelMode,
-    isCompact,
-    hasOpenDrawer,
-    leftDrawerOpen,
-    rightDrawerOpen,
     draftNotice,
     brokenDraft,
     issues,
@@ -832,10 +776,6 @@ export function useSheetEditor() {
     paperSizes,
     fontPresets,
     alignOptions,
-    setPanelMode,
-    openLeftDrawer,
-    openRightDrawer,
-    closeDrawers,
     setFontPreset,
     setContentMode,
     setContentText,

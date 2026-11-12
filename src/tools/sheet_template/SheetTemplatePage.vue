@@ -12,22 +12,6 @@
         </p>
       </div>
       <div class="page-actions">
-        <div class="segmented layout-switch" role="group" aria-label="布局">
-          <button
-            type="button"
-            :class="{ active: panelMode === 'compact' }"
-            @click="setPanelMode('compact')"
-          >
-            精简
-          </button>
-          <button
-            type="button"
-            :class="{ active: panelMode === 'full' }"
-            @click="setPanelMode('full')"
-          >
-            完整
-          </button>
-        </div>
         <button
           type="button"
           class="btn btn-sm btn-ghost"
@@ -71,91 +55,8 @@
       <button type="button" class="btn btn-xs btn-ghost" @click="dismissDraft">忽略</button>
     </div>
 
-    <div
-      ref="workbenchRef"
-      class="workbench"
-      :class="{ compact: isCompact }"
-      :style="workbenchStyle"
-    >
-      <div v-if="isCompact" class="compact-bar">
-        <div class="compact-field">
-          <span class="compact-label">图幅</span>
-          <div class="segmented six compact-seg" role="group" aria-label="图幅">
-            <button
-              v-for="size in paperSizes"
-              :key="`bar-${size}`"
-              type="button"
-              :class="{ active: doc.template.paper.size === size }"
-              @click="setPaper(size)"
-            >
-              {{ size }}
-            </button>
-          </div>
-        </div>
-        <div class="segmented compact-seg" role="group" aria-label="方向">
-          <button
-            type="button"
-            :class="{ active: doc.template.paper.orientation === 'landscape' }"
-            @click="setOrientation('landscape')"
-          >
-            横版
-          </button>
-          <button
-            type="button"
-            :class="{ active: doc.template.paper.orientation === 'portrait' }"
-            @click="setOrientation('portrait')"
-          >
-            竖版
-          </button>
-        </div>
-        <div class="segmented three compact-seg" role="group" aria-label="图签模板">
-          <button
-            type="button"
-            :class="{ active: activeTemplateKind === 'gb' }"
-            @click="setTemplateKind('gb')"
-          >
-            GB
-          </button>
-          <button
-            type="button"
-            :class="{ active: activeTemplateKind === 'simple' }"
-            @click="setTemplateKind('simple')"
-          >
-            简洁
-          </button>
-          <button
-            type="button"
-            :class="{ active: activeTemplateKind === 'minimal' }"
-            @click="setTemplateKind('minimal')"
-          >
-            极简
-          </button>
-        </div>
-        <span class="compact-spacer"></span>
-        <button type="button" class="btn btn-sm btn-ghost" @click="openLeftDrawer">更多设置</button>
-        <button type="button" class="btn btn-sm btn-ghost" @click="openRightDrawer">单元格</button>
-        <button type="button" class="btn btn-sm btn-ghost" @click="openRightDrawer">
-          校验 {{ errorCount }} 错误 / {{ warningCount }} 警告
-        </button>
-      </div>
-
-      <div
-        v-if="isCompact && hasOpenDrawer"
-        class="drawer-backdrop"
-        aria-hidden="true"
-        @click="closeDrawers"
-      ></div>
-
-      <aside
-        v-if="!isCompact || leftDrawerOpen"
-        class="panel left-panel"
-        :class="{ 'drawer-panel': isCompact }"
-        @pointerdown.stop
-      >
-        <div v-if="isCompact" class="drawer-head">
-          <h2>设置</h2>
-          <button type="button" class="drawer-close" @click="closeDrawers">关闭</button>
-        </div>
+    <div class="workbench">
+      <aside class="panel left-panel">
         <section class="panel-section">
           <div class="panel-head">
             <h2>图幅</h2>
@@ -570,16 +471,7 @@
         </div>
       </main>
 
-      <aside
-        v-if="!isCompact || rightDrawerOpen"
-        class="panel right-panel"
-        :class="{ 'drawer-panel': isCompact }"
-        @pointerdown.stop
-      >
-        <div v-if="isCompact" class="drawer-head">
-          <h2>单元格 / 校验</h2>
-          <button type="button" class="drawer-close" @click="closeDrawers">关闭</button>
-        </div>
+      <aside class="panel right-panel">
         <section class="panel-section">
           <div class="panel-head">
             <h2>单元格</h2>
@@ -736,16 +628,12 @@ import {
   PhUploadSimple,
   PhWarning,
 } from '@phosphor-icons/vue'
-import { nextTick, ref, watch } from 'vue'
 import { getToolById } from '@/tools/toolData'
 import SheetCanvas from './SheetCanvas.vue'
 import TitleBlockGridEditor from './TitleBlockGridEditor.vue'
 import { useSheetEditor } from './useSheetEditor'
-import { useSheetViewport } from './useSheetViewport'
 
 const toolConfig = getToolById('sheet_template')
-const workbenchRef = ref<HTMLElement | null>(null)
-const { workbenchStyle, measure: measureWorkbench } = useSheetViewport({ workbenchRef })
 
 const {
   status,
@@ -761,11 +649,6 @@ const {
   canvasScrollRef,
   viewState,
   centerTab,
-  panelMode,
-  isCompact,
-  hasOpenDrawer,
-  leftDrawerOpen,
-  rightDrawerOpen,
   draftNotice,
   issues,
   errorCount,
@@ -786,10 +669,6 @@ const {
   paperSizes,
   fontPresets,
   alignOptions,
-  setPanelMode,
-  openLeftDrawer,
-  openRightDrawer,
-  closeDrawers,
   setFontPreset,
   setContentMode,
   setContentText,
@@ -856,12 +735,7 @@ const {
 
 function onSelectCell(id: string | null): void {
   selectedCellId.value = id
-  if (isCompact.value && id && centerTab.value === 'preview') openRightDrawer()
 }
-
-watch([isCompact, () => draftNotice.value], () => {
-  void nextTick(measureWorkbench)
-})
 </script>
 
 <style scoped src="./SheetTemplatePage.css"></style>
