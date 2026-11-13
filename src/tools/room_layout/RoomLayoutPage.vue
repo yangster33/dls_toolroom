@@ -1422,8 +1422,8 @@ async function onFileChange(event: Event): Promise<void> {
 }
 
 .rl-canvas-wrap {
-  height: clamp(440px, 52vh, 760px);
-  min-height: 420px;
+  height: auto;
+  min-height: 0;
 }
 
 .rl-status {

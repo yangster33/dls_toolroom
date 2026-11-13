@@ -1,5 +1,9 @@
 <template>
-  <div class="room-canvas" :class="[`tool-${tool}`, { 'is-drawing': isDrawing }]">
+  <div
+    class="room-canvas"
+    :class="[`tool-${tool}`, { 'is-drawing': isDrawing }]"
+    :style="{ aspectRatio: `${baseView.w} / ${baseView.h}` }"
+  >
     <svg
       ref="svgRef"
       class="room-svg"
@@ -765,8 +769,10 @@ defineExpose({ fit, zoomBy })
   position: relative;
   display: flex;
   flex-direction: column;
-  height: 100%;
-  min-height: 420px;
+  width: 100%;
+  height: auto;
+  min-height: 360px;
+  max-height: 760px;
   overflow: hidden;
   border: 1px solid var(--color-base-300);
   border-radius: 0.35rem;
@@ -774,10 +780,12 @@ defineExpose({ fit, zoomBy })
 }
 
 .room-svg {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
-  min-height: 400px;
+  min-height: 0;
   touch-action: none;
   user-select: none;
   cursor: default;
