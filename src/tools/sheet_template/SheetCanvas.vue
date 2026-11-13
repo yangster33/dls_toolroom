@@ -542,7 +542,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--color-base-300, #d7dde3);
   border-radius: 4px;
   overflow: hidden;
-  transition: width 0.15s ease;
+  transition: none;
 }
 .sheet-canvas.is-fit {
   display: flex;

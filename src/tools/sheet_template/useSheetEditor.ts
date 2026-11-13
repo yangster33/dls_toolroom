@@ -630,7 +630,7 @@ export function useSheetEditor() {
 
   function setZoom(next: number): void {
     fitMode.value = false
-    zoom.value = Math.min(2.5, Math.max(0.5, Math.round(next * 100) / 100))
+    zoom.value = Math.min(3, Math.max(0.2, Math.round(next * 100) / 100))
   }
 
   function adjustZoom(delta: number): void {
@@ -909,6 +909,7 @@ export function useSheetEditor() {
     deleteCell,
     duplicateCell,
     setZoom,
+    currentFitZoom,
     adjustZoom,
     fitToWindow,
     focusTitleBlock,
