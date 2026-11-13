@@ -2,7 +2,7 @@
 
 - 日期：2026-11-13
 - 分支：`feat/tool28-interactive`（从 `master` 新建；旧分支 `maint/tool-28-room-layout` 的机房代码已在 master）
-- 状态：实施中
+- 状态：已实施（2026-11-13；实施记录见 [`docs/2026-11-13-room-layout-interactive.md`](../docs/2026-11-13-room-layout-interactive.md)）
 - 目标：把「参数 → 一次性 Top 3」改成「可编辑布局文档 → 每次编辑全量确定性重算 → 人工项作为锁定约束」
 
 ## 1. 已确认决策

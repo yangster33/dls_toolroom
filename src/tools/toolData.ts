@@ -296,9 +296,9 @@ export const toolConfigs: ToolConfig[] = [
     id: 'room_layout',
     name: '机房平面图生成',
     description:
-      '按房间尺寸、机柜与电源/电池/空调数量生成 Top 3 平面方案，支持走线架、线缆、SVG/PNG/JSON 导出',
+      '手绘任意多边形房间，分阶段布置机柜列/机柜/电源/电池/空调/走线架；手工项锁定、自动补足剩余，支持撤销与 SVG/PNG/JSON 导出',
     icon: PhBlueprint,
-    tags: ['机房', '平面图', '布局', '机柜', '走线架', '线缆', 'SVG', '施工图', 'GB 50174'],
+    tags: ['机房', '平面图', '布局', '机柜', '走线架', '线缆', '交互', '锁定', 'SVG', 'GB 50174'],
     docTypes: ['tao', 'method', 'tech', 'tool'],
   },
 ]
