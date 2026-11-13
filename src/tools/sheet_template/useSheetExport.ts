@@ -11,8 +11,7 @@ import {
   type SheetTemplate,
 } from './sheetTemplate'
 import type { ViewState } from './sheetView'
-import { sheetToSvg } from './sheetSvg'
-import { SHEET_TEMPLATE_SCHEMA, sheetTemplateSchemaJson } from './sheetTemplateSchema'
+import { SHEET_TEMPLATE_SCHEMA } from './sheetTemplateSchema'
 
 export interface SheetExportOptions {
   doc: Ref<SheetDocument>
@@ -53,39 +52,6 @@ export function useSheetExport(options: SheetExportOptions) {
   const dxfCalibrate = ref(true)
   const dxfTextScale = ref(1)
 
-  async function exportPng(): Promise<void> {
-    try {
-      const svg = sheetToSvg(doc.value.template, { viewState: viewState.value })
-      const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
-      const url = URL.createObjectURL(svgBlob)
-      const image = new Image()
-      await new Promise<void>((resolve, reject) => {
-        image.onload = () => resolve()
-        image.onerror = () => reject(new Error('SVG 渲染失败'))
-        image.src = url
-      })
-      const scale = 4
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.round(doc.value.template.paper.width * scale)
-      canvas.height = Math.round(doc.value.template.paper.height * scale)
-      const context = canvas.getContext('2d')
-      if (!context) throw new Error('无法创建画布')
-      context.fillStyle = '#ffffff'
-      context.fillRect(0, 0, canvas.width, canvas.height)
-      context.drawImage(image, 0, 0, canvas.width, canvas.height)
-      URL.revokeObjectURL(url)
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-      if (!blob) throw new Error('PNG 生成失败')
-      downloadBlob(
-        blob,
-        `sheet-${doc.value.template.paper.size}-${doc.value.template.paper.orientation}.png`,
-      )
-      flash('PNG 已导出')
-    } catch (error) {
-      flash(`PNG 导出失败：${error instanceof Error ? error.message : String(error)}`)
-    }
-  }
-
   function exportJson(): void {
     const data = snapshot()
     syncCellsFromGrid(data.template)
@@ -95,23 +61,6 @@ export function useSheetExport(options: SheetExportOptions) {
       `sheet-${doc.value.template.paper.size}-${doc.value.template.paper.orientation}.json`,
     )
     flash('JSON 已导出')
-  }
-
-  function exportSchema(): void {
-    downloadBlob(
-      new Blob([sheetTemplateSchemaJson()], { type: 'application/schema+json;charset=utf-8' }),
-      'sheet-template.schema.json',
-    )
-    flash('JSON Schema 已导出')
-  }
-
-  function exportSvg(): void {
-    const svg = sheetToSvg(doc.value.template, { viewState: viewState.value })
-    downloadBlob(
-      new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }),
-      `sheet-${doc.value.template.paper.size}-${doc.value.template.paper.orientation}.svg`,
-    )
-    flash('SVG 已导出')
   }
 
   async function exportDxf(): Promise<void> {
@@ -182,10 +131,7 @@ export function useSheetExport(options: SheetExportOptions) {
     fileInputRef,
     dxfCalibrate,
     dxfTextScale,
-    exportPng,
     exportJson,
-    exportSchema,
-    exportSvg,
     exportDxf,
     triggerImport,
     onImportFile,

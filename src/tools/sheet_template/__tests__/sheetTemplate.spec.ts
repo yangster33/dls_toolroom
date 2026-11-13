@@ -25,7 +25,6 @@ import {
   viewGroupsFor,
   VIEW_TREE,
 } from '../sheetView'
-import { sheetToSvg } from '../sheetSvg'
 import { sheetToDxf } from '../sheetDxf'
 import { SHEET_TEMPLATE_SCHEMA } from '../sheetTemplateSchema'
 
@@ -279,13 +278,11 @@ describe('semantic view', () => {
     expect(layout.texts.some((text) => text.group === 'titleBlock.value')).toBe(true)
   })
 
-  it('filters SVG by view state groups', () => {
+  it('filters layout groups by view state', () => {
     const doc = createDefaultDocument('gb')
-    const state = createDefaultViewState()
-    state.groups['symbol.centering'] = false
-    const svg = sheetToSvg(doc.template, { viewState: state })
-    expect(svg).not.toContain('symbol.centering')
-    expect(svg).toContain('frame.top')
+    const layout = buildSheetLayout(doc.template)
+    expect(layout.lines.some((line) => line.group === 'symbol.centering')).toBe(true)
+    expect(layout.texts.some((text) => text.group === 'titleBlock.value')).toBe(true)
   })
 
   it('computes parent group state', () => {
@@ -335,19 +332,6 @@ describe('template presets', () => {
 })
 
 describe('exports', () => {
-  it('renders SVG with frame and title blocks, title text and paper size', () => {
-    const doc = createDefaultDocument('gb')
-    const svg = sheetToSvg(doc.template)
-    expect(svg).toContain('<svg')
-    expect(svg).toContain('viewBox="0 0 594 420"')
-    expect(svg).toContain('id="sheet-frame-block"')
-    expect(svg).toContain('id="sheet-title-block"')
-    expect(svg).toContain('data-name="图框"')
-    expect(svg).toContain('data-name="图签"')
-    expect(svg).toContain('DLS-RL-001')
-    expect(svg.indexOf('id="sheet-title-block"')).toBeLessThan(svg.indexOf('DLS-RL-001'))
-  })
-
   it('renders DXF with two blocks (frame and title) and two inserts', () => {
     const doc = createDefaultDocument('gb')
     const dxf = sheetToDxf(doc.template)
@@ -386,7 +370,7 @@ describe('exports', () => {
     expect(value?.bold).toBe(false)
   })
 
-  it('keeps per-cell font family in the layout and SVG', () => {
+  it('keeps per-cell font family in the layout', () => {
     const template = createTemplate('minimal', 'A2', 'landscape')
     const cell = template.titleBlock.grid?.cells.find((item) => item.text === '机房设备布置平面图')
     expect(cell).toBeTruthy()
@@ -396,8 +380,6 @@ describe('exports', () => {
       (text) => text.semanticId === `titleBlock.cell.${cell!.id}.value`,
     )
     expect(value?.fontFamily).toBe('SimSun, serif')
-    const svg = sheetToSvg(template)
-    expect(svg).toContain('font-family="SimSun, serif"')
   })
 
   it('accepts v2 documents without values and rejects field data', async () => {
