@@ -122,7 +122,12 @@
           v-for="cell in sortedCells"
           :key="cell.id"
           class="grid-cell"
-          :class="{ selected: isSelected(cell), merged: cell.rowSpan > 1 || cell.colSpan > 1 }"
+          :class="{
+            selected: isSelected(cell),
+            merged: cell.rowSpan > 1 || cell.colSpan > 1,
+            'no-border': cell.border === false,
+            inline: cellTypography(cell).inline,
+          }"
           :style="cellStyle(cell)"
           :title="cellTitle(cell)"
           @pointerdown.stop.prevent="onCellDown($event, cell)"
@@ -133,6 +138,7 @@
             v-if="editingCellId === cell.id"
             v-model="editingValue"
             class="cell-editor"
+            :style="valueStyle(cell)"
             @pointerdown.stop
             @click.stop
             @keydown.enter.prevent="commitEdit"
@@ -140,8 +146,12 @@
             @blur="commitEdit"
           />
           <template v-else>
-            <span v-if="cell.label" class="cell-label">{{ cell.label }}</span>
-            <span v-if="cell.text" class="cell-value">{{ cellValue(cell) }}</span>
+            <span v-if="cell.label" class="cell-label" :style="labelStyle(cell)">{{
+              cell.label
+            }}</span>
+            <span v-if="cell.text" class="cell-value" :style="valueStyle(cell)">{{
+              cellValue(cell)
+            }}</span>
           </template>
         </div>
 
@@ -172,7 +182,13 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import type { GridCell, GridRange, SheetTemplate } from './sheetTemplate'
+import {
+  measureTextWidth,
+  wrapText,
+  type GridCell,
+  type GridRange,
+  type SheetTemplate,
+} from './sheetTemplate'
 
 const props = defineProps<{
   template: SheetTemplate
@@ -339,9 +355,92 @@ function cancelEdit(): void {
 }
 
 function cellStyle(cell: GridCell): Record<string, string> {
+  const typography = cellTypography(cell)
   return {
     gridColumn: `${cell.col + 2} / span ${cell.colSpan}`,
     gridRow: `${cell.row + 2} / span ${cell.rowSpan}`,
+    flexDirection: typography.inline ? 'row' : 'column',
+    justifyContent: typography.inline
+      ? 'space-between'
+      : typography.valign === 'top'
+        ? 'flex-start'
+        : typography.valign === 'bottom'
+          ? 'flex-end'
+          : 'center',
+    alignItems: typography.inline
+      ? 'center'
+      : typography.align === 'left'
+        ? 'flex-start'
+        : typography.align === 'right'
+          ? 'flex-end'
+          : 'center',
+    textAlign: typography.align,
+    fontFamily: typography.fontFamily,
+  }
+}
+
+function cellTypography(cell: GridCell) {
+  const styles = props.template.styles
+  const style = styles.textStyles[cell.textStyle ?? 'body'] ?? styles.textStyles.body!
+  const fontFamily = cell.fontFamily ?? styles.fontFamily
+  const valueFontMm = cell.fontSize ?? style.fontSize
+  const baseLabelFont = styles.textStyles.label?.fontSize ?? Math.min(style.fontSize, 3.5)
+  const cellWidth = grid.value.columns
+    .slice(cell.col, cell.col + cell.colSpan)
+    .reduce((sum, column) => sum + column.size, 0)
+  const cellHeight = grid.value.rows
+    .slice(cell.row, cell.row + cell.rowSpan)
+    .reduce((sum, row) => sum + row.size, 0)
+  const labelWidth = cell.label ? measureTextWidth(cell.label, baseLabelFont, fontFamily) : 0
+  const fittedLabelFont =
+    labelWidth > cellWidth - 3 && labelWidth > 0
+      ? Math.max(1.8, (baseLabelFont * (cellWidth - 3)) / labelWidth)
+      : baseLabelFont
+  const valueText = cell.text ?? ''
+  // 与 buildSheetLayout 的 inline 判定同源：短单元格里的“预设 + 用户文字”左右排一行
+  const valueLines = valueText
+    ? wrapText(valueText, valueFontMm, Math.max(1, cellWidth - 3), fontFamily)
+    : []
+  const valueWidth = valueText
+    ? measureTextWidth(valueText, valueFontMm, fontFamily)
+    : 0
+  const inline =
+    Boolean(cell.label) &&
+    Boolean(valueText) &&
+    valueLines.length === 1 &&
+    cellHeight < fittedLabelFont + valueFontMm + 3.5 &&
+    labelWidth + valueWidth + 4 <= cellWidth
+  return {
+    fontFamily,
+    fontSize: valueFontMm * scale.value,
+    labelFontSize: fittedLabelFont * scale.value,
+    fontWeight: (cell.bold ?? style.bold) ? '700' : '400',
+    lineHeight: style.lineHeight,
+    align: cell.align ?? 'center',
+    valign: cell.valign ?? 'middle',
+    inline,
+  }
+}
+
+function valueStyle(cell: GridCell): Record<string, string> {
+  const typography = cellTypography(cell)
+  return {
+    fontFamily: typography.fontFamily,
+    fontSize: `${typography.fontSize}px`,
+    fontWeight: typography.fontWeight,
+    lineHeight: String(typography.lineHeight),
+    textAlign: typography.align,
+  }
+}
+
+function labelStyle(cell: GridCell): Record<string, string> {
+  const typography = cellTypography(cell)
+  return {
+    fontFamily: typography.fontFamily,
+    fontSize: `${typography.labelFontSize}px`,
+    fontWeight: '400',
+    lineHeight: '1.2',
+    textAlign: typography.align,
   }
 }
 
@@ -730,8 +829,26 @@ function onResizeEnd(): void {
 .grid-cell.merged {
   background: color-mix(in oklab, var(--color-warning) 18%, var(--color-base-100));
 }
+.grid-cell.no-border {
+  border-right-style: dashed;
+  border-bottom-style: dashed;
+  border-right-color: color-mix(in oklab, var(--color-base-content) 18%, transparent);
+  border-bottom-color: color-mix(in oklab, var(--color-base-content) 18%, transparent);
+}
+.grid-cell.inline {
+  gap: 2px;
+  padding-inline: 3px;
+}
+.grid-cell.inline .cell-label,
+.grid-cell.inline .cell-value {
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+}
+.grid-cell.inline .cell-value {
+  text-align: right;
+}
 .cell-label {
-  font-size: 8px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -739,11 +856,10 @@ function onResizeEnd(): void {
   max-width: 100%;
 }
 .cell-value {
-  font-size: 9px;
   color: var(--color-base-content);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   overflow: hidden;
-  text-overflow: ellipsis;
   max-width: 100%;
 }
 .cell-editor {
@@ -757,7 +873,6 @@ function onResizeEnd(): void {
   background: var(--color-base-100);
   color: var(--color-base-content);
   font-family: inherit;
-  font-size: 9px;
   outline: none;
   text-align: center;
 }

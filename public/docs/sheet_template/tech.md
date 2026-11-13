@@ -77,16 +77,27 @@ const flipY = (y: number) => paperHeight - y
 
 ### 字高校准
 
-CAD 的 `TEXT` 高度是字高（cap height），浏览器 `font-size` 是 em 尺寸，两者不能直接等价。默认导出会按文本内容校准：
+CAD 的 `TEXT` 高度是 cap height（大写字母高度），浏览器 `font-size` 是 em 尺寸。DXF 文字样式使用 `simhei.ttf`，其 `unitsPerEm = 256`、`sCapHeight = 176`，cap/em ≈ 0.6875。默认导出会统一乘这个比例：
 
 ```ts
-const hasCjk = /[\u3400-\u9fff]/.test(text.text)
-const height = text.fontSize * (hasCjk ? 1.12 : 0.8) * textScale
+const DXF_CAP_HEIGHT_RATIO = 0.6875
+const height = text.fontSize * DXF_CAP_HEIGHT_RATIO * textScale
 ```
 
-- 中文按 1.12 倍，英文/数字按 0.8 倍，使 CAD 里的视觉高度接近浏览器预览；
+- 中文和英文使用同一比例，不再按文本内容分别放大/缩小；
+- 校准后 CAD 里的视觉字高与浏览器预览一致，中文不会比正文大一圈；
 - `textScale` 是导出面板的“字高倍率”，默认 1；
-- 关闭“按预览校准 DXF 字高”后，直接使用 `text.fontSize * textScale`，即名义字高。
+- 关闭“按预览视觉校准 DXF 字高”后，直接使用 `text.fontSize * textScale`，即名义字高。
+
+> 旧版按“中文 1.12 / 英文 0.8”校准，中文会额外放大 12%，在 7~8mm 的图签行里直接压线；已废弃。
+
+### 颜色分层
+
+预览里的墨色分层在 DXF 里用 ACI 色号近似，避免图签标签和正文全黑：
+
+- 正文、图框线：ACI 7（黑/白，随 CAD 背景）；
+- 标签、分区编号（`muted`）：ACI 8（深灰）；
+- 纸张边界（`grid`）：ACI 9（浅灰）。
 
 ### DWG 说明
 
@@ -105,12 +116,12 @@ const height = text.fontSize * (hasCjk ? 1.12 : 0.8) * textScale
 - 支持拖动、右下角缩放、1/2/5/10mm 吸附；
 - 单元格面板保留文字输入和全部逐格样式：字体、字号、加粗、文字样式、水平/垂直对齐、边框；
 - 网格 Shift/拖动多选后，一次修改应用到所有选中单元格；
-- 位置与行列结构由“表格编辑”工具栏维护，不在属性面板里填坐标；
+- 位置与行列结构由“图签编辑”工具栏维护，不在属性面板里填坐标；
 - 逐格 `fontFamily` / `fontSize` / `bold` 覆盖模板样式；测量、换行、校验、SVG 导出都使用同一解析；
 - 全局字体通过 `styles.fontFamily` 控制，作为逐格未设置时的默认值；
 - 撤销/重做使用整文档快照，拖动时只在结束时入栈；
 - 方向键微调，Shift 加速；
-- 中间画布和右栏吸顶，左侧设置随页面滚动；预览用 `fit` 模式按宽高两个方向适应窗口，手动缩放时退出 fit。
+- 中间画布 `sticky` 跟随窗口（`top: 78px`、`height: calc(100dvh - 94px)`），检查器不设内部滚动条；预览用 `fit` 模式按宽高两个方向适应窗口，手动缩放时退出 fit。
 
 ## 七、性能
 
@@ -197,22 +208,34 @@ interface ViewState {
 
 ### 1. 网站侧栏收缩
 
-- `DlsSidebar.vue` 增加 `collapsed` 状态，桌面 `.sidebar` 在 `13rem` 与 `3.5rem` 之间切换；
-- 折叠后隐藏搜索框、分组标题、文字、页脚，保留导航图标与专业短标；
-- 折叠按钮在侧栏顶部，桌面显示，移动端隐藏；
+- `DlsSidebar.vue` 的 `collapsed` 状态在 `setup` 同步读 `localStorage`，首帧即按 56px 渲染，刷新不会先展开再收起；
+- 折叠入口与“目录”标题同一行：展开时在右端，收起时居中在 56px rail 的图标列上；
+- 收起态隐藏搜索框、分组标题、文字、页脚；放大镜作为导航第一项，点击展开并聚焦搜索；
+- 导航行高 36px，图标 16px（20px 视觉槽），专业短标固定 20px，图标与短标对齐；
+- 激活态用 `inset 2px` 主色竖条 + 8% 主色底，不再用 `border-left`；hover 只换底色 / 字色；
+- 宽度与文字用 120ms 过渡，`prefers-reduced-motion` 下由全局规则关闭；
 - 状态存 `localStorage['dls.sidebar.collapsed.v1']`，默认展开；
 - 移动端 <1024 仍然是原汉堡抽屉，不应用窄栏。
 
-### 2. 三栏 + 吸顶预览
+### 2. 图框 / 图签双状态
 
-- 保持原三栏：左设置 300px / 中间画布 / 右单元格 340px；
-- 中间 `.canvas-panel` 使用 `position: sticky; top: 78px; height: calc(100dvh - 94px)`，左侧设置和页面一起滚动，画布在视口内固定；
-- 右侧 `.right-panel` 同样吸顶，内容较短时按内容高度显示；
-- 因此向下滚动左侧“字体 / 图签 / 显示 / 导出”等选项时，中间图纸仍然可见；
-- 工具页通过 `.tool-detail-sheet_template { overflow-y: visible }` 让 window 滚动承担 sticky，避免内部滚动容器吞掉吸顶；
-- 1100px 以下右栏回到画布下方；900px 以下取消吸顶、单列显示。
+- `centerTab === 'grid'` 为图签编辑，`centerTab === 'preview'` 为图纸预览（图框）；
+- 仅网格模板（`isGridMode`）启用严格互斥：`showFrameSettings` 控制图幅 / 边距 / 分区字高，`showTitleSettings` 控制图签 / 图签字体，`showCellPanel` 控制单元格；校验两种状态都保留；
+- `sheetView.ts` 顶层组带 `scope: 'frame' | 'titleBlock' | 'both'`，`viewGroupsFor()` 返回“图框 + 辅助”或“图签 + 辅助”；“全部显示 / 隐藏”只遍历当前状态的组；
+- 字体拆分：`title / body / note` 归图签，`label`（分区编号）归图框；字体族 `styles.fontFamily` 两边共用，换图幅仍重算四类字高；
+- 绝对坐标模板不启用过滤，两个状态仍显示全量面板；
+- 视图状态键 `dls.sheet-template.view.v1` 不变，切状态不清空选中单元格、显示状态和草稿。
 
-### 3. 预览适应窗口
+### 3. 两栏 + 吸顶画布
+
+- 两栏：画布 `1fr` + 右侧检查器 340px（≤1320 为 300px）；检查器合并原左右栏设置，按状态分组并折叠；
+- `.workbench` 高度由检查器内容决定，不再固定；
+- `.canvas-panel` `position: sticky; top: 78px; height: calc(100dvh - 94px)`；页面滚动时画布固定在站点 header 下方；
+- `.inspector` 不设 `max-height` / `overflow`，右侧没有内部滚动条，页面滚动直接带走检查器；
+- <1100 画布回到静态 `560px` 高，检查器落到画布下方；900px 以下单列、画布按内容高度；
+- 工具页仍通过 `.tool-detail-sheet_template { overflow-y: visible }` 允许页面滚动到页脚。
+
+### 4. 预览适应窗口
 
 `SheetCanvas` 新增 `fit?: boolean`：
 
@@ -220,7 +243,7 @@ interface ViewState {
 - `fit=false`：沿用 `width: zoom * 100%` 手动缩放；
 - 预览工具栏 `+ / -` 自动退出 fit，“适应”恢复；手动缩放范围 0.5–2.5。
 
-### 4. 单元格文字与逐格样式
+### 5. 单元格文字与逐格样式
 
 ```ts
 interface TitleBlockCell {
@@ -241,12 +264,19 @@ interface TitleBlockCell {
 - “恢复预设”清空 `text`；
 - 渲染解析：`fontFamily = cell.fontFamily ?? template.styles.fontFamily`，`fontSize = cell.fontSize ?? style.fontSize`，`bold = cell.bold ?? style.bold`；
 - `validateTemplate()`、`autoFitGridColumns/Rows()`、SVG/DXF/PNG 共用同一解析；
-- 网格 Shift/拖动多选后，右侧样式修改遍历选中单元格，一次 `mutate()` 入撤销栈；
+- 图签编辑表格按 `scale`（默认 4px/mm）套用同一解析渲染字体 / 字号 / 加粗 / 对齐 / 边框；标签超宽按图纸逻辑等比缩小，表格里改完即时与图纸预览一致；
+- 模板预设由 `matchTemplateKind(template)` 比较 `titleBlock` + `styles` 推导：
+  - 与 GB / 简洁 / 极简任一预设完全一致时返回对应 kind；
+  - 改过单元格、结构、位置或字体样式后自动返回 `custom`；
+  - 点预设时按当前图幅重建该预设的图签与默认字体；
+- 网格 Shift/拖动多选后，检查器样式修改遍历选中单元格，一次 `mutate()` 入撤销栈；
 - 画布点选会重置为单选。
 
-### 5. 导出
+### 6. 导出
 
 - SVG / DXF / JSON / Schema 复用原有导出函数；
+- SVG 按两个组输出：`id="sheet-frame-block"`（图框）与 `id="sheet-title-block"`（图签）；
+- DXF 按两个块输出：`SHEET-FRAME-BLOCK` 与 `SHEET-TITLE-BLOCK`，图纸空间只放两个 `INSERT`；
 - JSON 为 v2，不含 `values` / `customFields` / `field`；v1 不再导入；
 - DXF 字体族仍用 CAD 文本样式，逐格字体族只在浏览器/SVG 生效，字号/加粗/对齐写入 DXF；
 - 导出前只把 `error` 级别问题显示为阻断提示，`warning` 折叠为一句提示。

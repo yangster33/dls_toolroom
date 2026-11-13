@@ -17,24 +17,16 @@
 
     <div class="drawer-side">
       <label for="my-drawer-4" aria-label="关闭目录" class="drawer-overlay"></label>
-      <div class="sidebar">
-        <div class="sidebar-top">
-          <button
-            v-if="collapsed"
-            type="button"
-            class="sidebar-rail-btn"
-            title="搜索工具"
-            aria-label="搜索工具"
-            @click="expandForSearch"
-          >
-            <PhMagnifyingGlass />
-          </button>
+      <div id="dls-site-sidebar" class="sidebar">
+        <div class="sidebar-rail-head">
+          <span class="sidebar-rail-title">目录</span>
           <button
             type="button"
             class="sidebar-collapse"
             :title="collapsed ? '展开目录' : '收起目录'"
             :aria-label="collapsed ? '展开目录' : '收起目录'"
             :aria-expanded="!collapsed"
+            aria-controls="dls-site-sidebar-nav"
             @click="toggleSidebar"
           >
             <PhCaretRight v-if="collapsed" />
@@ -78,8 +70,17 @@
           </div>
         </div>
 
-        <nav class="sidebar-nav">
-          <p class="sidebar-heading">目录</p>
+        <nav id="dls-site-sidebar-nav" class="sidebar-nav" aria-label="目录">
+          <button
+            v-if="collapsed"
+            type="button"
+            class="nav-item nav-rail-search"
+            title="搜索工具"
+            aria-label="搜索工具"
+            @click="expandForSearch"
+          >
+            <PhMagnifyingGlass class="nav-icon" />
+          </button>
           <router-link
             v-for="item in mainNav"
             :key="item.path"
@@ -89,11 +90,11 @@
             :title="item.label"
           >
             <component :is="item.icon" class="nav-icon" />
-            <span>{{ item.label }}</span>
+            <span class="nav-label">{{ item.label }}</span>
           </router-link>
         </nav>
 
-        <nav class="sidebar-nav">
+        <nav class="sidebar-nav" aria-label="按专业">
           <p class="sidebar-heading">按专业</p>
           <router-link
             v-for="item in professions"
@@ -104,7 +105,7 @@
             :title="item.label"
           >
             <span class="nav-badge">{{ item.short }}</span>
-            <span>{{ item.label }}</span>
+            <span class="nav-label">{{ item.label }}</span>
           </router-link>
         </nav>
 
@@ -119,7 +120,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import DlsHeader from './DlsHeader.vue'
 import DlsFooter from './DlsFooter.vue'
@@ -141,9 +142,20 @@ import { professions } from '@/tools/toolTaxonomy'
 const SIDEBAR_COLLAPSED_KEY = 'dls.sidebar.collapsed.v1'
 const route = useRoute()
 const searchQuery = ref('')
-const collapsed = ref(false)
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const toolCount = toolConfigs.length
+
+function readCollapsed(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+// 首帧就定在正确宽度，避免刷新时先按展开渲染再滑到收起
+const collapsed = ref(readCollapsed())
 
 function persistCollapsed(value: boolean): void {
   try {
@@ -164,14 +176,6 @@ function expandForSearch(): void {
   persistCollapsed(false)
   void nextTick(() => searchInputRef.value?.focus())
 }
-
-onMounted(() => {
-  try {
-    collapsed.value = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
-  } catch {
-    /* localStorage 不可用时忽略 */
-  }
-})
 
 const isMainActive = (path: string) =>
   path === '/' ? route.path === '/' : route.path === path || route.path.startsWith(`${path}/`)
@@ -251,78 +255,89 @@ const clearSearch = () => {
   background-color: var(--color-base-200);
   border-right: 1px solid var(--color-base-300);
   overflow: hidden;
-  transition: width 0.18s ease;
+  transition: width 120ms ease;
 }
 
-.sidebar-top {
+/* 标题行同时承担折叠入口：展开时在右端，收起时居中在 rail 图标列上 */
+.sidebar-rail-head {
   display: flex;
+  flex: 0 0 36px;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.25rem;
-  padding: 0.375rem 0.5rem;
-  border-bottom: 1px solid var(--color-base-300);
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 0.5rem 0 0.75rem;
 }
 
-.sidebar-rail-btn,
+.sidebar-rail-title {
+  max-width: 8rem;
+  overflow: hidden;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  white-space: nowrap;
+  opacity: 1;
+  transition:
+    max-width 120ms ease,
+    opacity 120ms ease;
+}
+
 .sidebar-collapse {
   display: inline-flex;
+  flex: 0 0 24px;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   color: var(--text-muted);
-  border: 1px solid transparent;
   background: transparent;
+  border: 0;
   cursor: pointer;
 }
 
-.sidebar-rail-btn {
-  margin-right: auto;
-}
-
-.sidebar-rail-btn:hover,
 .sidebar-collapse:hover {
   color: var(--color-primary);
-  border-color: var(--color-base-300);
-  background-color: var(--color-base-100);
 }
 
-.sidebar-rail-btn svg,
 .sidebar-collapse svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 
 .sidebar-collapsed .sidebar {
   width: 3.5rem;
 }
 
+.sidebar-collapsed .sidebar-rail-head {
+  justify-content: center;
+  padding: 0;
+}
+
+.sidebar-collapsed .sidebar-rail-title {
+  max-width: 0;
+  opacity: 0;
+}
+
 .sidebar-collapsed .sidebar-search-wrap,
 .sidebar-collapsed .sidebar-heading,
-.sidebar-collapsed .sidebar-foot,
-.sidebar-collapsed .nav-item > span:not(.nav-badge) {
+.sidebar-collapsed .sidebar-foot {
   display: none;
 }
 
 .sidebar-collapsed .nav-item {
   justify-content: center;
-  padding: 0.5rem 0;
-  border-left-width: 2px;
-}
-
-.sidebar-collapsed .nav-badge {
-  width: 22px;
-  height: 22px;
-}
-
-.sidebar-collapsed .sidebar-search-wrap {
+  gap: 0;
   padding: 0;
+}
+
+.sidebar-collapsed .nav-label {
+  max-width: 0;
+  opacity: 0;
 }
 
 .sidebar-search-wrap {
   position: relative;
-  padding: 0.75rem;
+  padding: 0 0.75rem 0.75rem;
   border-bottom: 1px solid var(--color-base-300);
 }
 
@@ -413,12 +428,13 @@ const clearSearch = () => {
 }
 
 .sidebar-nav {
-  padding: 0.5rem 0;
+  padding: 0.25rem 0;
   border-bottom: 1px solid var(--color-base-300);
 }
 
 .sidebar-heading {
-  padding: 0.25rem 0.75rem 0.375rem;
+  margin: 0;
+  padding: 0.25rem 0.75rem 0.125rem;
   font-size: 10px;
   letter-spacing: 0.08em;
   color: var(--text-muted);
@@ -428,10 +444,12 @@ const clearSearch = () => {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.4rem 0.75rem;
+  width: 100%;
+  height: 36px;
+  padding: 0 0.75rem;
   font-size: 13px;
   color: color-mix(in oklab, var(--color-base-content) 80%, transparent);
-  border-left: 2px solid transparent;
+  text-align: left;
 }
 
 .nav-item:hover {
@@ -440,15 +458,35 @@ const clearSearch = () => {
 }
 
 .nav-item.nav-item-active {
-  border-left-color: var(--color-primary);
-  background-color: var(--color-base-100);
+  background-color: color-mix(in oklab, var(--color-primary) 8%, var(--color-base-200));
+  box-shadow: inset 2px 0 0 var(--color-primary);
   color: var(--color-primary);
 }
 
+.nav-rail-search {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* 图标与专业短标共用 20px 视觉槽，避免收起后一大一小 */
 .nav-icon {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 0 2px;
+}
+
+.nav-label {
+  max-width: 10rem;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 1;
+  transition:
+    max-width 120ms ease,
+    opacity 120ms ease;
 }
 
 .nav-badge {
@@ -457,7 +495,7 @@ const clearSearch = () => {
   justify-content: center;
   width: 20px;
   height: 20px;
-  flex-shrink: 0;
+  flex: 0 0 20px;
   font-size: 10px;
   line-height: 1;
   color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
@@ -482,26 +520,42 @@ const clearSearch = () => {
     width: 13rem;
   }
 
-  .drawer .sidebar-top {
+  .drawer .sidebar-rail-head {
+    justify-content: flex-start;
+    padding: 0 0.75rem;
+  }
+
+  .drawer .sidebar-rail-title {
+    max-width: none;
+    opacity: 1;
+  }
+
+  .drawer .sidebar-collapse {
     display: none;
   }
 
-  .drawer.sidebar-collapsed .sidebar-search-wrap {
+  .drawer .sidebar-search-wrap {
     display: block;
   }
 
-  .drawer.sidebar-collapsed .sidebar-heading,
-  .drawer.sidebar-collapsed .sidebar-foot {
+  .drawer .sidebar-heading,
+  .drawer .sidebar-foot {
     display: block;
   }
 
-  .drawer.sidebar-collapsed .nav-item > span:not(.nav-badge) {
-    display: inline;
-  }
-
-  .drawer.sidebar-collapsed .nav-item {
+  .drawer .nav-item {
     justify-content: flex-start;
-    padding: 0.4rem 0.75rem;
+    gap: 0.5rem;
+    padding: 0 0.75rem;
+  }
+
+  .drawer .nav-label {
+    max-width: none;
+    opacity: 1;
+  }
+
+  .drawer .nav-rail-search {
+    display: none;
   }
 }
 </style>

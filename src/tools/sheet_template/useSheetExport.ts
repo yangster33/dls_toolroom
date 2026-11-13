@@ -17,7 +17,6 @@ import { SHEET_TEMPLATE_SCHEMA, sheetTemplateSchemaJson } from './sheetTemplateS
 export interface SheetExportOptions {
   doc: Ref<SheetDocument>
   viewState: Ref<ViewState>
-  activeTemplateKind: Ref<'gb' | 'simple' | 'minimal'>
   selectedCellId: Ref<string | null>
   selectedCellIds: Ref<string[]>
   centerTab: Ref<'grid' | 'preview'>
@@ -41,7 +40,6 @@ export function useSheetExport(options: SheetExportOptions) {
   const {
     doc,
     viewState,
-    activeTemplateKind,
     selectedCellId,
     selectedCellIds,
     centerTab,
@@ -171,11 +169,6 @@ export function useSheetExport(options: SheetExportOptions) {
         selectedCellId.value = null
         selectedCellIds.value = []
         centerTab.value = 'grid'
-        activeTemplateKind.value = imported.template.id.startsWith('simple')
-          ? 'simple'
-          : imported.template.id.startsWith('minimal')
-            ? 'minimal'
-            : 'gb'
       })
       flash('JSON 已导入并通过 Schema 校验')
     } catch (error) {

@@ -7,6 +7,7 @@ import {
   deleteGridRow,
   gridFromAbsolute,
   insertGridRow,
+  matchTemplateKind,
   measureTextWidth,
   mergeGridCells,
   normalizeGrid,
@@ -17,7 +18,13 @@ import {
   splitGridCell,
   validateTemplate,
 } from '../sheetTemplate'
-import { createDefaultViewState, groupState, setGroupState, VIEW_TREE } from '../sheetView'
+import {
+  createDefaultViewState,
+  groupState,
+  setGroupState,
+  viewGroupsFor,
+  VIEW_TREE,
+} from '../sheetView'
 import { sheetToSvg } from '../sheetSvg'
 import { sheetToDxf } from '../sheetDxf'
 import { SHEET_TEMPLATE_SCHEMA } from '../sheetTemplateSchema'
@@ -265,29 +272,71 @@ describe('semantic view', () => {
     setGroupState(state, frame, false)
     expect(groupState(state, frame)).toBe('none')
   })
+
+  it('scopes view groups by frame / title block mode', () => {
+    expect(viewGroupsFor('frame').map((group) => group.id)).toEqual(['frame', 'aux'])
+    expect(viewGroupsFor('titleBlock').map((group) => group.id)).toEqual(['titleBlock', 'aux'])
+    expect(
+      VIEW_TREE.every(
+        (group) =>
+          group.scope === 'frame' || group.scope === 'titleBlock' || group.scope === 'both',
+      ),
+    ).toBe(true)
+  })
+})
+
+describe('template presets', () => {
+  it('matches each preset and switches to custom after an edit', () => {
+    expect(matchTemplateKind(createTemplate('gb', 'A2', 'landscape'))).toBe('gb')
+    expect(matchTemplateKind(createTemplate('simple', 'A2', 'landscape'))).toBe('simple')
+    expect(matchTemplateKind(createTemplate('minimal', 'A2', 'landscape'))).toBe('minimal')
+
+    const gb = createTemplate('gb', 'A2', 'landscape')
+    gb.titleBlock.grid!.cells[0]!.text = '自定义文字'
+    expect(matchTemplateKind(gb)).toBe('custom')
+  })
+
+  it('keeps the preset when only frame or margin changes', () => {
+    const template = createTemplate('gb', 'A2', 'landscape')
+    template.margins.top = 20
+    template.frame.lineWidth = 0.9
+    template.frame.centeringMarks = false
+    expect(matchTemplateKind(template)).toBe('gb')
+  })
+
+  it('switches to custom when the template font changes', () => {
+    const template = createTemplate('gb', 'A2', 'landscape')
+    template.styles.fontFamily = 'SimSun, serif'
+    expect(matchTemplateKind(template)).toBe('custom')
+  })
 })
 
 describe('exports', () => {
-  it('renders SVG with frame, title text and paper size', () => {
+  it('renders SVG with frame and title blocks, title text and paper size', () => {
     const doc = createDefaultDocument('gb')
     const svg = sheetToSvg(doc.template)
     expect(svg).toContain('<svg')
     expect(svg).toContain('viewBox="0 0 594 420"')
-    expect(svg).toContain('sheet-frame')
-    expect(svg).toContain('sheet-text')
+    expect(svg).toContain('id="sheet-frame-block"')
+    expect(svg).toContain('id="sheet-title-block"')
+    expect(svg).toContain('data-name="图框"')
+    expect(svg).toContain('data-name="图签"')
     expect(svg).toContain('DLS-RL-001')
-    expect(svg).toContain('</svg>')
+    expect(svg.indexOf('id="sheet-title-block"')).toBeLessThan(svg.indexOf('DLS-RL-001'))
   })
 
-  it('renders DXF with layers and entities', () => {
+  it('renders DXF with two blocks (frame and title) and two inserts', () => {
     const doc = createDefaultDocument('gb')
     const dxf = sheetToDxf(doc.template)
     expect(dxf).toContain('SECTION')
-    expect(dxf).toContain('ENTITIES')
+    expect(dxf).toContain('BLOCKS')
+    expect(dxf).toContain('SHEET-FRAME-BLOCK')
+    expect(dxf).toContain('SHEET-TITLE-BLOCK')
     expect(dxf).toContain('SHEET-FRAME')
     expect(dxf).toContain('SHEET-TEXT')
     expect(dxf).toContain('LINE')
     expect(dxf).toContain('TEXT')
+    expect((dxf.match(/^INSERT$/gm) ?? []).length).toBe(2)
     expect(dxf).toContain('EOF')
   })
 
@@ -338,14 +387,16 @@ describe('exports', () => {
     expect(validate({ ...doc, schemaVersion: 1 })).toBe(false)
   })
 
-  it('calibrates DXF text height for CJK and Latin text', () => {
+  it('calibrates DXF text height by cap-height ratio for CJK and Latin text', () => {
     const doc = createDefaultDocument('gb')
     const nominal = sheetToDxf(doc.template, { calibrateTextHeight: false })
     const calibrated = sheetToDxf(doc.template, { calibrateTextHeight: true })
     expect(textEntityHeight(nominal, '机房设备布置平面图')).toBeCloseTo(5)
-    expect(textEntityHeight(calibrated, '机房设备布置平面图')).toBeCloseTo(5.6)
+    expect(textEntityHeight(calibrated, '机房设备布置平面图')).toBeCloseTo(5 * 0.6875)
     expect(textEntityHeight(nominal, 'DLS-RL-001')).toBeCloseTo(5)
-    expect(textEntityHeight(calibrated, 'DLS-RL-001')).toBeCloseTo(4)
+    expect(textEntityHeight(calibrated, 'DLS-RL-001')).toBeCloseTo(5 * 0.6875)
+    // 标签字高也走同一比例，避免中文标签在 CAD 里比正文还大
+    expect(textEntityHeight(calibrated, '名称')).toBeCloseTo(3.5 * 0.6875)
   })
 
   it('keeps JSON round-trip stable', () => {

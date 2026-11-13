@@ -1566,6 +1566,35 @@ export function createDefaultDocument(kind: 'gb' | 'simple' | 'minimal' = 'gb'):
   }
 }
 
+export type TemplatePresetKind = 'gb' | 'simple' | 'minimal'
+export type TemplateKind = TemplatePresetKind | 'custom'
+
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  return `{${Object.keys(value)
+    .sort()
+    .map(
+      (key) => `${JSON.stringify(key)}:${stableStringify((value as Record<string, unknown>)[key])}`,
+    )
+    .join(',')}}`
+}
+
+/** 按图签结构与字体样式判断当前属于哪个预设；改过任意一处即为 custom。 */
+export function matchTemplateKind(template: SheetTemplate): TemplateKind {
+  const current = stableStringify({
+    titleBlock: template.titleBlock,
+    styles: template.styles,
+  })
+  for (const kind of ['gb', 'simple', 'minimal'] as const) {
+    const preset = createTemplate(kind, template.paper.size, template.paper.orientation)
+    if (stableStringify({ titleBlock: preset.titleBlock, styles: preset.styles }) === current) {
+      return kind
+    }
+  }
+  return 'custom'
+}
+
 function normalizeRect(x: number, y: number, w: number, h: number): LayoutRect {
   return { x, y, w: Math.max(0, w), h: Math.max(0, h) }
 }

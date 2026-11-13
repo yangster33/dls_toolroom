@@ -10,6 +10,7 @@ import {
   createTemplate,
   defaultMargins,
   formatPaper,
+  matchTemplateKind,
   migrateToGrid,
   paperDimensions,
   recommendedFontSizes,
@@ -31,6 +32,7 @@ import {
   groupState,
   isGroupVisible,
   setGroupState,
+  viewGroupsFor,
   VIEW_TREE,
   type ViewGroup,
   type ViewState,
@@ -50,7 +52,8 @@ export function useSheetEditor() {
   const { status, flash, dispose: disposeStatus } = useSheetStatus()
 
   const doc = ref<SheetDocument>(createDefaultDocument('gb'))
-  const activeTemplateKind = ref<'gb' | 'simple' | 'minimal'>('gb')
+  // 预设状态由当前图签结构与字体样式推导；改过任意一处即自动变为 custom
+  const activeTemplateKind = computed(() => matchTemplateKind(doc.value.template))
   const selectedCellId = ref<string | null>(null)
   const selectedCellIds = ref<string[]>([])
   const zoom = ref(1)
@@ -82,6 +85,10 @@ export function useSheetEditor() {
       doc.value.template.titleBlock.layoutMode === 'grid' &&
       Boolean(doc.value.template.titleBlock.grid),
   )
+  // 双状态收口：只有网格模板按 tab 切面板；绝对坐标模板保持全量面板
+  const showFrameSettings = computed(() => !isGridMode.value || centerTab.value === 'preview')
+  const showTitleSettings = computed(() => !isGridMode.value || centerTab.value === 'grid')
+  const showCellPanel = computed(() => !isGridMode.value || centerTab.value === 'grid')
   const selectedCell = computed<TitleBlockCell | null>(
     () => titleBlockCells.value.find((cell) => cell.id === selectedCellId.value) ?? null,
   )
@@ -132,12 +139,19 @@ export function useSheetEditor() {
       'custom'
     )
   })
-  const viewTree = VIEW_TREE
+  const viewTree = computed(() =>
+    isGridMode.value
+      ? viewGroupsFor(centerTab.value === 'preview' ? 'frame' : 'titleBlock')
+      : VIEW_TREE,
+  )
+  // 图签字体只留标题/正文/注释；分区编号（label）归图框侧
   const fontRows = computed(() => [
     { key: 'title', label: '标题', style: doc.value.template.styles.textStyles.title! },
     { key: 'body', label: '正文', style: doc.value.template.styles.textStyles.body! },
     { key: 'note', label: '注释', style: doc.value.template.styles.textStyles.note! },
-    { key: 'label', label: '标签', style: doc.value.template.styles.textStyles.label! },
+  ])
+  const zoneFontRows = computed(() => [
+    { key: 'label', label: '分区编号', style: doc.value.template.styles.textStyles.label! },
   ])
   const cellFontFamily = computed(() => editCell.value?.fontFamily ?? '')
   const cellFontSize = computed(() => editCell.value?.fontSize ?? '')
@@ -314,13 +328,13 @@ export function useSheetEditor() {
     })
   }
 
-  function applyRecommendedFontsInternal(): void {
+  function applyRecommendedFontsInternal(includeLabel = true): void {
     const f = recommendedFontSizes(doc.value.template.paper.size)
     const styles = doc.value.template.styles.textStyles
     styles.title = { ...styles.title!, fontSize: f.title }
     styles.body = { ...styles.body!, fontSize: f.body }
     styles.note = { ...styles.note!, fontSize: f.note }
-    styles.label = { ...styles.label!, fontSize: f.note }
+    if (includeLabel) styles.label = { ...styles.label!, fontSize: f.note }
   }
 
   function ensureTextStyles(template: SheetTemplate): void {
@@ -345,8 +359,17 @@ export function useSheetEditor() {
 
   function applyRecommendedFonts(): void {
     mutate(() => {
-      applyRecommendedFontsInternal()
-      flash('已按图幅应用推荐字高')
+      applyRecommendedFontsInternal(false)
+      flash('已按图幅应用图签推荐字高')
+    })
+  }
+
+  function applyRecommendedZoneFont(): void {
+    mutate(() => {
+      const f = recommendedFontSizes(doc.value.template.paper.size)
+      const styles = doc.value.template.styles.textStyles
+      styles.label = { ...styles.label!, fontSize: f.note }
+      flash('已按图幅应用分区字高')
     })
   }
 
@@ -365,10 +388,8 @@ export function useSheetEditor() {
       next.margins = { ...current.margins }
       next.bindingEdge = current.bindingEdge
       next.frame = { ...current.frame }
-      next.styles = { ...current.styles }
       next.theme = { ...current.theme }
       doc.value.template = next
-      activeTemplateKind.value = kind
       selectedCellId.value = null
     })
   }
@@ -417,7 +438,8 @@ export function useSheetEditor() {
 
   function reset(): void {
     mutate(() => {
-      doc.value = createDefaultDocument(activeTemplateKind.value)
+      const kind = activeTemplateKind.value === 'custom' ? 'gb' : activeTemplateKind.value
+      doc.value = createDefaultDocument(kind)
       selectCell(resolveTitleBlockCells(doc.value.template)[0]?.id ?? null)
       draftNotice.value = null
       brokenDraft.value = null
@@ -496,7 +518,7 @@ export function useSheetEditor() {
   }
 
   function setAllView(visible: boolean): void {
-    for (const group of viewTree) setGroupState(viewState.value, group, visible)
+    for (const group of viewTree.value) setGroupState(viewState.value, group, visible)
     viewState.value.showGrid = visible
     viewState.value.showTooltips = visible
   }
@@ -630,7 +652,6 @@ export function useSheetEditor() {
   const exporter = useSheetExport({
     doc,
     viewState,
-    activeTemplateKind,
     selectedCellId,
     selectedCellIds,
     centerTab,
@@ -830,6 +851,10 @@ export function useSheetEditor() {
     fontPreset,
     viewTree,
     fontRows,
+    zoneFontRows,
+    showFrameSettings,
+    showTitleSettings,
+    showCellPanel,
     paperSizes,
     fontPresets,
     alignOptions,
@@ -852,6 +877,7 @@ export function useSheetEditor() {
     setBindingEdge,
     applyBindingMargins,
     applyRecommendedFonts,
+    applyRecommendedZoneFont,
     snapFont,
     setTemplateKind,
     onCanvasUpdateCell,
