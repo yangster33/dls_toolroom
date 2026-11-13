@@ -166,7 +166,7 @@
           class="canvas-scroll"
           :class="{ 'is-fit': fitMode, 'is-panning': isPanning }"
           @wheel.prevent="onCanvasWheel"
-          @pointerdown="onCanvasPanStart"
+          @pointerdown.capture="onCanvasPanStart"
         >
           <SheetCanvas
             :template="doc.template"
@@ -409,7 +409,9 @@
                 竖版
               </button>
             </div>
-            <p v-if="paperOrientationLocked" class="hint">A3+1 / A3+1/2 为工程加长横版，不提供竖版。</p>
+            <p v-if="paperOrientationLocked" class="hint">
+              A3+1 / A3+1/2 为工程加长横版，不提供竖版。
+            </p>
           </div>
         </section>
 
@@ -868,7 +870,8 @@
                 <input v-model.number="dxfTextScale" type="number" min="0.5" max="2" step="0.05" />
               </label>
               <p class="hint">
-                CAD 的 TEXT 字高按大写字母高度解释；默认按 0.69 换算，使 DXF 与预览的视觉字高一致。仍不一致时可微调倍率。
+                CAD 的 TEXT 字高按大写字母高度解释；默认按 0.69 换算，使 DXF
+                与预览的视觉字高一致。仍不一致时可微调倍率。
               </p>
             </div>
 
@@ -1144,6 +1147,12 @@ function onCanvasPanStart(event: PointerEvent): void {
   if (event.button !== 0) return
   const element = canvasScrollRef.value
   if (!element) return
+  // 绝对坐标模板里，单元格/文字/手柄上的拖动优先给 SheetCanvas 的编辑逻辑；
+  // 网格模板预览只读，从图签区域开始拖动也应该能平移。
+  const target = event.target as Element | null
+  if (!isGridMode.value && target?.closest('#sheet-cells, #sheet-text, #sheet-selection')) {
+    return
+  }
   panState = {
     pointerId: event.pointerId,
     startX: event.clientX,
