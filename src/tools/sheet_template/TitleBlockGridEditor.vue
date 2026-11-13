@@ -727,7 +727,7 @@ function onResizeEnd(): void {
   width: max-content;
   min-width: 100%;
   background: var(--color-base-100);
-  border: 1px solid var(--color-base-300);
+  border: 1px solid var(--sheet-cell-line);
   user-select: none;
   outline: none;
 }
@@ -737,8 +737,8 @@ function onResizeEnd(): void {
 }
 .grid-corner {
   background: var(--color-base-200);
-  border-right: 1px solid var(--color-base-300);
-  border-bottom: 1px solid var(--color-base-300);
+  border-right: 1px solid var(--sheet-cell-line);
+  border-bottom: 1px solid var(--sheet-cell-line);
 }
 .grid-col-header,
 .grid-row-header {
@@ -752,12 +752,12 @@ function onResizeEnd(): void {
   font-family: var(--font-mono);
 }
 .grid-col-header {
-  border-right: 1px solid var(--color-base-300);
-  border-bottom: 1px solid var(--color-base-300);
+  border-right: 1px solid var(--sheet-cell-line);
+  border-bottom: 1px solid var(--sheet-cell-line);
 }
 .grid-row-header {
-  border-right: 1px solid var(--color-base-300);
-  border-bottom: 1px solid var(--color-base-300);
+  border-right: 1px solid var(--sheet-cell-line);
+  border-bottom: 1px solid var(--sheet-cell-line);
 }
 .resize-handle {
   position: absolute;
@@ -790,8 +790,8 @@ function onResizeEnd(): void {
   min-height: 0;
   padding: 2px 3px;
   overflow: hidden;
-  border-right: 1px solid var(--color-base-300);
-  border-bottom: 1px solid var(--color-base-300);
+  border-right: 1px solid var(--sheet-cell-line);
+  border-bottom: 1px solid var(--sheet-cell-line);
   background: var(--color-base-100);
   color: var(--color-base-content);
   font-size: 9px;

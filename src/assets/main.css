@@ -348,12 +348,16 @@
 
   /* 浏览器地址栏颜色（meta theme-color） */
   --browser-theme-color: #f5f4ed;
+
+  /* 图签编辑表格的单元格边线：base-300 在暗色主题下与 base-100 太接近 */
+  --sheet-cell-line: color-mix(in oklab, var(--color-base-content) 16%, transparent);
 }
 
 [data-mode='dark'] {
   --text-faint: color-mix(in oklab, var(--color-base-content) 54%, transparent);
   --text-muted: color-mix(in oklab, var(--color-base-content) 58%, transparent);
   --line-strong: color-mix(in oklab, var(--color-base-content) 40%, transparent);
+  --sheet-cell-line: color-mix(in oklab, var(--color-base-content) 30%, transparent);
 }
 
 [data-theme='gongcheng-dark'] {
