@@ -11,7 +11,7 @@ import { isGroupVisible, type ViewState } from './sheetView'
 /**
  * 使用 @tarikjabiri/dxf（MIT）输出 DXF。
  * - 单位 mm
- * - 图层：SHEET-FRAME / SHEET-TITLE / SHEET-TEXT
+ * - 图层：SHEET-FRAME / SHEET-TITLE；多图幅时每个图框 SHEET-FRAME-*
  * - 文字：TEXT + 中文样式
  *
  * 该库默认输出 AC1021（R2007+，UTF-8），适合中文。
@@ -164,10 +164,7 @@ export interface DxfBatchOptions extends DxfRenderOptions {
  * - 所有图签的线、边框、文字统一放 `SHEET-TITLE`；
  * - 底边对齐，图幅间距固定，便于在 CAD 里整体查看。
  */
-export function sheetToDxfMulti(
-  templates: SheetTemplate[],
-  options: DxfBatchOptions = {},
-): string {
+export function sheetToDxfMulti(templates: SheetTemplate[], options: DxfBatchOptions = {}): string {
   if (!templates.length) throw new Error('至少选择一个图幅')
   const gap = Math.max(0, options.gap ?? 20)
   const sheets = templates.map((template) => ({

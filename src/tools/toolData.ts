@@ -274,7 +274,7 @@ export const toolConfigs: ToolConfig[] = [
   {
     id: 'sheet_template',
     name: '图框图签生成',
-    description: 'A0~A5 图幅、GB 风格图框与交互式图签设计，支持 JSON Schema、SVG 与 DXF 导出',
+    description: 'A0~A5 与 A3+1/A3+1/2 加长横版图框、GB 风格图签设计，支持 JSON 与 DXF 导出',
     icon: PhFrameCorners,
     tags: [
       '图框',

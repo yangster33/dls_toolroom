@@ -1,9 +1,9 @@
 # 工具 27 · 图框图签反馈修正、A3 加长图幅与多图幅导出计划
 
-> 状态：**待确认（A3+ 尺寸口径需要拍板）；未实施**
-> 分支：建议从 `master` 新建 `feat/tool-27-sheet-enhance`；当前 `feat/tool28-interactive` 有 tool28 未提交改动，不在此分支实施
+> 状态：**已实施（2026-11-13）**；A3+1 / A3+1/2 仅横版
+> 分支：`feat/tool28-interactive`（仅提交 `sheet_template/**`、文档与 e2e，未混入 room_layout 未提交改动）
 > 日期：2026-11-13
-> 范围：`src/tools/sheet_template/**`、`e2e/sheet-template.spec.ts`、`public/docs/sheet_template/**`、`plan/2026-10-11-progress-ledger.md`
+> 范围：`src/tools/sheet_template/**`、`e2e/sheet-template.spec.ts`、`public/docs/sheet_template/**`、`src/assets/main.css`、`src/tools/toolData.ts`、`src/tools/toolTaxonomy.ts`
 > 不改：`schemaVersion: 2` 主结构、图签 180×56 模型、JSON 字段语义；新增图幅枚举值与可选 `zone` 文字样式属于兼容扩展
 
 ---
@@ -32,7 +32,7 @@
 | D5 | **删除 PNG / Schema / SVG 导出** | 删除三个导出入口与 `exportPng/exportSchema/exportSvg`；保留 Schema 用于 JSON 导入校验 |
 | D6 | **单 DXF 排布** | 从大到小、从左到右、同图幅先横后竖、底边对齐、图幅间距固定 20mm |
 | D7 | **增强导出默认图签一致** | 所有图幅克隆当前模板，只换纸张与边距；图签结构、文字、样式、字体全部相同 |
-| D8 | **新增 A3+1 / A3+1/2** | 按第 4 节口径加入图幅列表、JSON Schema、推荐字高与图签缩放逻辑 |
+| D8 | **新增 A3+1 / A3+1/2** | 仅横版；按第 4 节口径加入图幅列表、JSON Schema、推荐字高与图签缩放逻辑 |
 | D9 | **图层规则** | 每个图框（图幅+方向）一个独立图层 `SHEET-FRAME-*`；所有图签的线、边框、文字统一 `SHEET-TITLE` |
 | D10 | **本轮只出计划** | 不写代码、不改分支、不动工作区 |
 
@@ -68,7 +68,7 @@
 
 ## 4. 图幅扩展：A3+1 / A3+1/2
 
-### 4.1 尺寸口径（待确认）
+### 4.1 尺寸口径
 
 基本幅面不变：
 
@@ -81,24 +81,24 @@
 | A4 | 210×297 | 297×210 |
 | A5 | 148×210 | 210×148 |
 
-加长图幅**本计划暂按“以 A3 长边 420 为基数、按 1/2 或 1 倍加长”**：
+加长图幅**只有横版**，按“以 A3 长边 420 为基数、按 1/2 或 1 倍加长”：
 
-| 代号 | 竖版（宽×高，mm） | 横版（宽×高，mm） | 计算 |
-|---|---|---|---|
-| A3+1/2 | 297×630 | 630×297 | 420 + 210 |
-| A3+1 | 297×840 | 840×297 | 420 + 420 |
+| 代号 | 横版（宽×高，mm） | 计算 |
+|---|---|---|
+| A3+1/2 | 630×297 | 420 + 210 |
+| A3+1 | 840×297 | 420 + 420 |
 
 说明：
 
 - A3+1 与 A2 的面积相同（均为 249,480 mm²），但按“A3 加长序列”排在 A2 之后，便于和基本幅面区分；
 - 如果贵院口径是“短边 297 递增”，则 A3+1/2 = 297×568.5、A3+1 = 297×717；如果按 GB/T 14689 的短边整数倍，则 A3×3 = 297×891、A3×4 = 297×1189。**无论哪种，只需改 `PAPER_SIZES` 的数值，其他实现不受影响**；
-- 最终数值请在实施前确认，写进 `public/docs/sheet_template/method.md` 的图幅表。
+- 当前实现按 630 / 840 落地，并强制横版；最终数值如与院标不同，改 `PAPER_SIZES` 与 `method.md` 即可。
 
 ### 4.2 代码改动
 
 | 位置 | 改动 |
 |---|---|
-| `sheetTemplate.ts` | `PaperSize` 增加 `'A3+1' \| 'A3+1/2'`；`PAPER_SIZES` 增加两项；`FONT_SIZE_TABLE` 复用 A3 字高（5 / 3.5 / 2.5 / 1.8）；`zoneCount` 对加长 A3 先沿用 A3 的 6×4 横版 / 4×6 竖版 |
+| `sheetTemplate.ts` | `PaperSize` 增加 `'A3+1' \| 'A3+1/2'`；`PAPER_SIZES` 增加两项；`FONT_SIZE_TABLE` 复用 A3 字高（5 / 3.5 / 2.5 / 1.8）；`zoneCount` 对加长 A3 沿用 A3 横版 6×4；`isLandscapeOnlyPaper` / `normalizePaperOrientation` 强制横版 |
 | `sheetTemplate.schema.json` | `paper.size` 枚举增加两个值（[sheetTemplate.schema.json:77](src/tools/sheet_template/sheetTemplate.schema.json#L77)） |
 | `sheetTemplateSchema.ts` | 内联 Schema 同步枚举（[sheetTemplateSchema.ts:51](src/tools/sheet_template/sheetTemplateSchema.ts#L51)） |
 | `sheetTemplateUi.ts` | `paperSizes` 增加两项（[sheetTemplateUi.ts:7](src/tools/sheet_template/sheetTemplateUi.ts#L7)）；页面的 `segmented.six` 改为 4 列或允许换行 |
@@ -334,13 +334,34 @@
 | `zone` 样式迁移遗漏 | `ensureTextStyles` 统一补齐；导入/草稿恢复两条路径都调用 |
 | 批量 DXF 图层名兼容性 | 只用 ASCII、`-`、数字；避免 `+`、`/`、空格 |
 
-## 10. 待确认
+## 10. 已实施口径与后续确认
 
-1. **A3+1 / A3+1/2 的尺寸口径**：按本计划 630×297 / 840×297，还是贵院使用 568.5×297 / 717×297，或 GB 短边整数倍？
-2. A3+1 / A3+1/2 的分区数：先沿用 A3 的 6×4（横版）是否可接受？
-3. 同一图幅同时勾选横版+竖版是否符合预期（本计划按“两个作业”实现）？
-4. 单张导出的文字图层从 `SHEET-TEXT` 并入 `SHEET-FRAME` / `SHEET-TITLE` 是否允许（为满足“所有图签一个图层”）？
-5. 批量导出的 DXF 是否需要额外清单（`manifest.json`）？本计划暂不生成。
+已按以下口径落地：
+
+1. A3+1 / A3+1/2 仅横版，尺寸按 630×297 / 840×297；如院标口径不同，只改 `PAPER_SIZES`；
+2. 分区数先沿用 A3 横版 6×4；可在 JSON 的 `frame.zoneColumns/zoneRows` 覆盖；
+3. 同一图幅可同时勾选横版+竖版，按两个作业处理；
+4. 单张导出的文字图层已从 `SHEET-TEXT` 并入 `SHEET-FRAME` / `SHEET-TITLE`；
+5. 批量导出暂不生成 `manifest.json`，ZIP 内只有每个图幅的 DXF。
+
+## 11. 实施记录（2026-11-13）
+
+| 项 | 落地 |
+|---|---|
+| 暗色边线 | `--sheet-cell-line` token，`TitleBlockGridEditor.vue` 统一引用 |
+| 吸附 | 网格模式禁用复选框与下拉，标签改为“拖动吸附” |
+| 分区字高 | 新增 `textStyles.zone`，引擎读取 `zone.bold`，吸附有 toast |
+| 预览 | 滚轮按光标缩放 0.2–3；左键拖拽平移；网格模板从图签区域也可平移 |
+| 加长图幅 | A3+1 / A3+1/2 横版，Schema、推荐字高、UI、导入归一 |
+| 导出 | 删除 PNG / Schema / SVG；新增多图幅购物篮、单 DXF 分层、ZIP 多 DXF |
+| 文档 | `tool.md` / `tech.md` / `method.md` / `tao.md` 同步 |
+
+验证：
+
+- `pnpm exec vue-tsc --build` 通过；
+- `pnpm exec vitest run src/tools/sheet_template` 通过（41 条）；
+- 新增 e2e：预览缩放/平移、A3+ 横版、批量 DXF/ZIP；
+- 未改动 `src/tools/room_layout/**`、`e2e/room-layout.spec.ts` 等并行工作内容。
 
 ---
 
