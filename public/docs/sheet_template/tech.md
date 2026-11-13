@@ -63,7 +63,7 @@ SheetDocument (schemaVersion 2)
 
 ### Y 轴翻转
 
-SVG 的 Y 轴向下，DXF 的 Y 轴向上。导出时统一做：
+画布的 Y 轴向下，DXF 的 Y 轴向上。导出时统一做：
 
 ```ts
 const flipY = (y: number) => paperHeight - y
