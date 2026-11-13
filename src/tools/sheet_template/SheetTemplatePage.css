@@ -313,6 +313,13 @@
   font-size: 10px;
   white-space: nowrap;
 }
+.check.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.check.disabled input {
+  cursor: not-allowed;
+}
 .check input {
   accent-color: var(--color-primary);
 }

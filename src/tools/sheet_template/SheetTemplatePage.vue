@@ -90,11 +90,24 @@
             <input v-model="viewState.showGrid" type="checkbox" />
             网格
           </label>
-          <label class="check compact">
-            <input v-model="snapEnabled" type="checkbox" />
-            吸附
+          <label
+            class="check compact"
+            :class="{ disabled: isGridMode }"
+            :title="
+              isGridMode
+                ? '网格模板的图签在“图签编辑”里修改，图纸预览只读；拖动吸附仅对绝对坐标模板生效'
+                : '拖动单元格时按下方步长取整'
+            "
+          >
+            <input v-model="snapEnabled" type="checkbox" :disabled="isGridMode" />
+            拖动吸附
           </label>
-          <select v-model.number="snapStep" class="snap-select" :disabled="!snapEnabled">
+          <select
+            v-model.number="snapStep"
+            class="snap-select"
+            :disabled="!snapEnabled || isGridMode"
+            :title="isGridMode ? '网格模板的图纸预览为只读，吸附步长不可用' : '拖动吸附步长'"
+          >
             <option :value="1">1 mm</option>
             <option :value="2">2 mm</option>
             <option :value="5">5 mm</option>
