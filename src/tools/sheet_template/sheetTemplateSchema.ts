@@ -214,7 +214,3 @@ export const SHEET_TEMPLATE_SCHEMA = {
     },
   },
 } as const
-
-export function sheetTemplateSchemaJson(): string {
-  return JSON.stringify(SHEET_TEMPLATE_SCHEMA, null, 2)
-}
