@@ -194,7 +194,7 @@ export function sheetToDxfMulti(templates: SheetTemplate[], options: DxfBatchOpt
   let offsetX = 0
 
   for (const sheet of sheets) {
-    const { template, layout, layerName } = sheet
+    const { layout, layerName } = sheet
     if (!addedLayers.has(layerName)) {
       dxf.addLayer(layerName, 7, 'Continuous')
       addedLayers.add(layerName)
