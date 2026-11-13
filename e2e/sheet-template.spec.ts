@@ -220,3 +220,73 @@ test('图框图签：多选单元格批量修改样式并导出 v2 JSON', async 
   )
   expect(sized.length).toBeGreaterThanOrEqual(3)
 })
+
+test('图纸预览：滚轮缩放、左键平移，网格模式禁用吸附', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tools/sheet_template')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+
+  await page.getByRole('button', { name: '图纸预览' }).click()
+
+  const snapLabel = page.locator('.canvas-toolbar .check').filter({ hasText: '拖动吸附' })
+  await expect(snapLabel.locator('input')).toBeDisabled()
+  await expect(page.locator('.canvas-toolbar .snap-select')).toBeDisabled()
+
+  const canvas = page.locator('.sheet-canvas')
+  const before = await canvas.evaluate((element) => element.getBoundingClientRect().width)
+  await canvas.hover({ position: { x: 60, y: 60 } })
+  await page.mouse.wheel(0, -800)
+  await expect(page.locator('.zoom-label')).not.toHaveText('适应')
+  const after = await canvas.evaluate((element) => element.getBoundingClientRect().width)
+  expect(after).toBeGreaterThan(before)
+
+  const scroll = page.locator('.canvas-scroll')
+  await expect
+    .poll(() => scroll.evaluate((element) => element.scrollWidth > element.clientWidth))
+    .toBe(true)
+  const leftBefore = await scroll.evaluate((element) => element.scrollLeft)
+  const box = (await scroll.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 40)
+  await page.mouse.up()
+  await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).not.toBe(leftBefore)
+})
+
+test('A3+ 加长图幅只有横版，并支持批量导出单个 DXF / ZIP', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tools/sheet_template')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+
+  await page.getByRole('button', { name: '图纸预览' }).click()
+  await page.getByRole('button', { name: 'A3+1', exact: true }).click()
+  await expect(page.locator('.canvas-status')).toContainText('A3+1 横版 840×297mm')
+  await expect(page.getByRole('button', { name: '竖版', exact: true })).toBeDisabled()
+
+  await page.getByRole('button', { name: '展开导出' }).click()
+  const matrixRows = page.locator('.batch-table tbody tr')
+  await expect(matrixRows.nth(3)).toContainText('A3+1')
+  await expect(matrixRows.nth(3).locator('input').nth(1)).toBeDisabled()
+  await expect(matrixRows.nth(4)).toContainText('A3+1/2')
+  await expect(matrixRows.nth(4).locator('input').nth(1)).toBeDisabled()
+
+  await page.getByRole('button', { name: '清空' }).click()
+  await matrixRows.nth(6).locator('input').nth(0).check()
+  await matrixRows.nth(7).locator('input').nth(1).check()
+  await expect(page.getByRole('button', { name: '导出 2 个图幅' })).toBeEnabled()
+
+  const singleDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: '导出 2 个图幅' }).click()
+  const single = await singleDownload
+  expect(single.suggestedFilename()).toBe('sheet-batch-2.dxf')
+  await single.delete()
+
+  await page.locator('.batch-export select').selectOption('zip')
+  const zipDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: '导出 2 个图幅' }).click()
+  const zip = await zipDownload
+  expect(zip.suggestedFilename()).toBe('sheet-pack.zip')
+  await zip.delete()
+})
