@@ -10,8 +10,10 @@ import {
   createTemplate,
   defaultMargins,
   formatPaper,
+  isLandscapeOnlyPaper,
   matchTemplateKind,
   migrateToGrid,
+  normalizePaperOrientation,
   paperDimensions,
   recommendedFontSizes,
   resolveTitleBlockCells,
@@ -85,6 +87,7 @@ export function useSheetEditor() {
       doc.value.template.titleBlock.layoutMode === 'grid' &&
       Boolean(doc.value.template.titleBlock.grid),
   )
+  const paperOrientationLocked = computed(() => isLandscapeOnlyPaper(doc.value.template.paper.size))
   // 双状态收口：只有网格模板按 tab 切面板；绝对坐标模板保持全量面板
   const showFrameSettings = computed(() => !isGridMode.value || centerTab.value === 'preview')
   const showTitleSettings = computed(() => !isGridMode.value || centerTab.value === 'grid')
@@ -131,7 +134,9 @@ export function useSheetEditor() {
     ),
   )
   const zoomLabel = computed(() => (fitMode.value ? '适应' : `${Math.round(zoom.value * 100)}%`))
-  const textStyleKeys = computed(() => Object.keys(doc.value.template.styles.textStyles))
+  const textStyleKeys = computed(() =>
+    Object.keys(doc.value.template.styles.textStyles).filter((key) => key !== 'zone'),
+  )
   const fontPreset = computed(() => {
     if (fontCustom.value) return 'custom'
     return (
@@ -290,7 +295,9 @@ export function useSheetEditor() {
   }
   function setPaper(size: PaperSize): void {
     mutate(() => {
-      const orientation = doc.value.template.paper.orientation
+      const orientation: Orientation = isLandscapeOnlyPaper(size)
+        ? 'landscape'
+        : doc.value.template.paper.orientation
       const dims = paperDimensions(size, orientation)
       doc.value.template.paper = { size, orientation, width: dims.width, height: dims.height }
       doc.value.template.margins = defaultMargins(
@@ -305,8 +312,11 @@ export function useSheetEditor() {
   function setOrientation(orientation: Orientation): void {
     mutate(() => {
       const t = doc.value.template
-      const dims = paperDimensions(t.paper.size, orientation)
-      t.paper.orientation = orientation
+      const nextOrientation: Orientation = isLandscapeOnlyPaper(t.paper.size)
+        ? 'landscape'
+        : orientation
+      const dims = paperDimensions(t.paper.size, nextOrientation)
+      t.paper.orientation = nextOrientation
       t.paper.width = dims.width
       t.paper.height = dims.height
       t.margins = defaultMargins(t.paper.size, t.bindingEdge, t.margins.binding)
@@ -341,6 +351,7 @@ export function useSheetEditor() {
   }
 
   function ensureTextStyles(template: SheetTemplate): void {
+    normalizePaperOrientation(template)
     const f = recommendedFontSizes(template.paper.size)
     const defaults: Record<string, number> = {
       title: f.title,
@@ -855,6 +866,7 @@ export function useSheetEditor() {
     cellValign,
     cellBorder,
     paperLabel,
+    paperOrientationLocked,
     zoomLabel,
     textStyleKeys,
     fontPreset,

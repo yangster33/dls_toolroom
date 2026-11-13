@@ -68,6 +68,16 @@ describe('paper sizes', () => {
     expect(paperDimensions('A4', 'landscape')).toEqual({ width: 297, height: 210 })
   })
 
+  it('keeps extended A3 sizes landscape-only', () => {
+    expect(paperDimensions('A3+1/2', 'landscape')).toEqual({ width: 630, height: 297 })
+    expect(paperDimensions('A3+1/2', 'portrait')).toEqual({ width: 630, height: 297 })
+    expect(paperDimensions('A3+1', 'landscape')).toEqual({ width: 840, height: 297 })
+    expect(recommendedFontSizes('A3+1').title).toBe(5)
+    const template = createTemplate('gb', 'A3+1/2', 'portrait')
+    expect(template.paper.orientation).toBe('landscape')
+    expect(template.paper.width).toBe(630)
+  })
+
   it('default margins use 25mm binding and 10/5mm other edges', () => {
     expect(defaultMargins('A2', 'left')).toMatchObject({
       binding: 25,

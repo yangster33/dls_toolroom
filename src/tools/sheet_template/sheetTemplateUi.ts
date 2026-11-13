@@ -4,7 +4,7 @@
  * 这里只放不依赖组件状态的东西：选项常量与展示辅助。
  */
 
-export const paperSizes = ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'] as const
+export const paperSizes = ['A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A3+1', 'A3+1/2'] as const
 
 export const fontPresets = [
   {

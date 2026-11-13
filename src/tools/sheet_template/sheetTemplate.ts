@@ -10,7 +10,16 @@
  * 常用 GB 风格模板；所有单元格坐标、字高、边距都可在模板中覆盖。
  */
 
-export type PaperSize = 'A0' | 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'custom'
+export type PaperSize =
+  | 'A0'
+  | 'A1'
+  | 'A2'
+  | 'A3'
+  | 'A4'
+  | 'A5'
+  | 'A3+1'
+  | 'A3+1/2'
+  | 'custom'
 export type Orientation = 'landscape' | 'portrait'
 export type BindingEdge = 'left' | 'right'
 export type TextAlign = 'left' | 'center' | 'right'
@@ -20,9 +29,13 @@ export type IssueSeverity = 'error' | 'warning' | 'info'
 export interface PaperSpec {
   /** 竖向尺寸（宽 × 高），mm */
   portrait: readonly [number, number]
+  /** 横版尺寸；加长幅面只有横版时必填 */
+  landscape?: readonly [number, number]
+  /** 加长幅面是否仅支持横版 */
+  landscapeOnly?: boolean
 }
 
-/** ISO 216 / GB/T 14689 基本幅面，竖向。 */
+/** ISO 216 / GB/T 14689 基本幅面，竖向；A3+1、A3+1/2 为工程加长横版。 */
 export const PAPER_SIZES: Record<Exclude<PaperSize, 'custom'>, PaperSpec> = {
   A0: { portrait: [841, 1189] },
   A1: { portrait: [594, 841] },
@@ -30,6 +43,13 @@ export const PAPER_SIZES: Record<Exclude<PaperSize, 'custom'>, PaperSpec> = {
   A3: { portrait: [297, 420] },
   A4: { portrait: [210, 297] },
   A5: { portrait: [148, 210] },
+  'A3+1': { portrait: [297, 840], landscape: [840, 297], landscapeOnly: true },
+  'A3+1/2': { portrait: [297, 630], landscape: [630, 297], landscapeOnly: true },
+}
+
+/** 加长幅面只有横版，避免 UI / JSON 出现竖版歧义。 */
+export function isLandscapeOnlyPaper(size: PaperSize): boolean {
+  return size === 'A3+1' || size === 'A3+1/2'
 }
 
 /** GB/T 14691 常用字高系列，mm。 */
@@ -53,6 +73,8 @@ export const FONT_SIZE_TABLE: Record<Exclude<PaperSize, 'custom'>, FontSizeSet> 
   A3: { title: 5, body: 3.5, note: 2.5, min: 1.8 },
   A4: { title: 5, body: 3.5, note: 2.5, min: 1.8 },
   A5: { title: 3.5, body: 2.5, note: 1.8, min: 1.8 },
+  'A3+1': { title: 5, body: 3.5, note: 2.5, min: 1.8 },
+  'A3+1/2': { title: 5, body: 3.5, note: 2.5, min: 1.8 },
 }
 
 export interface Margins {
@@ -320,7 +342,11 @@ export function paperDimensions(
       ? { width: Math.max(w, h), height: Math.min(w, h) }
       : { width: Math.min(w, h), height: Math.max(w, h) }
   }
-  const [w, h] = PAPER_SIZES[size].portrait
+  const spec = PAPER_SIZES[size]
+  if (spec.landscapeOnly && spec.landscape) {
+    return { width: spec.landscape[0], height: spec.landscape[1] }
+  }
+  const [w, h] = spec.portrait
   return orientation === 'landscape' ? { width: h, height: w } : { width: w, height: h }
 }
 
@@ -1511,7 +1537,8 @@ export function createTemplate(
   size: PaperSize = 'A2',
   orientation: Orientation = 'landscape',
 ): SheetTemplate {
-  const dims = paperDimensions(size, orientation)
+  const effectiveOrientation: Orientation = isLandscapeOnlyPaper(size) ? 'landscape' : orientation
+  const dims = paperDimensions(size, effectiveOrientation)
   const margins = defaultMargins(size, 'left')
   const textStyles = textStylesFor(size)
   const cells =
@@ -1523,7 +1550,7 @@ export function createTemplate(
   const grid = gridFromAbsolute(cells, 180, 56)
   return {
     schemaVersion: 2,
-    id: `${kind}-${size.toLowerCase()}-${orientation}`,
+    id: `${kind}-${size.toLowerCase()}-${effectiveOrientation}`,
     name:
       kind === 'gb'
         ? `GB 风格图签 ${size}`
@@ -1534,7 +1561,7 @@ export function createTemplate(
       kind === 'gb'
         ? '参考 GB/T 14689 / GB/T 10609.1 常用格式，单元格可编辑'
         : '企业/项目常用简化图签，可自由调整',
-    paper: { size, orientation, width: dims.width, height: dims.height },
+    paper: { size, orientation: effectiveOrientation, width: dims.width, height: dims.height },
     margins,
     bindingEdge: 'left',
     frame: {
@@ -1629,7 +1656,7 @@ function titleBlockScale(
 function zoneCount(size: PaperSize, orientation: Orientation): { cols: number; rows: number } {
   if (size === 'A0' || size === 'A1')
     return orientation === 'landscape' ? { cols: 8, rows: 6 } : { cols: 6, rows: 8 }
-  if (size === 'A2' || size === 'A3')
+  if (size === 'A2' || size === 'A3' || size === 'A3+1' || size === 'A3+1/2')
     return orientation === 'landscape' ? { cols: 6, rows: 4 } : { cols: 4, rows: 6 }
   return orientation === 'landscape' ? { cols: 4, rows: 3 } : { cols: 3, rows: 4 }
 }
@@ -2460,6 +2487,15 @@ export function validateTemplate(template: SheetTemplate): ValidationIssue[] {
 
 export function cloneTemplate(template: SheetTemplate): SheetTemplate {
   return JSON.parse(JSON.stringify(template)) as SheetTemplate
+}
+
+/** 把加长图幅强制归一到横版，兼容旧草稿或外部 JSON。 */
+export function normalizePaperOrientation(template: SheetTemplate): void {
+  if (!isLandscapeOnlyPaper(template.paper.size)) return
+  const dims = paperDimensions(template.paper.size, 'landscape')
+  template.paper.orientation = 'landscape'
+  template.paper.width = dims.width
+  template.paper.height = dims.height
 }
 
 export function formatPaper(

@@ -48,7 +48,7 @@ export const SHEET_TEMPLATE_SCHEMA = {
       type: 'object',
       required: ['size', 'orientation', 'width', 'height'],
       properties: {
-        size: { enum: ['A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'custom'] },
+        size: { enum: ['A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A3+1', 'A3+1/2', 'custom'] },
         orientation: { enum: ['landscape', 'portrait'] },
         width: { type: 'number', exclusiveMinimum: 0 },
         height: { type: 'number', exclusiveMinimum: 0 },

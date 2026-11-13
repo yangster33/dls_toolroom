@@ -75,7 +75,7 @@
       "required": ["size", "orientation", "width", "height"],
       "properties": {
         "size": {
-          "enum": ["A0", "A1", "A2", "A3", "A4", "A5", "custom"]
+          "enum": ["A0", "A1", "A2", "A3", "A4", "A5", "A3+1", "A3+1/2", "custom"]
         },
         "orientation": {
           "enum": ["landscape", "portrait"]

@@ -380,7 +380,7 @@
             </span>
           </div>
           <div v-show="groupOpen.paper" id="sheet-group-paper">
-            <div class="segmented six" role="group" aria-label="图幅">
+            <div class="segmented eight" role="group" aria-label="图幅">
               <button
                 v-for="size in paperSizes"
                 :key="size"
@@ -402,11 +402,14 @@
               <button
                 type="button"
                 :class="{ active: doc.template.paper.orientation === 'portrait' }"
+                :disabled="paperOrientationLocked"
+                :title="paperOrientationLocked ? 'A3+1 / A3+1/2 只有横版' : ''"
                 @click="setOrientation('portrait')"
               >
                 竖版
               </button>
             </div>
+            <p v-if="paperOrientationLocked" class="hint">A3+1 / A3+1/2 为工程加长横版，不提供竖版。</p>
           </div>
         </section>
 
@@ -967,6 +970,7 @@ const {
   cellValign,
   cellBorder,
   paperLabel,
+  paperOrientationLocked,
   zoomLabel,
   textStyleKeys,
   fontPreset,
