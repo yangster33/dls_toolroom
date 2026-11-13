@@ -151,7 +151,7 @@ export function useSheetEditor() {
     { key: 'note', label: '注释', style: doc.value.template.styles.textStyles.note! },
   ])
   const zoneFontRows = computed(() => [
-    { key: 'label', label: '分区编号', style: doc.value.template.styles.textStyles.label! },
+    { key: 'zone', label: '分区编号', style: doc.value.template.styles.textStyles.zone! },
   ])
   const cellFontFamily = computed(() => editCell.value?.fontFamily ?? '')
   const cellFontSize = computed(() => editCell.value?.fontSize ?? '')
@@ -334,7 +334,10 @@ export function useSheetEditor() {
     styles.title = { ...styles.title!, fontSize: f.title }
     styles.body = { ...styles.body!, fontSize: f.body }
     styles.note = { ...styles.note!, fontSize: f.note }
-    if (includeLabel) styles.label = { ...styles.label!, fontSize: f.note }
+    if (includeLabel) {
+      styles.label = { ...styles.label!, fontSize: f.note }
+      styles.zone = { ...styles.zone!, fontSize: f.note }
+    }
   }
 
   function ensureTextStyles(template: SheetTemplate): void {
@@ -344,6 +347,7 @@ export function useSheetEditor() {
       body: f.body,
       note: f.note,
       label: f.note,
+      zone: f.note,
     }
     for (const [key, fontSize] of Object.entries(defaults)) {
       if (!template.styles.textStyles[key]) {
@@ -368,7 +372,7 @@ export function useSheetEditor() {
     mutate(() => {
       const f = recommendedFontSizes(doc.value.template.paper.size)
       const styles = doc.value.template.styles.textStyles
-      styles.label = { ...styles.label!, fontSize: f.note }
+      styles.zone = { ...styles.zone!, fontSize: f.note }
       flash('已按图幅应用分区字高')
     })
   }
@@ -376,7 +380,12 @@ export function useSheetEditor() {
   function snapFont(key: string): void {
     mutate(() => {
       const style = doc.value.template.styles.textStyles[key]
-      if (style) style.fontSize = snapToSeries(style.fontSize)
+      if (!style) return
+      const before = style.fontSize
+      const next = snapToSeries(before)
+      style.fontSize = next
+      const label = key === 'zone' ? '分区字高' : `${key} 字高`
+      flash(`${label} ${before} → ${next} mm`)
     })
   }
 

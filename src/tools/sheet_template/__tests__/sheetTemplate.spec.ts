@@ -131,6 +131,19 @@ describe('sheet layout', () => {
     const b = buildSheetLayout(doc.template)
     expect(JSON.stringify(a)).toBe(JSON.stringify(b))
   })
+
+  it('uses the zone text style for zone numbers', () => {
+    const template = createTemplate('gb', 'A2', 'landscape')
+    template.styles.textStyles.zone = {
+      ...template.styles.textStyles.zone!,
+      fontSize: 5,
+      bold: true,
+    }
+    const layout = buildSheetLayout(template)
+    const zone = layout.texts.find((text) => text.group === 'zone.number')
+    expect(zone?.fontSize).toBe(5)
+    expect(zone?.bold).toBe(true)
+  })
 })
 
 describe('validation', () => {

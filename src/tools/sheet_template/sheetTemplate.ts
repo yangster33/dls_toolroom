@@ -305,6 +305,7 @@ const DEFAULT_TEXT_STYLES: Record<string, TextStyle> = {
   body: { fontSize: 5, lineHeight: 1.2, bold: false, widthFactor: 1 },
   note: { fontSize: 3.5, lineHeight: 1.2, bold: false, widthFactor: 1 },
   label: { fontSize: 3.5, lineHeight: 1.1, bold: false, widthFactor: 1 },
+  zone: { fontSize: 3.5, lineHeight: 1.1, bold: false, widthFactor: 1 },
 }
 
 export function paperDimensions(
@@ -732,6 +733,7 @@ function textStylesFor(size: PaperSize): Record<string, TextStyle> {
     body: { ...DEFAULT_TEXT_STYLES.body!, fontSize: f.body },
     note: { ...DEFAULT_TEXT_STYLES.note!, fontSize: f.note },
     label: { ...DEFAULT_TEXT_STYLES.label!, fontSize: f.note },
+    zone: { ...DEFAULT_TEXT_STYLES.zone!, fontSize: f.note },
   }
 }
 
@@ -1901,16 +1903,22 @@ export function buildSheetLayout(template: SheetTemplate): SheetLayout {
       })
     }
     // 分区编号（上/下 1..cols，左/右 A..）
+    const zoneStyle =
+      template.styles.textStyles.zone ??
+      template.styles.textStyles.label ??
+      DEFAULT_TEXT_STYLES.zone!
+    const zoneFontSize = zoneStyle.fontSize
+    const zoneBold = zoneStyle.bold
     for (let i = 0; i < cols; i += 1) {
       const x = frame.x + (frame.w * (i + 0.5)) / cols
       texts.push({
         x,
         y: frame.y - 2,
         text: String(i + 1),
-        fontSize: template.styles.textStyles.label?.fontSize ?? 3.5,
+        fontSize: zoneFontSize,
         anchor: 'center',
         baseline: 'bottom',
-        bold: false,
+        bold: zoneBold,
         color: muted,
         semanticId: `zone.number.top.${i + 1}`,
         name: '分区编号',
@@ -1922,10 +1930,10 @@ export function buildSheetLayout(template: SheetTemplate): SheetLayout {
         x,
         y: frame.y + frame.h + 2,
         text: String(i + 1),
-        fontSize: template.styles.textStyles.label?.fontSize ?? 3.5,
+        fontSize: zoneFontSize,
         anchor: 'center',
         baseline: 'top',
-        bold: false,
+        bold: zoneBold,
         color: muted,
         semanticId: `zone.number.bottom.${i + 1}`,
         name: '分区编号',
@@ -1941,10 +1949,10 @@ export function buildSheetLayout(template: SheetTemplate): SheetLayout {
         x: frame.x - 2,
         y,
         text: letter,
-        fontSize: template.styles.textStyles.label?.fontSize ?? 3.5,
+        fontSize: zoneFontSize,
         anchor: 'right',
         baseline: 'middle',
-        bold: false,
+        bold: zoneBold,
         color: muted,
         semanticId: `zone.letter.left.${letter}`,
         name: '分区编号',
@@ -1956,10 +1964,10 @@ export function buildSheetLayout(template: SheetTemplate): SheetLayout {
         x: frame.x + frame.w + 2,
         y,
         text: letter,
-        fontSize: template.styles.textStyles.label?.fontSize ?? 3.5,
+        fontSize: zoneFontSize,
         anchor: 'left',
         baseline: 'middle',
-        bold: false,
+        bold: zoneBold,
         color: muted,
         semanticId: `zone.letter.right.${letter}`,
         name: '分区编号',
