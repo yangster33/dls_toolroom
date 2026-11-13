@@ -45,6 +45,8 @@ export interface RowItem {
   y: number
   length: number
   label: string
+  /** 绕 (x,y) 旋转的角度；默认 0 */
+  angle?: number
   locked: true
 }
 
@@ -54,6 +56,8 @@ export interface EquipmentItem {
   rect: Rect
   label: string
   rowId?: string
+  /** 绕矩形中心旋转的角度；默认 0 */
+  rotation?: number
   locked: boolean
 }
 
@@ -112,7 +116,12 @@ export interface LayoutDoc {
 export interface SceneSlot {
   key: string
   index: number
+  /** 行带局部坐标（未旋转） */
   rect: Rect
+  /** 世界坐标中心 */
+  center: Point
+  /** 世界坐标多边形 */
+  polygon: Point[]
   state: 'free' | 'locked' | 'auto' | 'blocked'
   occupiedBy?: string
 }
@@ -125,6 +134,8 @@ export interface SceneRow {
   y: number
   length: number
   depth: number
+  /** 度；绕 (x,y) 旋转 */
+  angle: number
   slots: SceneSlot[]
   origin: Origin
   locked: boolean
@@ -137,6 +148,8 @@ export interface SceneEquipment {
   label: string
   rowId?: string
   slotKey?: string
+  /** 度；绕 rect 中心旋转 */
+  rotation: number
   origin: Origin
   locked: boolean
 }

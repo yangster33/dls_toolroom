@@ -7,7 +7,15 @@
 import type { LayoutDoc, Issue, SceneRow, SceneSlot } from '../model/types'
 import type { Point, Rect } from '../types'
 import { nextRowLabel } from '../model/doc'
-import { overlapsAny, rectInsidePolygon, rowRect } from '../model/geom'
+import {
+  bboxOfPoints,
+  orientedRectInsidePolygon,
+  pointInOrientedRect,
+  polygonOfRect,
+  polygonsOverlap,
+  rowAABB,
+  rowRect,
+} from '../model/geom'
 import type { RoomModel } from './room'
 import { freeSpansForBand } from './room'
 
@@ -16,10 +24,7 @@ export interface RowBuild {
   issues: Issue[]
 }
 
-function slotRect(row: { x: number; y: number; axis: 'x' | 'y' }, index: number, width: number, depth: number): Rect {
-  if (row.axis === 'y') {
-    return { x: row.x, y: row.y + index * width, w: depth, h: width }
-  }
+function slotRect(row: { x: number; y: number }, index: number, width: number, depth: number): Rect {
   return { x: row.x + index * width, y: row.y, w: width, h: depth }
 }
 
@@ -31,14 +36,25 @@ export function makeSlots(
 ): SceneSlot[] {
   const slots: SceneSlot[] = []
   const count = Math.max(0, Math.floor(row.length / doc.rules.cabinetW))
+  const origin = { x: row.x, y: row.y }
   for (let index = 0; index < count; index += 1) {
     const rect = slotRect(row, index, doc.rules.cabinetW, row.depth)
+    const polygon = polygonOfRect(rect, row.angle, origin)
+    const center = {
+      x: (polygon[0]!.x + polygon[2]!.x) / 2,
+      y: (polygon[0]!.y + polygon[2]!.y) / 2,
+    }
     const blocked =
-      !rectInsidePolygon(rect, room.outline) || overlapsAny(rect, extraObstacles)
+      !orientedRectInsidePolygon(rect, row.angle, room.outline, origin) ||
+      extraObstacles.some((obstacle) =>
+        polygonsOverlap(polygon, polygonOfRect(obstacle, 0)),
+      )
     slots.push({
       key: `${row.id}-slot-${index}`,
       index,
       rect,
+      center,
+      polygon,
       state: blocked ? 'blocked' : 'free',
     })
   }
@@ -53,15 +69,18 @@ function collectManualObstacles(
   const rowObstacles: Rect[] = [...room.obstacles]
   for (const item of doc.items) {
     if (item.kind === 'row') {
-      const rect: Rect =
-        item.axis === 'y'
-          ? { x: item.x, y: item.y, w: doc.rules.cabinetD, h: item.length }
-          : { x: item.x, y: item.y, w: item.length, h: doc.rules.cabinetD }
+      const angle = item.axis === 'y' ? 90 + (item.angle ?? 0) : (item.angle ?? 0)
+      const polygon = polygonOfRect(
+        { x: item.x, y: item.y, w: item.length, h: doc.rules.cabinetD },
+        angle,
+        { x: item.x, y: item.y },
+      )
+      const box = bboxOfPoints(polygon)
       rowObstacles.push({
-        x: rect.x - doc.rules.hotAisle / 2,
-        y: rect.y - doc.rules.hotAisle / 2,
-        w: rect.w + doc.rules.hotAisle,
-        h: rect.h + doc.rules.hotAisle,
+        x: box.minX - doc.rules.hotAisle / 2,
+        y: box.minY - doc.rules.hotAisle / 2,
+        w: box.width + doc.rules.hotAisle,
+        h: box.height + doc.rules.hotAisle,
       })
     } else if (
       item.kind === 'power' ||
@@ -70,7 +89,8 @@ function collectManualObstacles(
       item.kind === 'feeder'
     ) {
       // 手工机柜不参与行带避让：它们应落到槽位里，而不是把行带截短。
-      equipmentObstacles.push({ ...item.rect })
+      const box = bboxOfPoints(polygonOfRect(item.rect, item.rotation ?? 0))
+      equipmentObstacles.push({ x: box.minX, y: box.minY, w: box.width, h: box.height })
     }
   }
   return { rowObstacles: [...rowObstacles, ...equipmentObstacles], equipmentObstacles }
@@ -141,6 +161,7 @@ export function buildRows(doc: LayoutDoc, room: RoomModel): RowBuild {
       y: item.y,
       length: item.length,
       depth: doc.rules.cabinetD,
+      angle: item.axis === 'y' ? 90 + (item.angle ?? 0) : (item.angle ?? 0),
       slots: [],
       origin: 'manual',
       locked: true,
@@ -190,6 +211,7 @@ export function buildRows(doc: LayoutDoc, room: RoomModel): RowBuild {
         y: Math.round(y / 10) * 10,
         length,
         depth: rules.cabinetD,
+        angle: 0,
         slots: [],
         origin: 'auto',
         locked: false,
@@ -220,9 +242,12 @@ export function buildRows(doc: LayoutDoc, room: RoomModel): RowBuild {
 export function rowObstacles(doc: LayoutDoc, rows: SceneRow[]): Rect[] {
   const obstacles: Rect[] = []
   for (const row of rows) {
-    obstacles.push(rowRect(row))
+    obstacles.push(rowAABB(row))
     for (const slot of row.slots) {
-      if (slot.state === 'blocked') obstacles.push(slot.rect)
+      if (slot.state === 'blocked') {
+        const box = bboxOfPoints(slot.polygon)
+        obstacles.push({ x: box.minX, y: box.minY, w: box.width, h: box.height })
+      }
     }
   }
   return obstacles
@@ -230,19 +255,14 @@ export function rowObstacles(doc: LayoutDoc, rows: SceneRow[]): Rect[] {
 
 export function nearestRow(rows: SceneRow[], point: Point): SceneRow | undefined {
   return rows.reduce<SceneRow | undefined>((best, row) => {
-    const rect = rowRect(row)
-    const inside =
-      point.x >= rect.x &&
-      point.x <= rect.x + rect.w &&
-      point.y >= rect.y &&
-      point.y <= rect.y + rect.h
-    if (inside) return row
+    if (pointInOrientedRect(point, rowRect(row), row.angle)) return row
     if (!best) return row
+    const rect = rowAABB(row)
     const distance = Math.hypot(
       point.x - (rect.x + rect.w / 2),
       point.y - (rect.y + rect.h / 2),
     )
-    const bestRect = rowRect(best)
+    const bestRect = rowAABB(best)
     const bestDistance = Math.hypot(
       point.x - (bestRect.x + bestRect.w / 2),
       point.y - (bestRect.y + bestRect.h / 2),

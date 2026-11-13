@@ -192,6 +192,94 @@ export function distancePointToSegment(point: Point, start: Point, end: Point): 
 }
 
 /** 矩形是否完全在多边形内（角点 + 边中点 + 边不穿过多边形边界）。 */
+export function rotatePoint(point: Point, origin: Point, angleDeg: number): Point {
+  if (Math.abs(angleDeg) < 1e-6) return { ...point }
+  const angle = (angleDeg * Math.PI) / 180
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const dx = point.x - origin.x
+  const dy = point.y - origin.y
+  return {
+    x: origin.x + dx * cos - dy * sin,
+    y: origin.y + dx * sin + dy * cos,
+  }
+}
+
+/** 以 origin（默认矩形中心）旋转后的 4 角。 */
+export function orientedRectCorners(rect: Rect, angleDeg: number, origin?: Point): Point[] {
+  const center = origin ?? { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
+  return rectCorners(rect).map((point) => rotatePoint(point, center, angleDeg))
+}
+
+export function polygonOfRect(rect: Rect, angleDeg = 0, origin?: Point): Point[] {
+  return angleDeg === 0 ? rectCorners(rect) : orientedRectCorners(rect, angleDeg, origin)
+}
+
+function projectPolygon(points: Point[], axis: Point): { min: number; max: number } {
+  let min = Number.POSITIVE_INFINITY
+  let max = Number.NEGATIVE_INFINITY
+  for (const point of points) {
+    const value = point.x * axis.x + point.y * axis.y
+    min = Math.min(min, value)
+    max = Math.max(max, value)
+  }
+  return { min, max }
+}
+
+/** 凸多边形 SAT 重叠（含接触）。 */
+export function polygonsOverlap(a: Point[], b: Point[]): boolean {
+  if (a.length < 3 || b.length < 3) return false
+  const polygons = [a, b]
+  for (const polygon of polygons) {
+    for (let index = 0; index < polygon.length; index += 1) {
+      const start = polygon[index]!
+      const end = polygon[(index + 1) % polygon.length]!
+      const axis = { x: -(end.y - start.y), y: end.x - start.x }
+      const length = Math.hypot(axis.x, axis.y)
+      if (length < 1e-9) continue
+      axis.x /= length
+      axis.y /= length
+      const projectionA = projectPolygon(a, axis)
+      const projectionB = projectPolygon(b, axis)
+      if (projectionA.max <= projectionB.min + 1e-6 || projectionB.max <= projectionA.min + 1e-6) {
+        return false
+      }
+    }
+  }
+  return true
+}
+
+export function pointInOrientedRect(point: Point, rect: Rect, angleDeg: number): boolean {
+  const center = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
+  const local = rotatePoint(point, center, -angleDeg)
+  return pointInRect(local, rect)
+}
+
+export function polygonInsidePolygon(inner: Point[], outer: Point[]): boolean {
+  if (inner.length < 3 || outer.length < 3) return false
+  if (!inner.every((point) => pointInPolygon(point, outer))) return false
+  for (let index = 0; index < outer.length; index += 1) {
+    const start = outer[index]!
+    const end = outer[(index + 1) % outer.length]!
+    for (let edge = 0; edge < inner.length; edge += 1) {
+      const a = inner[edge]!
+      const b = inner[(edge + 1) % inner.length]!
+      if (crossesInterior(start, end, a, b)) return false
+    }
+  }
+  return true
+}
+
+export function orientedRectInsidePolygon(
+  rect: Rect,
+  angleDeg: number,
+  polygon: Point[],
+  origin?: Point,
+): boolean {
+  if (Math.abs(angleDeg) < 1e-6) return rectInsidePolygon(rect, polygon)
+  return polygonInsidePolygon(orientedRectCorners(rect, angleDeg, origin), polygon)
+}
+
 export function rectInsidePolygon(rect: Rect, polygon: Point[]): boolean {
   if (polygon.length < 3) return false
   const corners = rectCorners(rect)
@@ -222,6 +310,24 @@ export function rectInsidePolygon(rect: Rect, polygon: Point[]): boolean {
 
 export function rowRect(row: SceneRow): Rect {
   return { x: row.x, y: row.y, w: row.length, h: row.depth }
+}
+
+export function rowPolygon(row: SceneRow): Point[] {
+  return polygonOfRect(rowRect(row), row.angle, { x: row.x, y: row.y })
+}
+
+export function rowAABB(row: SceneRow): Rect {
+  const points = rowPolygon(row)
+  const box = bboxOfPoints(points)
+  return { x: box.minX, y: box.minY, w: box.width, h: box.height }
+}
+
+export function slotPolygon(row: SceneRow, rect: Rect): Point[] {
+  return polygonOfRect(rect, row.angle, { x: row.x, y: row.y })
+}
+
+export function equipmentPolygon(item: { rect: Rect; rotation?: number }): Point[] {
+  return polygonOfRect(item.rect, item.rotation ?? 0)
 }
 
 export function manhattan(a: Point, b: Point): number {

@@ -386,6 +386,10 @@
                   <span>长度</span>
                   <input class="input input-bordered input-xs" type="number" :value="selectedEntity.item.length" @change="updateSelectedNumber('length', $event)" />
                 </label>
+                <label class="field">
+                  <span>角度°</span>
+                  <input class="input input-bordered input-xs" type="number" step="15" :value="selectedEntity.item.angle ?? 0" @change="updateSelectedAngle" />
+                </label>
               </div>
             </template>
 
@@ -410,6 +414,10 @@
                 <label class="field">
                   <span>深</span>
                   <input class="input input-bordered input-xs" type="number" :value="selectedEntity.item.rect.h" @change="updateSelectedNumber('h', $event)" />
+                </label>
+                <label class="field">
+                  <span>角度°</span>
+                  <input class="input input-bordered input-xs" type="number" step="15" :value="selectedEntity.item.rotation" @change="updateSelectedAngle" />
                 </label>
               </div>
               <p class="rl-hint">
@@ -872,6 +880,7 @@ function commitMove(id: string, rect: Rect): void {
       kind: equipment.kind as EquipmentItem['kind'],
       rect: { ...rect },
       label: equipment.label,
+      rotation: equipment.rotation,
       locked: true,
       ...(equipment.rowId ? { rowId: equipment.rowId } : {}),
     }
@@ -892,6 +901,7 @@ function commitMove(id: string, rect: Rect): void {
       y: rect.y,
       length: Math.max(doc.value.rules.cabinetW, rect.w),
       label: row.label,
+      angle: row.angle,
       locked: true,
     }
     update((draft) => {
@@ -966,23 +976,25 @@ function allLabels(): string[] {
 
 function placeCabinet(point: Point): void {
   const { cabinetW, cabinetD } = doc.value.rules
-  let best: { row: SceneRow; rect: Rect; distance: number } | null = null
+  let best: { row: SceneRow; center: Point; distance: number } | null = null
   for (const row of scene.value.rows) {
     for (const slot of row.slots) {
       if (slot.state === 'locked' || slot.state === 'blocked') continue
-      const distance = Math.hypot(
-        point.x - (slot.rect.x + slot.rect.w / 2),
-        point.y - (slot.rect.y + slot.rect.h / 2),
-      )
+      const distance = Math.hypot(point.x - slot.center.x, point.y - slot.center.y)
       if (!best || distance < best.distance) {
-        best = { row, rect: slot.rect, distance }
+        best = { row, center: slot.center, distance }
       }
     }
   }
   const label = nextManualLabel('M', allLabels())
   const id = makeId('man-cab')
   const rect = best
-    ? { ...best.rect }
+    ? {
+        x: Math.round((best.center.x - cabinetW / 2) / 10) * 10,
+        y: Math.round((best.center.y - cabinetD / 2) / 10) * 10,
+        w: cabinetW,
+        h: cabinetD,
+      }
     : {
         x: Math.round((point.x - cabinetW / 2) / 100) * 100,
         y: Math.round((point.y - cabinetD / 2) / 100) * 100,
@@ -994,6 +1006,7 @@ function placeCabinet(point: Point): void {
     kind: 'cabinet',
     rect,
     label,
+    rotation: best ? best.row.angle : 0,
     locked: true,
     ...(best ? { rowId: best.row.id } : {}),
   }
@@ -1001,7 +1014,11 @@ function placeCabinet(point: Point): void {
     draft.items.push(item)
   }, '放机柜')
   selection.value = id
-  notify(best ? `机柜 ${label} 已锁定在 ${best.row.label} 列` : `机柜 ${label} 已放置；自动生成锚定行带`)
+  notify(
+    best
+      ? `机柜 ${label} 已锁定在 ${best.row.label} 列`
+      : `机柜 ${label} 已自由放置；自动补足会避开它`,
+  )
 }
 
 function placeRow(point: Point): void {
@@ -1016,6 +1033,7 @@ function placeRow(point: Point): void {
     y: Math.round(point.y / 100) * 100,
     length: count * doc.value.rules.cabinetW,
     label,
+    angle: 0,
     locked: true,
   }
   update((draft) => {
@@ -1086,6 +1104,7 @@ function createManualFromScene(id: string): LayoutItem | null {
       kind: equipment.kind as EquipmentItem['kind'],
       rect: { ...equipment.rect },
       label: equipment.label,
+      rotation: equipment.rotation,
       locked: true,
       ...(equipment.rowId ? { rowId: equipment.rowId } : {}),
     }
@@ -1100,6 +1119,7 @@ function createManualFromScene(id: string): LayoutItem | null {
       y: row.y,
       length: row.length,
       label: row.label,
+      angle: row.angle,
       locked: true,
     }
   }
@@ -1194,6 +1214,23 @@ function updateSelectedNumber(field: 'x' | 'y' | 'w' | 'h' | 'length', event: Ev
   }, '改几何')
 }
 
+function updateSelectedAngle(event: Event): void {
+  const value = eventNumber(event)
+  if (!Number.isFinite(value)) return
+  patchSelected((item) => {
+    if (item.kind === 'row') item.angle = value
+    else if (
+      item.kind === 'cabinet' ||
+      item.kind === 'power' ||
+      item.kind === 'battery' ||
+      item.kind === 'ac' ||
+      item.kind === 'feeder'
+    ) {
+      item.rotation = value
+    }
+  }, '改角度')
+}
+
 function updateSelectedTrayWidth(event: Event): void {
   const value = Math.max(50, eventNumber(event))
   patchSelected((item) => {
@@ -1265,6 +1302,7 @@ function freezeStage(): void {
         y: row.y,
         length: row.length,
         label: row.label,
+        angle: row.angle,
         locked: true,
       })
     }
@@ -1276,6 +1314,7 @@ function freezeStage(): void {
         kind: 'cabinet',
         rect: { ...item.rect },
         label: item.label,
+        rotation: item.rotation,
         locked: true,
         ...(item.rowId ? { rowId: item.rowId } : {}),
       })
@@ -1288,6 +1327,7 @@ function freezeStage(): void {
         kind: item.kind,
         rect: { ...item.rect },
         label: item.label,
+        rotation: item.rotation,
         locked: true,
       })
     }

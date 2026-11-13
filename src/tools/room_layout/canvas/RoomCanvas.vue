@@ -200,9 +200,14 @@
           v-for="row in scene.rows"
           :key="row.id"
           :data-id="row.id"
+          :transform="rowTransform(row)"
           :class="[
             'row-band',
-            { 'is-selected': row.id === selection, 'is-stale': stale && row.origin === 'auto' },
+            {
+              'is-selected': row.id === selection,
+              'is-stale': stale && row.origin === 'auto',
+              'is-dragging': drag?.type === 'item' && drag.id === row.id,
+            },
           ]"
         >
           <rect
@@ -253,6 +258,7 @@
           v-for="item in scene.equipment"
           :key="item.id"
           :data-id="item.id"
+          :transform="equipmentTransform(item)"
           :class="[
             'equipment',
             `equipment-${item.kind}`,
@@ -262,6 +268,7 @@
               'is-changed': changedIds.includes(item.id),
               'is-outside': outsideIds.has(item.id),
               'is-stale': stale && item.origin === 'auto',
+              'is-dragging': drag?.type === 'item' && drag.id === item.id,
             },
           ]"
         >
@@ -312,7 +319,11 @@
           :class="[
             'tray',
             `tray-${tray.role}`,
-            { 'is-selected': tray.id === selection, 'is-stale': stale && tray.origin === 'auto' },
+            {
+              'is-selected': tray.id === selection,
+              'is-stale': stale && tray.origin === 'auto',
+              'is-outside': outsideIds.has(tray.id),
+            },
           ]"
         >
           <polyline
@@ -350,27 +361,116 @@
         />
       </g>
 
-      <g id="layer-selection" pointer-events="none">
-        <rect
-          v-if="selectedRect"
-          :x="selectedRect.x - 30"
-          :y="selectedRect.y - 30"
-          :width="selectedRect.w + 60"
-          :height="selectedRect.h + 60"
-          class="selection-rect"
+      <g v-if="previewOutline" id="layer-preview" pointer-events="none">
+        <polygon
+          :points="pointsAttr(previewOutline)"
+          class="preview-outline"
           vector-effect="non-scaling-stroke"
         />
+        <g v-for="edge in previewDims" :key="`preview-${edge.key}`">
+          <line
+            :x1="edge.start.x"
+            :y1="edge.start.y"
+            :x2="edge.end.x"
+            :y2="edge.end.y"
+            class="dim-line is-preview"
+            vector-effect="non-scaling-stroke"
+          />
+          <text
+            :x="edge.text.x"
+            :y="edge.text.y"
+            :transform="edge.transform"
+            class="dim-text is-preview"
+            text-anchor="middle"
+            dominant-baseline="middle"
+          >
+            {{ edge.label }}
+          </text>
+        </g>
+        <circle
+          v-if="previewVertex"
+          :cx="previewVertex.x"
+          :cy="previewVertex.y"
+          :r="vertexHitRadius"
+          class="preview-handle"
+          vector-effect="non-scaling-stroke"
+        />
+      </g>
+
+      <g
+        v-if="previewRect"
+        id="layer-preview-item"
+        pointer-events="none"
+        :transform="poseTransform(previewRect.item.angle, previewRect.item.origin)"
+      >
+        <rect
+          :x="previewRect.rect.x"
+          :y="previewRect.rect.y"
+          :width="previewRect.rect.w"
+          :height="previewRect.rect.h"
+          class="preview-rect"
+          vector-effect="non-scaling-stroke"
+        />
+        <text
+          :x="previewRect.rect.x + previewRect.rect.w / 2"
+          :y="previewRect.rect.y - 120"
+          class="preview-label"
+          text-anchor="middle"
+        >
+          {{ formatLength(previewRect.rect.w) }} × {{ formatLength(previewRect.rect.h) }}
+        </text>
+      </g>
+
+      <g v-if="previewTrayPoints" id="layer-preview-tray" pointer-events="none">
+        <polyline
+          :points="pointsAttr(previewTrayPoints)"
+          fill="none"
+          class="preview-tray-line"
+        />
+        <text
+          :x="previewTrayPoints[previewTrayPoints.length - 1]!.x"
+          :y="previewTrayPoints[previewTrayPoints.length - 1]!.y - 140"
+          class="preview-label"
+          text-anchor="middle"
+        >
+          {{ formatLength(previewTrayLength) }}
+        </text>
+      </g>
+
+      <g id="layer-selection" pointer-events="none">
+        <g
+          v-if="selectedPose"
+          :transform="poseTransform(selectedPose.angle, selectedPose.origin)"
+        >
+          <rect
+            :x="selectedPose.rect.x - 30"
+            :y="selectedPose.rect.y - 30"
+            :width="selectedPose.rect.w + 60"
+            :height="selectedPose.rect.h + 60"
+            class="selection-rect"
+            vector-effect="non-scaling-stroke"
+          />
+        </g>
       </g>
 
       <g v-if="stage === 'room'" id="layer-room-handles">
         <circle
           v-for="(point, index) in doc.room.outline"
-          :key="`vertex-${index}`"
+          :key="`vertex-hit-${index}`"
           :data-vertex="index"
+          :cx="point.x"
+          :cy="point.y"
+          :r="vertexHitRadius"
+          class="vertex-hit"
+        />
+        <circle
+          v-for="(point, index) in doc.room.outline"
+          :key="`vertex-${index}`"
           :cx="point.x"
           :cy="point.y"
           :r="90"
           :class="['handle', 'vertex-handle', { 'is-active': activeVertexIndex === index }]"
+          pointer-events="none"
           vector-effect="non-scaling-stroke"
         />
       </g>
@@ -501,6 +601,11 @@ const outsideIds = computed(() => {
       for (const id of issue.elementIds) ids.add(id)
     }
   }
+  for (const check of props.scene.checks) {
+    if (check.key === 'tray-outside' && !check.pass) {
+      for (const id of check.elementIds) ids.add(id)
+    }
+  }
   return ids
 })
 
@@ -586,46 +691,7 @@ const isRectangle = computed(() => {
   })
 })
 
-const wallDimensions = computed(() => {
-  const outline = props.doc.room.outline
-  if (outline.length < 2) return []
-  const centroid = {
-    x: outline.reduce((sum, point) => sum + point.x, 0) / outline.length,
-    y: outline.reduce((sum, point) => sum + point.y, 0) / outline.length,
-  }
-  return outline.map((startPoint, index) => {
-    const endPoint = outline[(index + 1) % outline.length]!
-    const dx = endPoint.x - startPoint.x
-    const dy = endPoint.y - startPoint.y
-    const length = Math.hypot(dx, dy)
-    const mid = { x: (startPoint.x + endPoint.x) / 2, y: (startPoint.y + endPoint.y) / 2 }
-    let nx = dy / (length || 1)
-    let ny = -dx / (length || 1)
-    if ((mid.x - centroid.x) * nx + (mid.y - centroid.y) * ny < 0) {
-      nx = -nx
-      ny = -ny
-    }
-    const offset = 240
-    const start = { x: startPoint.x + nx * offset, y: startPoint.y + ny * offset }
-    const end = { x: endPoint.x + nx * offset, y: endPoint.y + ny * offset }
-    const tick = 90
-    const text = { x: mid.x + nx * (offset + 220), y: mid.y + ny * (offset + 220) }
-    let angle = (Math.atan2(dy, dx) * 180) / Math.PI
-    if (angle > 90 || angle < -90) angle += 180
-    return {
-      key: `dim-${index}`,
-      start,
-      end,
-      tickStart: { x: start.x - nx * tick, y: start.y - ny * tick },
-      tickEnd: { x: start.x + nx * tick, y: start.y + ny * tick },
-      endTickStart: { x: end.x - nx * tick, y: end.y - ny * tick },
-      endTickEnd: { x: end.x + nx * tick, y: end.y + ny * tick },
-      text,
-      transform: `rotate(${angle.toFixed(1)} ${text.x} ${text.y})`,
-      label: formatLength(length),
-    }
-  })
-})
+const wallDimensions = computed(() => buildWallDimensions(props.doc.room.outline))
 
 const overall = computed(() => {
   const bbox = props.scene.bbox
@@ -680,13 +746,166 @@ const draftSegment = computed(() => {
   }
 })
 
-const selectedRect = computed<Rect | null>(() => {
+interface Pose {
+  rect: Rect
+  angle: number
+  origin: Point
+}
+
+function centerOf(rect: Rect): Point {
+  return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
+}
+
+function findPose(id: string): Pose | null {
+  const equipment = props.scene.equipment.find((item) => item.id === id)
+  if (equipment) {
+    return { rect: equipment.rect, angle: equipment.rotation, origin: centerOf(equipment.rect) }
+  }
+  const row = props.scene.rows.find((item) => item.id === id)
+  if (row) {
+    return {
+      rect: { x: row.x, y: row.y, w: row.length, h: row.depth },
+      angle: row.angle,
+      origin: { x: row.x, y: row.y },
+    }
+  }
+  const manual = props.doc.items.find((item) => item.id === id)
+  if (manual && (manual.kind === 'column' || manual.kind === 'keepout')) {
+    return { rect: manual.rect, angle: 0, origin: centerOf(manual.rect) }
+  }
+  return null
+}
+
+const selectedPose = computed<Pose | null>(() => {
   if (!props.selection) return null
   if (drag.value?.type === 'item' && drag.value.id === props.selection) {
-    return drag.value.current
+    const pose = findPose(props.selection)
+    if (!pose) return null
+    const dx = drag.value.current.x - pose.rect.x
+    const dy = drag.value.current.y - pose.rect.y
+    return {
+      rect: drag.value.current,
+      angle: pose.angle,
+      origin: { x: pose.origin.x + dx, y: pose.origin.y + dy },
+    }
   }
-  return findRect(props.selection)
+  return findPose(props.selection)
 })
+
+const rowTransform = (row: { x: number; y: number; angle: number }): string | undefined =>
+  Math.abs(row.angle) < 1e-6 ? undefined : `rotate(${row.angle} ${row.x} ${row.y})`
+
+const equipmentTransform = (item: { rect: Rect; rotation: number }): string | undefined =>
+  poseTransform(item.rotation, centerOf(item.rect))
+
+function poseTransform(angle: number, origin: Point): string | undefined {
+  if (Math.abs(angle) < 1e-6) return undefined
+  return `rotate(${angle} ${origin.x} ${origin.y})`
+}
+
+const vertexHitRadius = computed(() => Math.max(120, viewRect.value.w / 60))
+
+const previewOutline = computed<Point[] | null>(() => {
+  if (drag.value?.type !== 'vertex') return null
+  const outline = props.doc.room.outline.map((point) => ({ ...point }))
+  outline[drag.value.index] = { ...drag.value.current }
+  return outline
+})
+
+const previewDims = computed(() =>
+  previewOutline.value ? buildWallDimensions(previewOutline.value) : [],
+)
+
+const previewRect = computed<{ item: Pose; rect: Rect } | null>(() => {
+  if (drag.value?.type !== 'item') return null
+  const pose = findPose(drag.value.id)
+  if (!pose) return null
+  const dx = drag.value.current.x - pose.rect.x
+  const dy = drag.value.current.y - pose.rect.y
+  return {
+    item: {
+      rect: pose.rect,
+      angle: pose.angle,
+      origin: { x: pose.origin.x + dx, y: pose.origin.y + dy },
+    },
+    rect: drag.value.current,
+  }
+})
+
+const previewTrayPoints = computed<Point[] | null>(() => {
+  if (drag.value?.type !== 'tray-point') return null
+  const tray = findTray(drag.value.id)
+  if (!tray) return null
+  const points = tray.points.map((point) => ({ ...point }))
+  points[drag.value.index] = { ...drag.value.current }
+  return points
+})
+
+const previewVertex = computed<Point | null>(() =>
+  drag.value?.type === 'vertex' ? drag.value.current : null,
+)
+
+const previewTrayLength = computed(() => {
+  const points = previewTrayPoints.value
+  if (!points) return 0
+  let length = 0
+  for (let index = 1; index < points.length; index += 1) {
+    length += Math.hypot(
+      points[index]!.x - points[index - 1]!.x,
+      points[index]!.y - points[index - 1]!.y,
+    )
+  }
+  return length
+})
+
+function nearestVertex(point: Point): { index: number; distance: number } | null {
+  let best: { index: number; distance: number } | null = null
+  props.doc.room.outline.forEach((vertex, index) => {
+    const distance = Math.hypot(vertex.x - point.x, vertex.y - point.y)
+    if (!best || distance < best.distance) best = { index, distance }
+  })
+  return best
+}
+
+function buildWallDimensions(outline: Point[]) {
+  if (outline.length < 2) return []
+  const centroid = {
+    x: outline.reduce((sum, point) => sum + point.x, 0) / outline.length,
+    y: outline.reduce((sum, point) => sum + point.y, 0) / outline.length,
+  }
+  return outline.map((startPoint, index) => {
+    const endPoint = outline[(index + 1) % outline.length]!
+    const dx = endPoint.x - startPoint.x
+    const dy = endPoint.y - startPoint.y
+    const length = Math.hypot(dx, dy)
+    const mid = { x: (startPoint.x + endPoint.x) / 2, y: (startPoint.y + endPoint.y) / 2 }
+    let nx = dy / (length || 1)
+    let ny = -dx / (length || 1)
+    if ((mid.x - centroid.x) * nx + (mid.y - centroid.y) * ny < 0) {
+      nx = -nx
+      ny = -ny
+    }
+    const offset = 240
+    const start = { x: startPoint.x + nx * offset, y: startPoint.y + ny * offset }
+    const end = { x: endPoint.x + nx * offset, y: endPoint.y + ny * offset }
+    const tick = 90
+    const text = { x: mid.x + nx * (offset + 220), y: mid.y + ny * (offset + 220) }
+    let angle = (Math.atan2(dy, dx) * 180) / Math.PI
+    if (angle > 90 || angle < -90) angle += 180
+    return {
+      key: `dim-${index}`,
+      start,
+      end,
+      tickStart: { x: start.x - nx * tick, y: start.y - ny * tick },
+      tickEnd: { x: start.x + nx * tick, y: start.y + ny * tick },
+      endTickStart: { x: end.x - nx * tick, y: end.y - ny * tick },
+      endTickEnd: { x: end.x + nx * tick, y: end.y + ny * tick },
+      text,
+      transform: `rotate(${angle.toFixed(1)} ${text.x} ${text.y})`,
+      label: formatLength(length),
+    }
+  })
+}
 
 function pointsAttr(points: Point[]): string {
   return points.map((point) => `${point.x},${point.y}`).join(' ')
@@ -956,17 +1175,22 @@ function onDoubleClick(event: MouseEvent): void {
     return
   }
   if (props.tool !== 'select' || props.stage !== 'room') return
-  const target = event.target as Element | null
-  const vertex = target?.closest('[data-vertex]')
-  if (vertex) {
-    const index = Number(vertex.getAttribute('data-vertex'))
-    if (Number.isFinite(index)) emit('delete-vertex', index)
+  const world = worldFromEvent(event)
+  const vertex = nearestVertex(world)
+  if (vertex && vertex.distance <= vertexHitRadius.value) {
+    emit('delete-vertex', vertex.index)
     return
   }
-  const edge = nearestEdge(worldFromEvent(event))
-  if (edge && edge.distance <= viewRect.value.w / 100) {
-    emit('insert-vertex', edge.index, snap(edge.point, event))
+  const edge = nearestEdge(world)
+  if (!edge || edge.distance > viewRect.value.w / 100) return
+  const endpoints = [
+    props.doc.room.outline[edge.index]!,
+    props.doc.room.outline[(edge.index + 1) % props.doc.room.outline.length]!,
+  ]
+  if (endpoints.some((endpoint) => Math.hypot(endpoint.x - edge.point.x, endpoint.y - edge.point.y) < 300)) {
+    return
   }
+  emit('insert-vertex', edge.index, snap(edge.point, event))
 }
 
 function onWheel(event: WheelEvent): void {
@@ -1194,6 +1418,11 @@ defineExpose({ fit, zoomBy })
   opacity: 0.5;
 }
 
+.row-band.is-dragging,
+.equipment.is-dragging {
+  opacity: 0.35;
+}
+
 .equipment.is-locked .equipment-rect {
   stroke-width: 2;
 }
@@ -1239,11 +1468,66 @@ defineExpose({ fit, zoomBy })
   opacity: 1;
 }
 
+.tray.is-outside .tray-line {
+  stroke: #dc2626;
+}
+
 .selection-rect {
   fill: none;
   stroke: #2563eb;
   stroke-width: 2;
   stroke-dasharray: 8 5;
+}
+
+.vertex-hit {
+  fill: transparent;
+  pointer-events: all;
+  cursor: grab;
+}
+
+.preview-outline {
+  fill: rgba(37, 99, 235, 0.08);
+  stroke: #2563eb;
+  stroke-width: 1.8;
+  stroke-dasharray: 8 5;
+}
+
+.preview-handle {
+  fill: rgba(37, 99, 235, 0.18);
+  stroke: #1d4ed8;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.preview-rect {
+  fill: rgba(37, 99, 235, 0.12);
+  stroke: #2563eb;
+  stroke-width: 1.8;
+  stroke-dasharray: 8 5;
+}
+
+.preview-label {
+  fill: #1d4ed8;
+  font-size: 220px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 60px;
+}
+
+.preview-tray-line {
+  stroke: #2563eb;
+  stroke-width: 120;
+  stroke-dasharray: 10 6;
+}
+
+.dim-line.is-preview {
+  stroke: #2563eb;
+  stroke-dasharray: 7 5;
+}
+
+.dim-text.is-preview {
+  fill: #1d4ed8;
 }
 
 .handle {

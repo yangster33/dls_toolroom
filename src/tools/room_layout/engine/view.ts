@@ -16,12 +16,23 @@ import type {
   SceneRow,
   SceneTray,
 } from '../model/types'
-import { bboxOfPoints, overlapsAny, polygonArea, rowRect } from '../model/geom'
+import {
+  bboxOfPoints,
+  equipmentPolygon,
+  overlapsAny,
+  polygonArea,
+  rowAABB,
+} from '../model/geom'
 import { stageIndex, targetCabinetCount } from '../model/stage'
 import { buildRoom } from './room'
 import { runChecks } from './checks'
 import { checksToIssues } from './compute'
 import { trayTotalLength } from './trays'
+
+function aabbOf(points: LayoutScene['outline']): { x: number; y: number; w: number; h: number } {
+  const box = bboxOfPoints(points)
+  return { x: box.minX, y: box.minY, w: box.width, h: box.height }
+}
 
 function dedupeIssues(issues: LayoutScene['issues']): LayoutScene['issues'] {
   const map = new Map<string, LayoutScene['issues'][number]>()
@@ -42,7 +53,7 @@ export function mergeScenes(
   const cablesGenerated = through > stageIndex('cables')
 
   const manualRows = draft.rows.filter((row) => row.origin === 'manual')
-  const manualRowRects = manualRows.map((row) => rowRect(row))
+  const manualRowRects = manualRows.map((row) => rowAABB(row))
   const manualRowLabels = new Set(manualRows.map((row) => row.label))
   const autoRowsSource = roomsGenerated
     ? generated.rows.filter((row) => row.origin === 'auto')
@@ -50,24 +61,26 @@ export function mergeScenes(
   const droppedRows = autoRowsSource.filter(
     (row) =>
       manualRowLabels.has(row.label) ||
-      manualRowRects.some((rect) => overlapsAny(rowRect(row), [rect])),
+      manualRowRects.some((rect) => overlapsAny(rowAABB(row), [rect])),
   )
   const droppedRowIds = new Set(droppedRows.map((row) => row.id))
   const autoRows = autoRowsSource.filter((row) => !droppedRowIds.has(row.id))
   const rows: SceneRow[] = [...autoRows, ...manualRows]
 
   const manualEquipment = draft.equipment.filter((item) => item.origin === 'manual')
-  const manualRects = manualEquipment.map((item) => item.rect)
+  const manualRects = manualEquipment.map((item) => aabbOf(equipmentPolygon(item)))
   const autoEquipmentSource = generated.equipment.filter((item) => {
     if (item.origin !== 'auto') return false
     if (item.kind === 'cabinet') return cabinetsGenerated
     return supportGenerated
   })
-  const autoEquipment: SceneEquipment[] = autoEquipmentSource.filter(
-    (item) =>
-      !manualRects.some((rect) => overlapsAny(item.rect, [rect])) &&
-      !(item.rowId ? droppedRowIds.has(item.rowId) : false),
-  )
+  const autoEquipment: SceneEquipment[] = autoEquipmentSource.filter((item) => {
+    const itemBox = aabbOf(equipmentPolygon(item))
+    return (
+      !manualRects.some((rect) => overlapsAny(itemBox, [rect])) &&
+      !(item.rowId ? droppedRowIds.has(item.rowId) : false)
+    )
+  })
   const equipment: SceneEquipment[] = [...autoEquipment, ...manualEquipment]
 
   const manualTrays = draft.trays.filter((tray) => tray.origin === 'manual')
@@ -111,7 +124,7 @@ export function mergeScenes(
     }
     if (!cabinetsGenerated && check.key === 'cabinet-count') return false
     if (!supportGenerated && check.key === 'support-count') return false
-    if (!traysGenerated && check.key === 'tray-main') return false
+    if (!traysGenerated && (check.key === 'tray-main' || check.key === 'tray-outside')) return false
     return true
   })
   const issues = dedupeIssues([...room.issues, ...checksToIssues(checks)])

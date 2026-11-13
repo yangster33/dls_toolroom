@@ -80,7 +80,7 @@ function stageForCheck(key: string): StageKey {
     return 'rows'
   }
   if (key === 'support-count') return 'support'
-  if (key === 'tray-main') return 'trays'
+  if (key === 'tray-main' || key === 'tray-outside') return 'trays'
   return 'cables'
 }
 
@@ -117,10 +117,15 @@ export function compute(input: LayoutDoc): LayoutScene {
       issues: [],
     },
   )
-  const trayBuild = guard('trays', issues, () => buildTrays(doc, room, cabinetBuild.rows), {
-    trays: [],
-    issues: [],
-  })
+  const trayBuild = guard(
+    'trays',
+    issues,
+    () => buildTrays(doc, room, cabinetBuild.rows, supportBuild.equipment),
+    {
+      trays: [],
+      issues: [],
+    },
+  )
   const equipment: SceneEquipment[] = [...cabinetBuild.equipment, ...supportBuild.equipment]
   const cableBuild = guard(
     'cables',

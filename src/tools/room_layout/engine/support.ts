@@ -6,7 +6,14 @@
  */
 import type { LayoutDoc, Issue, SceneEquipment, SceneRow, SupportKind } from '../model/types'
 import type { Rect } from '../types'
-import { overlapsAny, rectInsidePolygon, rowRect } from '../model/geom'
+import {
+  bboxOfPoints,
+  equipmentPolygon,
+  orientedRectInsidePolygon,
+  overlapsAny,
+  rectInsidePolygon,
+  rowAABB,
+} from '../model/geom'
 import type { RoomModel } from './room'
 
 export interface SupportBuild {
@@ -95,6 +102,7 @@ function scanVertical(
       kind,
       rect,
       label,
+      rotation: 0,
       origin: 'auto',
       locked: false,
     })
@@ -138,6 +146,7 @@ function scanAc(
       kind: 'ac',
       rect,
       label,
+      rotation: 0,
       origin: 'auto',
       locked: false,
     })
@@ -199,6 +208,7 @@ function placeFeeder(
       kind: 'feeder',
       rect,
       label,
+      rotation: 0,
       origin: 'auto',
       locked: false,
     })
@@ -234,10 +244,11 @@ export function placeSupport(
       kind: item.kind,
       rect: { ...item.rect },
       label: item.label,
+      rotation: item.rotation ?? 0,
       origin: 'manual',
       locked: true,
     })
-    if (!rectInsidePolygon(item.rect, room.outline)) {
+    if (!orientedRectInsidePolygon(item.rect, item.rotation ?? 0, room.outline)) {
       addIssue(
         issues,
         `support-out-${item.id}`,
@@ -250,8 +261,11 @@ export function placeSupport(
 
   const obstacles: Rect[] = [
     ...room.obstacles,
-    ...cabinets.map((item) => item.rect),
-    ...rows.map((row) => rowRect(row)),
+    ...cabinets.map((item) => {
+      const box = bboxOfPoints(equipmentPolygon(item))
+      return { x: box.minX, y: box.minY, w: box.width, h: box.height }
+    }),
+    ...rows.map((row) => rowAABB(row)),
   ]
   const remaining = {
     power: Math.max(0, doc.goals.powerCount - manualCounts.power),

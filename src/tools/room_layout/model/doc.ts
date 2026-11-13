@@ -112,6 +112,7 @@ function normalizeItem(item: LayoutItem): LayoutItem | null {
         y: finite(item.y, 0),
         length: Math.max(100, finite(item.length, 1800)),
         label: item.label || 'A',
+        angle: finite(item.angle, 0),
         locked: true,
       }
       return row
@@ -131,6 +132,7 @@ function normalizeItem(item: LayoutItem): LayoutItem | null {
           h: Math.max(100, finite(item.rect?.h, 1200)),
         },
         label: item.label || '设备',
+        rotation: finite(item.rotation, 0),
         locked: item.locked !== false,
         ...(item.rowId ? { rowId: item.rowId } : {}),
       }
@@ -213,6 +215,7 @@ export function rowItemFromScene(row: {
   y: number
   length: number
   label: string
+  angle?: number
 }): RowItem {
   return {
     id: row.id,
@@ -222,6 +225,7 @@ export function rowItemFromScene(row: {
     y: row.y,
     length: row.length,
     label: row.label,
+    angle: row.angle ?? 0,
     locked: true,
   }
 }

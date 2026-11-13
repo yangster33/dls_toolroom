@@ -1,22 +1,24 @@
 /**
  * 机柜阶段：手工柜锁定占槽，自动柜按行带/槽位补足到目标数。
  *
- * 插入语义：手工柜占住槽位；自动柜重新计算时自然跳到下一个空槽，
- * 效果就是「锁定项不动，自动项顺移」。
+ * 槽位支持行带角度：槽位保留局部 rect，同时带世界 center/polygon；
+ * 机柜以 center + w/h + row.angle 放置，冲突用 OBB/SAT。
  */
 import type { LayoutDoc, EquipmentItem, Issue, SceneEquipment, SceneRow } from '../model/types'
 import type { Point, Rect } from '../types'
-import { nextRowLabel } from '../model/doc'
 import {
-  overlapsAny,
-  pointInRect,
+  equipmentPolygon,
+  orientedRectInsidePolygon,
+  pointInOrientedRect,
+  polygonOfRect,
+  polygonsOverlap,
   rectCenter,
-  rectInsidePolygon,
-  rectsOverlap,
+  rotatePoint,
+  rowAABB,
   rowRect,
 } from '../model/geom'
 import type { RoomModel } from './room'
-import { makeSlots, nearestRow } from './rows'
+import { nearestRow } from './rows'
 
 export interface CabinetBuild {
   rows: SceneRow[]
@@ -27,66 +29,53 @@ export interface CabinetBuild {
 
 function slotIndexFor(row: SceneRow, point: Point, cabinetW: number): number {
   if (row.slots.length === 0) return -1
-  const raw =
-    row.axis === 'y'
-      ? (point.y - row.y) / cabinetW - 0.5
-      : (point.x - row.x) / cabinetW - 0.5
+  const local = rotatePoint(point, { x: row.x, y: row.y }, -row.angle)
+  const raw = (local.x - row.x) / cabinetW - 0.5
   return Math.min(row.slots.length - 1, Math.max(0, Math.round(raw)))
+}
+
+function slotEquipmentRect(slot: SceneRow['slots'][number], rect: Rect): Rect {
+  return {
+    x: slot.center.x - rect.w / 2,
+    y: slot.center.y - rect.h / 2,
+    w: rect.w,
+    h: rect.h,
+  }
 }
 
 function ensureSlot(row: SceneRow, doc: LayoutDoc): void {
   if (row.slots.length > 0) return
   row.length = Math.max(row.length, doc.rules.cabinetW)
-  const rect: Rect =
-    row.axis === 'y'
-      ? { x: row.x, y: row.y, w: row.depth, h: doc.rules.cabinetW }
-      : { x: row.x, y: row.y, w: doc.rules.cabinetW, h: row.depth }
-  row.slots.push({ key: `${row.id}-slot-0`, index: 0, rect, state: 'free' })
+  const rect: Rect = { x: row.x, y: row.y, w: doc.rules.cabinetW, h: row.depth }
+  const polygon = polygonOfRect(rect, row.angle, { x: row.x, y: row.y })
+  row.slots.push({
+    key: `${row.id}-slot-0`,
+    index: 0,
+    rect,
+    center: rectCenter(rect),
+    polygon,
+    state: 'free',
+  })
 }
 
 function findRowForCabinet(rows: SceneRow[], rowId: string | undefined, rect: Rect): SceneRow | undefined {
   const center = rectCenter(rect)
   if (rowId) {
     const byId = rows.find((row) => row.id === rowId)
-    if (byId && pointInRect(center, rowRect(byId))) return byId
+    if (byId && pointInOrientedRect(center, rowRect(byId), byId.angle)) return byId
   }
-  const exact = rows.find((row) => pointInRect(center, rowRect(row)))
+  const exact = rows.find((row) => pointInOrientedRect(center, rowRect(row), row.angle))
   if (exact) return exact
   const nearest = nearestRow(rows, center)
   if (!nearest) return undefined
-  const nearRect = rowRect(nearest)
+  const nearRect = rowAABB(nearest)
   const expanded: Rect = {
     x: nearRect.x - 400,
     y: nearRect.y - 400,
     w: nearRect.w + 800,
     h: nearRect.h + 800,
   }
-  return pointInRect(center, expanded) ? nearest : undefined
-}
-
-function createAnchoredRow(
-  rows: SceneRow[],
-  doc: LayoutDoc,
-  room: RoomModel,
-  item: EquipmentItem,
-): SceneRow {
-  const label = nextRowLabel(rows.map((row) => row.label))
-  const row: SceneRow = {
-    id: `row-anchor-${item.id}`,
-    label,
-    axis: 'x',
-    x: item.rect.x,
-    y: item.rect.y,
-    length: Math.max(doc.rules.cabinetW, item.rect.w),
-    depth: doc.rules.cabinetD,
-    slots: [],
-    origin: 'manual',
-    locked: true,
-  }
-  row.slots = makeSlots(row, doc, room, room.obstacles)
-  ensureSlot(row, doc)
-  rows.push(row)
-  return row
+  return pointInOrientedRect(center, expanded, 0) ? nearest : undefined
 }
 
 function freeLabel(rowLabel: string, used: Set<string>): string {
@@ -98,50 +87,76 @@ function freeLabel(rowLabel: string, used: Set<string>): string {
 }
 
 export function placeCabinets(doc: LayoutDoc, room: RoomModel, sourceRows: SceneRow[]): CabinetBuild {
-  const rows = sourceRows.map((row) => ({ ...row, slots: row.slots.map((slot) => ({ ...slot })) }))
+  const rows = sourceRows.map((row) => ({
+    ...row,
+    slots: row.slots.map((slot) => ({ ...slot, polygon: slot.polygon.map((point) => ({ ...point })) })),
+  }))
   const equipment: SceneEquipment[] = []
   const issues: Issue[] = []
   const usedLabels = new Set<string>()
 
   for (const item of doc.items) {
     if (item.kind !== 'cabinet') continue
-    let row = findRowForCabinet(rows, item.rowId, item.rect)
-    if (!row) {
-      row = createAnchoredRow(rows, doc, room, item)
-    }
-    ensureSlot(row, doc)
-    const index = slotIndexFor(row, rectCenter(item.rect), doc.rules.cabinetW)
-    const slot = row.slots[Math.max(0, index)]!
-    if (slot.occupiedBy) {
-      issues.push({
-        id: `cab-inter-${item.id}`,
-        stage: 'cabinets',
-        severity: 'warning',
-        message: `机柜 ${item.label} 与另一台手工柜落在同一槽位。`,
-        elementIds: [item.id, slot.occupiedBy],
+    const row = findRowForCabinet(rows, item.rowId, item.rect)
+    if (row) {
+      ensureSlot(row, doc)
+      const index = slotIndexFor(row, rectCenter(item.rect), doc.rules.cabinetW)
+      const slot = row.slots[Math.max(0, index)]!
+      if (slot.occupiedBy) {
+        issues.push({
+          id: `cab-inter-${item.id}`,
+          stage: 'cabinets',
+          severity: 'warning',
+          message: `机柜 ${item.label} 与另一台手工柜落在同一槽位。`,
+          elementIds: [item.id, slot.occupiedBy],
+        })
+      }
+      const rotation = item.rotation ?? row.angle
+      const rect = slotEquipmentRect(slot, item.rect)
+      slot.state = 'locked'
+      slot.occupiedBy = item.id
+      usedLabels.add(item.label)
+      equipment.push({
+        id: item.id,
+        kind: 'cabinet',
+        rect,
+        label: item.label,
+        rowId: row.id,
+        slotKey: slot.key,
+        rotation,
+        origin: 'manual',
+        locked: true,
       })
-    }
-    slot.state = 'locked'
-    slot.occupiedBy = item.id
-    usedLabels.add(item.label)
-    equipment.push({
-      id: item.id,
-      kind: 'cabinet',
-      rect: { ...item.rect },
-      label: item.label,
-      rowId: row.id,
-      slotKey: slot.key,
-      origin: 'manual',
-      locked: true,
-    })
-    if (!rectInsidePolygon(item.rect, room.outline)) {
-      issues.push({
-        id: `cab-out-${item.id}`,
-        stage: 'cabinets',
-        severity: 'error',
-        message: `机柜 ${item.label} 不在房间轮廓内；已保留，请移回室内。`,
-        elementIds: [item.id],
+      if (!orientedRectInsidePolygon(rect, rotation, room.outline)) {
+        issues.push({
+          id: `cab-out-${item.id}`,
+          stage: 'cabinets',
+          severity: 'error',
+          message: `机柜 ${item.label} 不在房间轮廓内；已保留，请移回室内。`,
+          elementIds: [item.id],
+        })
+      }
+    } else {
+      const rotation = item.rotation ?? 0
+      usedLabels.add(item.label)
+      equipment.push({
+        id: item.id,
+        kind: 'cabinet',
+        rect: { ...item.rect },
+        label: item.label,
+        rotation,
+        origin: 'manual',
+        locked: true,
       })
+      if (!orientedRectInsidePolygon(item.rect, rotation, room.outline)) {
+        issues.push({
+          id: `cab-out-${item.id}`,
+          stage: 'cabinets',
+          severity: 'error',
+          message: `机柜 ${item.label} 不在房间轮廓内；已保留，请移回室内。`,
+          elementIds: [item.id],
+        })
+      }
     }
   }
 
@@ -160,7 +175,7 @@ export function placeCabinets(doc: LayoutDoc, room: RoomModel, sourceRows: Scene
     })
   }
 
-  const manualSupportRects = doc.items
+  const manualSupport = doc.items
     .filter(
       (item): item is EquipmentItem =>
         item.kind === 'power' ||
@@ -168,11 +183,14 @@ export function placeCabinets(doc: LayoutDoc, room: RoomModel, sourceRows: Scene
         item.kind === 'ac' ||
         item.kind === 'feeder',
     )
-    .map((item) => item.rect)
-  const occupied: Rect[] = [
-    ...equipment.map((item) => item.rect),
-    ...room.obstacles,
-    ...manualSupportRects,
+    .map((item) => equipmentPolygon(item))
+  const obstaclePolygons = [
+    ...room.obstacles.map((rect) => polygonOfRect(rect, 0)),
+    ...manualSupport,
+  ]
+  const occupiedPolygons: Point[][] = [
+    ...equipment.map((item) => equipmentPolygon(item)),
+    ...obstaclePolygons,
   ]
   let placed = manualCount
 
@@ -180,10 +198,17 @@ export function placeCabinets(doc: LayoutDoc, room: RoomModel, sourceRows: Scene
     for (const slot of row.slots) {
       if (placed >= target) break
       if (slot.state !== 'free') continue
+      const rect: Rect = {
+        x: slot.center.x - doc.rules.cabinetW / 2,
+        y: slot.center.y - doc.rules.cabinetD / 2,
+        w: doc.rules.cabinetW,
+        h: doc.rules.cabinetD,
+      }
+      const rotation = row.angle
       if (
-        !rectInsidePolygon(slot.rect, room.outline) ||
-        overlapsAny(slot.rect, room.obstacles) ||
-        occupied.some((rect) => rectsOverlap(slot.rect, rect))
+        !orientedRectInsidePolygon(rect, rotation, room.outline) ||
+        obstaclePolygons.some((polygon) => polygonsOverlap(slot.polygon, polygon)) ||
+        occupiedPolygons.some((polygon) => polygonsOverlap(slot.polygon, polygon))
       ) {
         slot.state = 'blocked'
         continue
@@ -193,14 +218,15 @@ export function placeCabinets(doc: LayoutDoc, room: RoomModel, sourceRows: Scene
       usedLabels.add(label)
       slot.state = 'auto'
       slot.occupiedBy = id
-      occupied.push(slot.rect)
+      occupiedPolygons.push(slot.polygon.map((point) => ({ ...point })))
       equipment.push({
         id,
         kind: 'cabinet',
-        rect: { ...slot.rect },
+        rect,
         label,
         rowId: row.id,
         slotKey: slot.key,
+        rotation,
         origin: 'auto',
         locked: false,
       })

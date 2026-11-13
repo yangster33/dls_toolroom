@@ -2,7 +2,14 @@
  * 布局校核：越界、重叠、数量、行带长度、配套数量、走线架、预留、利用率。
  */
 import type { LayoutDoc, SceneCheck, SceneEquipment, SceneRow, SceneTray } from '../model/types'
-import { overlapsAny, polygonArea, rectInsidePolygon, rowRect } from '../model/geom'
+import {
+  equipmentPolygon,
+  orientedRectInsidePolygon,
+  pointInPolygon,
+  polygonArea,
+  polygonsOverlap,
+  rowPolygon,
+} from '../model/geom'
 import type { RoomModel } from './room'
 
 export interface CheckInput {
@@ -14,12 +21,32 @@ export interface CheckInput {
   targetCabinets: number
 }
 
+function polylineInsideRoom(
+  points: Array<{ x: number; y: number }>,
+  outline: Array<{ x: number; y: number }>,
+): boolean {
+  for (let index = 1; index < points.length; index += 1) {
+    const start = points[index - 1]!
+    const end = points[index]!
+    const length = Math.hypot(end.x - start.x, end.y - start.y)
+    const steps = Math.max(1, Math.ceil(length / 300))
+    for (let step = 0; step <= steps; step += 1) {
+      const t = step / steps
+      const point = { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t }
+      if (!pointInPolygon(point, outline)) return false
+    }
+  }
+  return true
+}
+
 export function runChecks(input: CheckInput): SceneCheck[] {
   const { doc, room, rows, equipment, trays, targetCabinets } = input
   const checks: SceneCheck[] = []
   const cabinets = equipment.filter((item) => item.kind === 'cabinet')
   const outside = equipment.filter(
-    (item) => item.kind !== 'column' && !rectInsidePolygon(item.rect, room.outline),
+    (item) =>
+      item.kind !== 'column' &&
+      !orientedRectInsidePolygon(item.rect, item.rotation, room.outline),
   )
   const outsideIds = outside.map((item) => item.id)
 
@@ -69,7 +96,9 @@ export function runChecks(input: CheckInput): SceneCheck[] {
       const b = equipment[other]!
       if (a.kind === 'column' && b.kind === 'feeder') continue
       if (b.kind === 'column' && a.kind === 'feeder') continue
-      if (overlapsAny(a.rect, [b.rect])) overlapPairs.push([a, b])
+      if (polygonsOverlap(equipmentPolygon(a), equipmentPolygon(b))) {
+        overlapPairs.push([a, b])
+      }
     }
   }
   checks.push({
@@ -91,7 +120,7 @@ export function runChecks(input: CheckInput): SceneCheck[] {
     for (let other = index + 1; other < rows.length; other += 1) {
       const a = rows[index]!
       const b = rows[other]!
-      if (overlapsAny(rowRect(a), [rowRect(b)])) rowOverlaps.push([a, b])
+      if (polygonsOverlap(rowPolygon(a), rowPolygon(b))) rowOverlaps.push([a, b])
     }
   }
   checks.push({
@@ -155,6 +184,21 @@ export function runChecks(input: CheckInput): SceneCheck[] {
     severity: 'warning',
     message: hasMain ? '主干走线架已生成。' : '缺少主干走线架，线缆长度按直线估算。',
     elementIds: trays.filter((tray) => tray.role === 'main').map((tray) => tray.id),
+  })
+
+  const outsideTrays = trays.filter((tray) => !polylineInsideRoom(tray.points, room.outline))
+  checks.push({
+    key: 'tray-outside',
+    label: '走线架越界',
+    required: '全部在房间轮廓内',
+    actual: outsideTrays.length === 0 ? '全部在内' : `${outsideTrays.length} 段越界`,
+    pass: outsideTrays.length === 0,
+    severity: 'error',
+    message:
+      outsideTrays.length === 0
+        ? '走线架均在房间内。'
+        : `有 ${outsideTrays.length} 段走线架越界，已在画布标红。`,
+    elementIds: outsideTrays.map((tray) => tray.id),
   })
 
   const utilization = room.area > 0 ? (cabinets.length * doc.rules.cabinetW * doc.rules.cabinetD) / room.area : 0

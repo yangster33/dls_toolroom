@@ -95,6 +95,9 @@ export function sceneToSvg(
 
   parts.push(`<g id="layer-rows">`)
   for (const row of scene.rows) {
+    const transform =
+      Math.abs(row.angle) < 1e-6 ? '' : ` transform="rotate(${row.angle} ${row.x} ${row.y})"`
+    parts.push(`<g${transform}>`)
     parts.push(
       `<rect x="${row.x}" y="${row.y}" width="${row.length}" height="${row.depth}" fill="none" stroke="#94a3b8" stroke-width="14" stroke-dasharray="80 60"/>`,
     )
@@ -103,19 +106,26 @@ export function sceneToSvg(
         `<text x="${row.x + 40}" y="${row.y - 100}" font-size="180" font-weight="700" fill="#64748b">${escapeXml(row.label)}</text>`,
       )
     }
+    parts.push(`</g>`)
   }
   parts.push(`</g>`)
 
   parts.push(`<g id="layer-equipment">`)
   for (const item of scene.equipment) {
+    const cx = item.rect.x + item.rect.w / 2
+    const cy = item.rect.y + item.rect.h / 2
+    const transform =
+      Math.abs(item.rotation) < 1e-6 ? '' : ` transform="rotate(${item.rotation} ${cx} ${cy})"`
+    parts.push(`<g${transform}>`)
     parts.push(
       `<rect x="${item.rect.x}" y="${item.rect.y}" width="${item.rect.w}" height="${item.rect.h}" fill="${COLORS[item.kind] ?? '#e5e7eb'}" stroke="#374151" stroke-width="10" rx="20"/>`,
     )
     if (opts.labels) {
       parts.push(
-        `<text x="${item.rect.x + item.rect.w / 2}" y="${item.rect.y + item.rect.h / 2}" text-anchor="middle" dominant-baseline="middle" font-size="170" fill="#111827">${escapeXml(item.label)}</text>`,
+        `<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="middle" font-size="170" fill="#111827">${escapeXml(item.label)}</text>`,
       )
     }
+    parts.push(`</g>`)
   }
   parts.push(`</g>`)
 
