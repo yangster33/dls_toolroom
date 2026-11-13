@@ -8,9 +8,9 @@
 |---|---|
 | 审查基线 | `c096944`（2026-10-09 审计） |
 | 台账更新 | 2026-11-13（工具 27 DXF 图签所见即所得修正） |
-| 当前 HEAD | `b5bddfb`（工具 27 侧栏与单元格 v2 提交；本轮改动待提交） |
+| 当前 HEAD | `e6f9e84`（合并 `feat/tool27-professional-compact`） |
 | 工具数 | 32 个路由（含 5 个选型工具、sheet_template、room_layout） |
-| 测试 | **1194 passed / 105 files** |
+| 测试 | **1132 passed / 97 files** |
 | 最近更新 | 2026-11-13 · **工具 27：DXF 图签与预览视觉对齐**；修正中文 1.12 倍字高导致的压行，表格 inline 与图纸同源 |
 
 ---
@@ -26,7 +26,7 @@
 | 3 | 颜色分层 | 预览墨色映射 ACI：正文 / 图框 7、标签 / 分区编号 8、纸张边界 9 |
 | 4 | 表格 inline | `TitleBlockGridEditor` 复用 `wrapText` / `measureTextWidth` 与 `buildSheetLayout` 的 inline 判定，短单元格“预设 + 用户文字”同行 |
 | 5 | 兼容 | 关闭校准仍输出名义字高；JSON / Schema / SVG / 两个导出块不变 |
-| 6 | 测试 | 单测 **1194 passed / 105 files**；sheet_template 39；图签 e2e **6 passed**；`type-check`、`lint` 通过 |
+| 6 | 测试 | 单测 **1132 passed / 97 files**；sheet_template 39；图签 e2e **6 passed**；`type-check`、`lint` 通过 |
 
 文档：`plan/2026-11-12-tool-27-sidebar-visual-and-mode-scope-plan.md`（§10）、`public/docs/sheet_template/tool.md`、`tech.md`。
 
