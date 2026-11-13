@@ -1,22 +1,222 @@
 import { test, expect } from '@playwright/test'
 
 /**
- * D5 拆分后的图框图签页冒烟：
- * 加载 → 专业模式 → 切换图幅 → 导出 JSON。
+ * 图框图签页冒烟：
+ * 两栏工作台加载 → 双状态面板 → 切图幅 → 预览 → 导出 JSON；并验证画布吸顶。
  */
-test('图框图签：专业模式切换图幅并导出 JSON', async ({ page }) => {
+test('图框图签：两栏布局、双状态面板与导出 JSON', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/tools/sheet_template')
 
   await expect(page.getByRole('heading', { level: 1, name: '图框图签生成' })).toBeVisible()
+  await expect(page.locator('.canvas-panel')).toBeVisible()
+  const inspector = page.locator('.inspector')
+  await expect(inspector).toBeVisible()
+  await expect(page.locator('.left-panel')).toHaveCount(0)
+  await expect(page.locator('.right-panel')).toHaveCount(0)
 
-  await page.getByRole('button', { name: '专业模式' }).click()
-  await expect(page.getByRole('heading', { name: '图幅' })).toBeVisible()
+  // 图签编辑：检查器只留图签 / 单元格相关组
+  await expect(inspector.getByRole('heading', { name: '单元格' })).toBeVisible()
+  await expect(inspector.getByRole('heading', { name: '图签', exact: true })).toBeVisible()
+  await expect(inspector.getByRole('heading', { name: '图幅' })).toHaveCount(0)
+  await expect(inspector.getByRole('heading', { name: '边距 / 图框' })).toHaveCount(0)
+  await expect(page.locator('.view-group-head > span:first-child')).toHaveText(['图签', '辅助'])
+
+  // 图纸预览：检查器只留图框相关组，单元格面板与摘要都消失
+  await page.getByRole('button', { name: '图纸预览' }).click()
+  await expect(inspector.getByRole('heading', { name: '图幅' })).toBeVisible()
+  await expect(inspector.getByRole('heading', { name: '边距 / 图框' })).toBeVisible()
+  await expect(inspector.getByRole('heading', { name: '字体 / 分区字高' })).toBeVisible()
+  await expect(inspector.getByRole('heading', { name: '图签', exact: true })).toHaveCount(0)
+  await expect(inspector.getByRole('heading', { name: '单元格' })).toHaveCount(0)
+  await expect(inspector.getByRole('heading', { name: '校验' })).toBeVisible()
+  await expect(page.locator('.view-group-head > span:first-child')).toHaveText(['图框', '辅助'])
 
   await page.getByRole('button', { name: 'A3', exact: true }).click()
-  await expect(page.getByText(/420×297|297×420/)).toBeVisible()
+  await expect(page.locator('.canvas-status')).toContainText('A3 横版 420×297mm')
+
+  // 检查器分组可折叠
+  await expect(inspector.locator('#sheet-group-margin')).toBeVisible()
+  await inspector.getByRole('button', { name: '收起边距图框' }).click()
+  await expect(inspector.locator('#sheet-group-margin')).toBeHidden()
+  await inspector.getByRole('button', { name: '展开边距图框' }).click()
+  await expect(inspector.locator('#sheet-group-margin')).toBeVisible()
+
+  // 回到图签编辑：单元格恢复，图框组消失
+  await page.getByRole('button', { name: '图签编辑' }).click()
+  await expect(inspector.getByRole('heading', { name: '单元格' })).toBeVisible()
+  await expect(inspector.getByRole('heading', { name: '图签', exact: true })).toBeVisible()
+  await expect(inspector.getByRole('heading', { name: '图幅' })).toHaveCount(0)
+  await expect(page.locator('.view-group-head > span:first-child')).toHaveText(['图签', '辅助'])
 
   const downloadPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: /导出 JSON/ }).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toMatch(/^sheet-A3-.*\.json$/)
+  await download.delete()
+})
+
+test('图签编辑：单元格样式所见即所得，修改后自动标记自定义', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tools/sheet_template')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+
+  await page.getByRole('button', { name: '展开图签模板' }).click()
+  await expect(page.getByRole('button', { name: 'GB 风格' })).toHaveClass(/active/)
+
+  const cell = page.locator('.grid-cell').filter({ hasText: 'DLS-RL-001' }).first()
+  await cell.click()
+  const fontSize = page.locator('.inspector .style-grid input[type="number"]')
+  await fontSize.fill('9')
+  await fontSize.dispatchEvent('change')
+
+  // 表格里的字号按 4px/mm 缩放，9mm → 36px；与图纸预览一致
+  await expect(cell.locator('.cell-value')).toHaveCSS('font-size', '36px')
+  await expect(page.locator('.segmented-state')).toHaveClass(/active/)
+
+  await page.getByRole('button', { name: 'GB 风格' }).click()
+  await expect(page.getByRole('button', { name: 'GB 风格' })).toHaveClass(/active/)
+  await expect(page.locator('.segmented-state')).not.toHaveClass(/active/)
+})
+
+test('图签编辑：短单元格的预设与用户文字与图纸一致，排在同一行', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tools/sheet_template')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+
+  // GB 模板“材料”格：图纸预览里是“材料 —”同行左右排；表格编辑不能上下叠
+  const material = page.locator('.grid-cell').filter({ hasText: '材料' }).first()
+  await expect(material).toHaveClass(/inline/)
+  await expect(material).toHaveCSS('flex-direction', 'row')
+  await expect(material.locator('.cell-label')).toHaveText('材料')
+  await expect(material.locator('.cell-value')).toHaveText('—')
+
+  // 高单元格（极简模板的图号格）仍是上下排
+  await page.getByRole('button', { name: '展开图签模板' }).click()
+  await page.getByRole('button', { name: '极简' }).click()
+  const number = page.locator('.grid-cell').filter({ hasText: '图号' }).first()
+  await expect(number).not.toHaveClass(/inline/)
+  await expect(number).toHaveCSS('flex-direction', 'column')
+})
+
+test('图框图签：右侧无内部滚动条，画布吸顶跟随窗口', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 640 })
+  await page.goto('/tools/sheet_template')
+  await expect(page.locator('.canvas-panel')).toBeVisible()
+  await expect(page.locator('.inspector')).toBeVisible()
+  await expect(page.locator('.sidebar')).toBeVisible()
+
+  const before = await page.evaluate(() => {
+    const canvas = document.querySelector('.canvas-panel')!.getBoundingClientRect()
+    const inspector = document.querySelector('.inspector')!
+    const grid = document.querySelector('.grid-tab')?.getBoundingClientRect()
+    return {
+      viewport: window.innerHeight,
+      canvasTop: Math.round(canvas.top),
+      canvasHeight: Math.round(canvas.height),
+      gridHeight: grid ? Math.round(grid.height) : 0,
+      inspectorTop: Math.round(inspector.getBoundingClientRect().top),
+      inspectorScrollHeight: inspector.scrollHeight,
+      inspectorClientHeight: inspector.clientHeight,
+    }
+  })
+  expect(before.canvasHeight).toBeGreaterThanOrEqual(before.viewport - 96)
+  expect(before.canvasHeight).toBeLessThanOrEqual(before.viewport - 92)
+  expect(before.gridHeight).toBeGreaterThan(300)
+  expect(before.inspectorScrollHeight).toBeLessThanOrEqual(before.inspectorClientHeight + 1)
+
+  const target = Math.max(0, before.canvasTop - 78)
+  await page.evaluate((y) => window.scrollTo(0, y), target)
+  await page.waitForFunction((y) => Math.round(window.scrollY) === y, target)
+
+  const after = await page.evaluate(() => {
+    const canvas = document.querySelector('.canvas-panel')!.getBoundingClientRect()
+    const inspector = document.querySelector('.inspector')!.getBoundingClientRect()
+    const sidebar = document.querySelector('.sidebar')!.getBoundingClientRect()
+    return {
+      canvasTop: Math.round(canvas.top),
+      canvasBottom: Math.round(canvas.bottom),
+      inspectorTop: Math.round(inspector.top),
+      sidebarTop: Math.round(sidebar.top),
+      sidebarBottom: Math.round(sidebar.bottom),
+      viewport: window.innerHeight,
+    }
+  })
+  expect(after.canvasTop).toBeGreaterThanOrEqual(76)
+  expect(after.canvasTop).toBeLessThanOrEqual(80)
+  expect(after.canvasBottom).toBeLessThanOrEqual(after.viewport)
+  expect(after.inspectorTop).toBeLessThan(before.inspectorTop)
+  expect(after.sidebarTop).toBeGreaterThanOrEqual(0)
+  expect(after.sidebarBottom).toBeLessThanOrEqual(after.viewport + 2)
+
+  await page.getByRole('button', { name: '图纸预览' }).click()
+  const preview = await page.evaluate(() => {
+    const canvas = document.querySelector('.canvas-panel')!.getBoundingClientRect()
+    return {
+      top: Math.round(canvas.top),
+      height: Math.round(canvas.height),
+      viewport: window.innerHeight,
+    }
+  })
+  expect(preview.height).toBeGreaterThanOrEqual(preview.viewport - 96)
+  expect(preview.height).toBeLessThanOrEqual(preview.viewport - 92)
+  expect(preview.top).toBeGreaterThanOrEqual(76)
+  expect(preview.top).toBeLessThanOrEqual(80)
+})
+
+test('图框图签：网站侧栏可收成图标窄栏并记住状态', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tools/sheet_template')
+  await expect(page.locator('.sidebar')).toBeVisible()
+
+  const widthOf = () =>
+    page.evaluate(() =>
+      Math.round(document.querySelector('.sidebar')!.getBoundingClientRect().width),
+    )
+  expect(await widthOf()).toBe(208)
+
+  await page.getByRole('button', { name: '收起目录' }).click()
+  await expect.poll(widthOf).toBe(56)
+
+  await page.reload()
+  await expect(page.locator('.sidebar')).toBeVisible()
+  expect(await widthOf()).toBe(56)
+
+  await page.getByRole('button', { name: '展开目录' }).click()
+  await expect.poll(widthOf).toBe(208)
+})
+
+test('图框图签：多选单元格批量修改样式并导出 v2 JSON', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tools/sheet_template')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+
+  const cells = page.locator('.grid-cell')
+  await cells.nth(0).click()
+  await cells.nth(2).click({ modifiers: ['Shift'] })
+  await expect(page.locator('.multi-note')).toContainText('已选 3 个单元格')
+
+  const fontSize = page.locator('.inspector .style-grid input[type="number"]')
+  await fontSize.fill('9')
+  await fontSize.dispatchEvent('change')
+
+  await page.waitForFunction(() => {
+    const raw = window.localStorage.getItem('dls.sheet-template.v2')
+    if (!raw) return false
+    const doc = JSON.parse(raw)
+    return doc.schemaVersion === 2 && Array.isArray(doc.template?.titleBlock?.grid?.cells)
+  })
+  const saved = await page.evaluate(() =>
+    JSON.parse(window.localStorage.getItem('dls.sheet-template.v2')!),
+  )
+  expect(saved.schemaVersion).toBe(2)
+  expect(saved.values).toBeUndefined()
+  expect(saved.customFields).toBeUndefined()
+  const sized = saved.template.titleBlock.grid.cells.filter(
+    (cell: { fontSize?: number }) => cell.fontSize === 9,
+  )
+  expect(sized.length).toBeGreaterThanOrEqual(3)
 })

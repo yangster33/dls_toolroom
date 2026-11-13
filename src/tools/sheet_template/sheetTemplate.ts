@@ -87,11 +87,9 @@ export interface TextStyle {
 
 export interface TitleBlockCell {
   id: string
-  /** 静态标签，如“设计”“审核” */
+  /** 模板自带预设文字，如“设计”“审核” */
   label?: string
-  /** 绑定字段，如 projectName / drawingNo / scale */
-  field?: string
-  /** 静态文本（没有 label/field 时使用） */
+  /** 用户自己输入的文字；为空时显示预设文字 */
   text?: string
   /** 相对图签左上角，mm */
   x: number
@@ -103,11 +101,13 @@ export interface TitleBlockCell {
   valign?: TextVAlign
   /** 标签单独对齐；默认跟随 align */
   labelAlign?: TextAlign
-  /** 字段值单独对齐；默认跟随 align */
+  /** 用户文字单独对齐；默认跟随 align */
   valueAlign?: TextAlign
   border?: boolean
   /** 标签是否显示 */
   showLabel?: boolean
+  /** 单元格字体覆盖；不填跟随模板 */
+  fontFamily?: string
   /** 单元格字号覆盖（mm），不填则跟随文字样式 */
   fontSize?: number
   /** 单元格加粗覆盖，不填则跟随文字样式 */
@@ -135,7 +135,6 @@ export interface GridCell {
   rowSpan: number
   colSpan: number
   label?: string
-  field?: string
   text?: string
   textStyle?: string
   align?: TextAlign
@@ -144,6 +143,8 @@ export interface GridCell {
   valueAlign?: TextAlign
   border?: boolean
   showLabel?: boolean
+  /** 单元格字体覆盖 */
+  fontFamily?: string
   /** 单元格字号覆盖（mm） */
   fontSize?: number
   /** 单元格加粗覆盖 */
@@ -169,7 +170,7 @@ export interface TitleBlockSpec {
 }
 
 export interface SheetTemplate {
-  schemaVersion: 1
+  schemaVersion: 2
   id: string
   name: string
   description?: string
@@ -198,32 +199,9 @@ export interface SheetTemplate {
   }
 }
 
-export interface SheetFieldValues {
-  projectName: string
-  drawingName: string
-  drawingNo: string
-  scale: string
-  date: string
-  designer: string
-  checker: string
-  approver: string
-  process: string
-  standardizer: string
-  revision: string
-  sheetNo: string
-  sheetTotal: string
-  company: string
-  material: string
-  weight: string
-  [key: string]: string
-}
-
 export interface SheetDocument {
-  schemaVersion: 1
+  schemaVersion: 2
   template: SheetTemplate
-  values: SheetFieldValues
-  /** 用户自定义字段（键 + 中文名） */
-  customFields?: Array<{ key: string; label: string }>
   exportedAt?: string
 }
 
@@ -261,6 +239,7 @@ export interface LayoutText {
   y: number
   text: string
   fontSize: number
+  fontFamily?: string
   anchor: TextAlign
   baseline: TextVAlign
   bold: boolean
@@ -276,8 +255,11 @@ export interface LayoutText {
 export interface LayoutCell extends LayoutRect {
   id: string
   label?: string
-  field?: string
+  text?: string
   textStyle?: string
+  fontFamily?: string
+  fontSize?: number
+  bold?: boolean
   align: TextAlign
   valign: TextVAlign
   border: boolean
@@ -367,46 +349,6 @@ export function snapToSeries(value: number): number {
   )
 }
 
-export function createDefaultValues(): SheetFieldValues {
-  return {
-    projectName: '某通信机房配套工程',
-    drawingName: '机房设备布置平面图',
-    drawingNo: 'DLS-RL-001',
-    scale: '1:50',
-    date: '2026-11-08',
-    designer: 'DLS',
-    checker: '—',
-    approver: '—',
-    process: '—',
-    standardizer: '—',
-    revision: 'A',
-    sheetNo: '1',
-    sheetTotal: '1',
-    company: 'DLS Toolroom',
-    material: '—',
-    weight: '—',
-  }
-}
-
-export const FIELD_DEFINITIONS: ReadonlyArray<{ key: string; label: string }> = [
-  { key: 'projectName', label: '工程名称' },
-  { key: 'drawingName', label: '图名' },
-  { key: 'drawingNo', label: '图号' },
-  { key: 'scale', label: '比例' },
-  { key: 'date', label: '日期' },
-  { key: 'designer', label: '设计' },
-  { key: 'checker', label: '审核' },
-  { key: 'approver', label: '批准' },
-  { key: 'process', label: '工艺' },
-  { key: 'standardizer', label: '标准化' },
-  { key: 'revision', label: '版本' },
-  { key: 'sheetNo', label: '第几张' },
-  { key: 'sheetTotal', label: '共几张' },
-  { key: 'company', label: '单位名称' },
-  { key: 'material', label: '材料' },
-  { key: 'weight', label: '重量' },
-]
-
 function trackId(prefix: string, index: number): string {
   return `${prefix}-${index}-${Date.now().toString(36)}`
 }
@@ -417,7 +359,7 @@ function rectKey(cell: TitleBlockCell): string {
 
 /**
  * 把绝对坐标单元格按矩形分组。
- * 同一个矩形上的“标签格 + 字段值格”会合并成一个单元格，
+ * 同一个矩形上的“预设文字格 + 用户文字格”会合并成一个单元格，
  * 用 labelAlign / valueAlign 分别控制左右对齐。
  */
 function mergeCellsByRect(cells: TitleBlockCell[]): TitleBlockCell[] {
@@ -434,12 +376,12 @@ function mergeCellsByRect(cells: TitleBlockCell[]): TitleBlockCell[] {
       merged.push({ ...group[0]! })
       continue
     }
-    const labelCell = group.find((cell) => Boolean(cell.label) && !cell.field)
-    const valueCell = group.find((cell) => Boolean(cell.field) && !cell.label)
+    const labelCell = group.find((cell) => Boolean(cell.label) && !cell.text)
+    const valueCell = group.find((cell) => Boolean(cell.text) && !cell.label)
     if (labelCell && valueCell) {
       merged.push({
         ...labelCell,
-        field: valueCell.field,
+        text: valueCell.text,
         labelAlign: labelCell.align ?? 'left',
         valueAlign: valueCell.align ?? 'right',
       })
@@ -490,7 +432,6 @@ export function gridFromAbsolute(
       rowSpan,
       colSpan,
       label: cell.label,
-      field: cell.field,
       text: cell.text,
       textStyle: cell.textStyle,
       align: cell.align,
@@ -499,6 +440,7 @@ export function gridFromAbsolute(
       valueAlign: cell.valueAlign,
       border: cell.border,
       showLabel: cell.showLabel,
+      fontFamily: cell.fontFamily,
       fontSize: cell.fontSize,
       bold: cell.bold,
     })
@@ -534,7 +476,6 @@ export function gridToAbsoluteCells(grid: TitleBlockGrid): TitleBlockCell[] {
       return {
         id: cell.id,
         label: cell.label,
-        field: cell.field,
         text: cell.text,
         x,
         y,
@@ -547,6 +488,7 @@ export function gridToAbsoluteCells(grid: TitleBlockGrid): TitleBlockCell[] {
         valueAlign: cell.valueAlign,
         border: cell.border,
         showLabel: cell.showLabel,
+        fontFamily: cell.fontFamily,
         fontSize: cell.fontSize,
         bold: cell.bold,
         gridRow: cell.row,
@@ -699,7 +641,6 @@ export function splitGridCell(grid: TitleBlockGrid, cellId: string): GridCell[] 
         rowSpan: 1,
         colSpan: 1,
         label: isFirst ? cell.label : undefined,
-        field: isFirst ? cell.field : undefined,
         text: isFirst ? cell.text : undefined,
       }
       grid.cells.push(next)
@@ -745,17 +686,15 @@ export function equalizeGridRows(grid: TitleBlockGrid, height: number): void {
 export function autoFitGridColumns(
   grid: TitleBlockGrid,
   width: number,
-  values: SheetFieldValues,
   fontFamily: string,
   fontSize = 5,
 ): void {
   const required = grid.columns.map(() => 8)
   for (const cell of grid.cells) {
-    const text = cell.field
-      ? (values[cell.field] ?? cell.label ?? '')
-      : cell.label || cell.text || ''
+    const text = cell.text ?? cell.label ?? ''
     if (!text) continue
-    const textWidth = measureTextWidth(text, fontSize, fontFamily) + 3
+    const effectiveSize = cell.fontSize ?? fontSize
+    const textWidth = measureTextWidth(text, effectiveSize, cell.fontFamily ?? fontFamily) + 3
     const perColumn = textWidth / Math.max(1, cell.colSpan)
     for (let index = 0; index < cell.colSpan; index += 1) {
       const target = cell.col + index
@@ -768,19 +707,12 @@ export function autoFitGridColumns(
   normalizeTracks(grid.columns, width)
 }
 
-export function autoFitGridRows(
-  grid: TitleBlockGrid,
-  height: number,
-  values: SheetFieldValues,
-  fontSize = 5,
-): void {
+export function autoFitGridRows(grid: TitleBlockGrid, height: number, fontSize = 5): void {
   const required = grid.rows.map(() => 5)
   for (const cell of grid.cells) {
-    const text = cell.field
-      ? (values[cell.field] ?? cell.label ?? '')
-      : cell.label || cell.text || ''
+    const text = cell.text ?? cell.label ?? ''
     const lines = Math.max(1, text.split('\n').length)
-    const textHeight = lines * fontSize * 1.25 + 2
+    const textHeight = lines * (cell.fontSize ?? fontSize) * 1.25 + 2
     const perRow = textHeight / Math.max(1, cell.rowSpan)
     for (let index = 0; index < cell.rowSpan; index += 1) {
       const target = cell.row + index
@@ -992,7 +924,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'sign-design-v',
-      field: 'designer',
+      text: 'DLS',
       x: 0,
       y: 23,
       w: 20,
@@ -1003,7 +935,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'sign-check-v',
-      field: 'checker',
+      text: '—',
       x: 20,
       y: 23,
       w: 20,
@@ -1014,7 +946,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'sign-process-v',
-      field: 'process',
+      text: '—',
       x: 40,
       y: 23,
       w: 20,
@@ -1025,7 +957,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'sign-standard-v',
-      field: 'standardizer',
+      text: '—',
       x: 60,
       y: 23,
       w: 20,
@@ -1036,7 +968,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'sign-approve-v',
-      field: 'approver',
+      text: '—',
       x: 80,
       y: 23,
       w: 20,
@@ -1060,7 +992,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'material-value',
-      field: 'material',
+      text: '—',
       x: 0,
       y: 32,
       w: 50,
@@ -1082,7 +1014,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'scale-value',
-      field: 'scale',
+      text: '1:50',
       x: 50,
       y: 32,
       w: 50,
@@ -1104,7 +1036,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'sheet-total-value',
-      field: 'sheetTotal',
+      text: '1',
       x: 0,
       y: 40,
       w: 25,
@@ -1126,7 +1058,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'sheet-no-value',
-      field: 'sheetNo',
+      text: '1',
       x: 25,
       y: 40,
       w: 25,
@@ -1148,7 +1080,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'revision-value',
-      field: 'revision',
+      text: 'A',
       x: 50,
       y: 40,
       w: 50,
@@ -1170,7 +1102,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'company-value',
-      field: 'company',
+      text: 'DLS Toolroom',
       x: 20,
       y: 48,
       w: 80,
@@ -1194,7 +1126,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'name-value',
-      field: 'drawingName',
+      text: '机房设备布置平面图',
       x: 118,
       y: 0,
       w: 62,
@@ -1216,7 +1148,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'code-value',
-      field: 'drawingNo',
+      text: 'DLS-RL-001',
       x: 118,
       y: 10,
       w: 62,
@@ -1238,7 +1170,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'project-value',
-      field: 'projectName',
+      text: '某通信机房配套工程',
       x: 118,
       y: 20,
       w: 62,
@@ -1260,7 +1192,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'date-value',
-      field: 'date',
+      text: '2026-11-08',
       x: 118,
       y: 30,
       w: 62,
@@ -1282,7 +1214,7 @@ function gbTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'company-right-value',
-      field: 'company',
+      text: 'DLS Toolroom',
       x: 118,
       y: 40,
       w: 62,
@@ -1310,7 +1242,7 @@ function simpleTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 's-project-value',
-      field: 'projectName',
+      text: '某通信机房配套工程',
       x: 30,
       y: 0,
       w: 150,
@@ -1332,7 +1264,7 @@ function simpleTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 's-name-value',
-      field: 'drawingName',
+      text: '机房设备布置平面图',
       x: 30,
       y: 14,
       w: 150,
@@ -1354,7 +1286,7 @@ function simpleTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 's-no-value',
-      field: 'drawingNo',
+      text: 'DLS-RL-001',
       x: 30,
       y: 28,
       w: 70,
@@ -1376,7 +1308,7 @@ function simpleTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 's-scale-value',
-      field: 'scale',
+      text: '1:50',
       x: 120,
       y: 28,
       w: 60,
@@ -1398,7 +1330,7 @@ function simpleTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 's-date-value',
-      field: 'date',
+      text: '2026-11-08',
       x: 30,
       y: 38,
       w: 70,
@@ -1420,7 +1352,7 @@ function simpleTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 's-rev-value',
-      field: 'revision',
+      text: 'A',
       x: 120,
       y: 38,
       w: 60,
@@ -1442,7 +1374,7 @@ function simpleTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 's-design-value',
-      field: 'designer',
+      text: 'DLS',
       x: 20,
       y: 47,
       w: 40,
@@ -1464,7 +1396,7 @@ function simpleTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 's-check-value',
-      field: 'checker',
+      text: '—',
       x: 80,
       y: 47,
       w: 40,
@@ -1486,7 +1418,7 @@ function simpleTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 's-company-value',
-      field: 'company',
+      text: 'DLS Toolroom',
       x: 140,
       y: 47,
       w: 40,
@@ -1502,7 +1434,7 @@ function minimalTitleBlockCells(): TitleBlockCell[] {
   return [
     {
       id: 'm-name',
-      field: 'drawingName',
+      text: '机房设备布置平面图',
       x: 0,
       y: 0,
       w: 120,
@@ -1514,7 +1446,7 @@ function minimalTitleBlockCells(): TitleBlockCell[] {
     {
       id: 'm-no',
       label: '图号',
-      field: 'drawingNo',
+      text: 'DLS-RL-001',
       x: 120,
       y: 0,
       w: 60,
@@ -1525,7 +1457,7 @@ function minimalTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'm-project',
-      field: 'projectName',
+      text: '某通信机房配套工程',
       x: 0,
       y: 20,
       w: 120,
@@ -1537,7 +1469,7 @@ function minimalTitleBlockCells(): TitleBlockCell[] {
     {
       id: 'm-scale',
       label: '比例',
-      field: 'scale',
+      text: '1:50',
       x: 120,
       y: 20,
       w: 30,
@@ -1549,7 +1481,7 @@ function minimalTitleBlockCells(): TitleBlockCell[] {
     {
       id: 'm-date',
       label: '日期',
-      field: 'date',
+      text: '2026-11-08',
       x: 150,
       y: 20,
       w: 30,
@@ -1560,7 +1492,7 @@ function minimalTitleBlockCells(): TitleBlockCell[] {
     },
     {
       id: 'm-company',
-      field: 'company',
+      text: 'DLS Toolroom',
       x: 0,
       y: 34,
       w: 180,
@@ -1588,7 +1520,7 @@ export function createTemplate(
         : minimalTitleBlockCells()
   const grid = gridFromAbsolute(cells, 180, 56)
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: `${kind}-${size.toLowerCase()}-${orientation}`,
     name:
       kind === 'gb'
@@ -1629,11 +1561,38 @@ export function createTemplate(
 
 export function createDefaultDocument(kind: 'gb' | 'simple' | 'minimal' = 'gb'): SheetDocument {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     template: createTemplate(kind),
-    values: createDefaultValues(),
-    customFields: [],
   }
+}
+
+export type TemplatePresetKind = 'gb' | 'simple' | 'minimal'
+export type TemplateKind = TemplatePresetKind | 'custom'
+
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
+  return `{${Object.keys(value)
+    .sort()
+    .map(
+      (key) => `${JSON.stringify(key)}:${stableStringify((value as Record<string, unknown>)[key])}`,
+    )
+    .join(',')}}`
+}
+
+/** 按图签结构与字体样式判断当前属于哪个预设；改过任意一处即为 custom。 */
+export function matchTemplateKind(template: SheetTemplate): TemplateKind {
+  const current = stableStringify({
+    titleBlock: template.titleBlock,
+    styles: template.styles,
+  })
+  for (const kind of ['gb', 'simple', 'minimal'] as const) {
+    const preset = createTemplate(kind, template.paper.size, template.paper.orientation)
+    if (stableStringify({ titleBlock: preset.titleBlock, styles: preset.styles }) === current) {
+      return kind
+    }
+  }
+  return 'custom'
 }
 
 function normalizeRect(x: number, y: number, w: number, h: number): LayoutRect {
@@ -1676,7 +1635,7 @@ function zoneCount(size: PaperSize, orientation: Orientation): { cols: number; r
 /**
  * 生成可直接渲染/导出的布局模型（单位 mm）。
  */
-export function buildSheetLayout(template: SheetTemplate, values: SheetFieldValues): SheetLayout {
+export function buildSheetLayout(template: SheetTemplate): SheetLayout {
   const paper = normalizeRect(0, 0, template.paper.width, template.paper.height)
   const { margins } = template
   const frame = normalizeRect(
@@ -2127,16 +2086,15 @@ export function buildSheetLayout(template: SheetTemplate, values: SheetFieldValu
     }
     const style =
       template.styles.textStyles[cell.textStyle ?? 'body'] ?? template.styles.textStyles.body!
+    const fontFamily = cell.fontFamily ?? template.styles.fontFamily
     const fontSize = (cell.fontSize ?? style.fontSize) * textScale
     const bold = cell.bold ?? style.bold
     const align = cell.align ?? 'center'
     const valign = cell.valign ?? 'middle'
     const labelAlign = cell.labelAlign ?? align
     const valueAlign = cell.valueAlign ?? align
-    const fieldValue = cell.field ? (values[cell.field] ?? '') : ''
-    const staticText = cell.text ?? ''
     const showLabel = cell.showLabel !== false && Boolean(cell.label)
-    const value = fieldValue || staticText
+    const value = cell.text ?? ''
     const hasBoth = showLabel && Boolean(value)
     const textXFor = (alignment: TextAlign): number =>
       alignment === 'left' ? x + 1.5 : alignment === 'right' ? x + w - 1.5 : x + w / 2
@@ -2146,20 +2104,16 @@ export function buildSheetLayout(template: SheetTemplate, values: SheetFieldValu
     const valueTextX = textXFor(valueAlign)
     const labelAnchor = anchorFor(labelAlign)
     const valueAnchor = anchorFor(valueAlign)
-    const linesOfText = wrapText(value, fontSize, Math.max(1, w - 3), template.styles.fontFamily)
+    const linesOfText = wrapText(value, fontSize, Math.max(1, w - 3), fontFamily)
     const baseLabelFont =
       (template.styles.textStyles.label?.fontSize ?? Math.min(style.fontSize, 3.5)) * textScale
-    const labelTextWidth = cell.label
-      ? measureTextWidth(cell.label, baseLabelFont, template.styles.fontFamily)
-      : 0
+    const labelTextWidth = cell.label ? measureTextWidth(cell.label, baseLabelFont, fontFamily) : 0
     const labelFont =
       labelTextWidth > w - 3 && labelTextWidth > 0
         ? Math.max(1.8, (baseLabelFont * (w - 3)) / labelTextWidth)
         : baseLabelFont
-    const labelWidth = cell.label
-      ? measureTextWidth(cell.label, labelFont, template.styles.fontFamily)
-      : 0
-    const valueWidth = measureTextWidth(value, fontSize, template.styles.fontFamily)
+    const labelWidth = cell.label ? measureTextWidth(cell.label, labelFont, fontFamily) : 0
+    const valueWidth = measureTextWidth(value, fontSize, fontFamily)
     const inlineLabelAnchor: TextAlign = labelAnchor === valueAnchor ? 'left' : labelAnchor
     const inlineValueAnchor: TextAlign = labelAnchor === valueAnchor ? 'right' : valueAnchor
     const inlineLabelX = labelAnchor === valueAnchor ? x + 1.5 : labelTextX
@@ -2175,6 +2129,7 @@ export function buildSheetLayout(template: SheetTemplate, values: SheetFieldValu
         y: y + h / 2,
         text: cell.label!,
         fontSize: labelFont,
+        fontFamily,
         anchor: inlineLabelAnchor,
         baseline: 'middle',
         bold: false,
@@ -2191,13 +2146,14 @@ export function buildSheetLayout(template: SheetTemplate, values: SheetFieldValu
         y: y + h / 2,
         text: value,
         fontSize,
+        fontFamily,
         anchor: inlineValueAnchor,
         baseline: 'middle',
         bold,
         color: ink,
         cellId: cell.id,
         semanticId: `titleBlock.cell.${cell.id}.value`,
-        name: '字段值',
+        name: '用户文字',
         standard: titleStandard,
         group: 'titleBlock.value',
         layer: 'text',
@@ -2208,6 +2164,7 @@ export function buildSheetLayout(template: SheetTemplate, values: SheetFieldValu
         y: y + 1.5,
         text: cell.label!,
         fontSize: labelFont,
+        fontFamily,
         anchor: labelAnchor,
         baseline: 'top',
         bold: false,
@@ -2227,13 +2184,14 @@ export function buildSheetLayout(template: SheetTemplate, values: SheetFieldValu
           y: startY + index * fontSize * style.lineHeight,
           text: line,
           fontSize,
+          fontFamily,
           anchor: valueAnchor,
           baseline: 'middle',
           bold,
           color: ink,
           cellId: cell.id,
           semanticId: `titleBlock.cell.${cell.id}.value`,
-          name: '字段值',
+          name: '用户文字',
           standard: titleStandard,
           group: 'titleBlock.value',
           layer: 'text',
@@ -2245,6 +2203,7 @@ export function buildSheetLayout(template: SheetTemplate, values: SheetFieldValu
         y: y + h / 2,
         text: cell.label!,
         fontSize: labelFont,
+        fontFamily,
         anchor: labelAnchor,
         baseline: 'middle',
         bold: false,
@@ -2264,13 +2223,14 @@ export function buildSheetLayout(template: SheetTemplate, values: SheetFieldValu
           y: startY + index * fontSize * style.lineHeight,
           text: line,
           fontSize,
+          fontFamily,
           anchor: valueAnchor,
           baseline: 'middle',
           bold,
           color: ink,
           cellId: cell.id,
           semanticId: `titleBlock.cell.${cell.id}.value`,
-          name: '字段值',
+          name: '用户文字',
           standard: titleStandard,
           group: 'titleBlock.value',
           layer: 'text',
@@ -2284,8 +2244,11 @@ export function buildSheetLayout(template: SheetTemplate, values: SheetFieldValu
       w,
       h,
       label: cell.label,
-      field: cell.field,
+      text: cell.text,
       textStyle: cell.textStyle,
+      fontFamily,
+      fontSize: cell.fontSize,
+      bold: cell.bold,
       align,
       valign,
       border,
@@ -2345,10 +2308,7 @@ export function wrapText(
   return lines.length ? lines : ['']
 }
 
-export function validateTemplate(
-  template: SheetTemplate,
-  values?: SheetFieldValues,
-): ValidationIssue[] {
+export function validateTemplate(template: SheetTemplate): ValidationIssue[] {
   const issues: ValidationIssue[] = []
   const dims = template.paper
   if (dims.width <= 0 || dims.height <= 0) {
@@ -2405,15 +2365,19 @@ export function validateTemplate(
     }
     const style =
       template.styles.textStyles[cell.textStyle ?? 'body'] ?? template.styles.textStyles.body!
-    if (style.fontSize < minFont - 0.01) {
+    const fontSize = cell.fontSize ?? style.fontSize
+    if (fontSize < minFont - 0.01) {
       issues.push({
         severity: 'warning',
-        message: `单元格“${cell.label ?? cell.id}”字高 ${style.fontSize}mm 低于 ${template.paper.size} 建议最小值 ${minFont}mm`,
+        message: `单元格“${cell.label ?? cell.id}”字高 ${fontSize}mm 低于 ${template.paper.size} 建议最小值 ${minFont}mm`,
         cellId: cell.id,
       })
     }
-    const text = cell.field ? (values?.[cell.field] ?? '') : (cell.text ?? '')
-    if (text && measureTextWidth(text, style.fontSize, template.styles.fontFamily) > cell.w - 2) {
+    const text = cell.text ?? cell.label ?? ''
+    if (
+      text &&
+      measureTextWidth(text, fontSize, cell.fontFamily ?? template.styles.fontFamily) > cell.w - 2
+    ) {
       issues.push({
         severity: 'warning',
         message: `单元格“${cell.label ?? cell.id}”文字可能溢出`,

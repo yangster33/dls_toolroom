@@ -3,9 +3,8 @@
 ## 一、总体架构
 
 ```text
-SheetDocument
-├─ template: SheetTemplate   # 纸张、边距、图框、图签单元格、字高、主题
-└─ values:   SheetFieldValues # 工程名称、图名、图号、比例、日期、人员...
+SheetDocument (schemaVersion 2)
+└─ template: SheetTemplate   # 纸张、边距、图框、图签单元格（预设/用户文字+逐格样式）、字高、主题
         │
         ├─ buildSheetLayout() → SheetLayout（mm 坐标、线、文字、单元格）
         ├─ sheetToSvg()       → SVG 字符串
@@ -25,15 +24,15 @@ SheetDocument
 ## 三、JSON Schema
 
 - 使用 JSON Schema Draft 2020-12；
-- 顶层 `SheetDocument`：`schemaVersion` / `template` / `values` / `customFields` / `exportedAt`；
-- `customFields` 是 `{ key, label }[]`，`key` 限制为 `^[A-Za-z_][A-Za-z0-9_]*$`；
-- 自定义字段值写入 `values[key]`，与内置字段共用同一个索引签名；
-- `$defs` 包含 paper、margins、frame、titleBlock、cell、styles、textStyle、theme、values；
-- 结构校验用 Schema，语义校验用 `validateTemplate()`：
+- 顶层 `SheetDocument`：`schemaVersion`（固定 2）/ `template` / `exportedAt`；
+- 不再有 `values` / `customFields` / `field`；
+- 单元格只有 `label`（模板预设文字）、`text`（用户文字），以及 `fontFamily` / `fontSize` / `bold` / `textStyle` / `align` / `valign` / `border` 逐格样式；
+- `$defs` 包含 paper、margins、frame、titleBlock、cell、grid、styles、textStyle、theme；
+- 结构校验用 Schema，语义校验用 `validateTemplate(template)`：
   - 图签是否超出图框；
   - 单元格是否超出图签；
-  - 字高是否低于图幅最小值；
-  - 文字是否可能溢出；
+  - 字高是否低于图幅最小值（优先使用 `cell.fontSize`）；
+  - 文字是否可能溢出（`cell.text ?? cell.label`）；
   - 边距是否超过纸张。
 
 ## 四、SVG 渲染
@@ -41,12 +40,12 @@ SheetDocument
 - `buildSheetLayout()` 生成：
   - 纸张外边界、图框、对中符号、分区标记；
   - 图签外框、单元格边框；
-  - 标签、字段值、分区编号；
+  - 预设文字、用户文字、分区编号；
   - 每个单元格的命中框。
 - `sheetToSvg()` 输出独立 SVG：
   - `sheet-frame`、`sheet-text` 分组；
   - 文字使用 `text-anchor` + `dominant-baseline`；
-  - 中文字体优先 Microsoft YaHei / Noto Sans SC；
+  - 中文字体优先 Microsoft YaHei / Noto Sans SC；逐格 `cell.fontFamily` 会覆盖模板字体；
   - 可导出后直接进 Illustrator / Inkscape。
 
 ## 五、DXF 导出
@@ -78,16 +77,27 @@ const flipY = (y: number) => paperHeight - y
 
 ### 字高校准
 
-CAD 的 `TEXT` 高度是字高（cap height），浏览器 `font-size` 是 em 尺寸，两者不能直接等价。默认导出会按文本内容校准：
+CAD 的 `TEXT` 高度是 cap height（大写字母高度），浏览器 `font-size` 是 em 尺寸。DXF 文字样式使用 `simhei.ttf`，其 `unitsPerEm = 256`、`sCapHeight = 176`，cap/em ≈ 0.6875。默认导出会统一乘这个比例：
 
 ```ts
-const hasCjk = /[\u3400-\u9fff]/.test(text.text)
-const height = text.fontSize * (hasCjk ? 1.12 : 0.8) * textScale
+const DXF_CAP_HEIGHT_RATIO = 0.6875
+const height = text.fontSize * DXF_CAP_HEIGHT_RATIO * textScale
 ```
 
-- 中文按 1.12 倍，英文/数字按 0.8 倍，使 CAD 里的视觉高度接近浏览器预览；
+- 中文和英文使用同一比例，不再按文本内容分别放大/缩小；
+- 校准后 CAD 里的视觉字高与浏览器预览一致，中文不会比正文大一圈；
 - `textScale` 是导出面板的“字高倍率”，默认 1；
-- 关闭“按预览校准 DXF 字高”后，直接使用 `text.fontSize * textScale`，即名义字高。
+- 关闭“按预览视觉校准 DXF 字高”后，直接使用 `text.fontSize * textScale`，即名义字高。
+
+> 旧版按“中文 1.12 / 英文 0.8”校准，中文会额外放大 12%，在 7~8mm 的图签行里直接压线；已废弃。
+
+### 颜色分层
+
+预览里的墨色分层在 DXF 里用 ACI 色号近似，避免图签标签和正文全黑：
+
+- 正文、图框线：ACI 7（黑/白，随 CAD 背景）；
+- 标签、分区编号（`muted`）：ACI 8（深灰）；
+- 纸张边界（`grid`）：ACI 9（浅灰）。
 
 ### DWG 说明
 
@@ -104,12 +114,14 @@ const height = text.fontSize * (hasCjk ? 1.12 : 0.8) * textScale
 - `SheetCanvas.vue` 用 SVG 渲染，不用 Canvas，保证输出即最终矢量；
 - 指针坐标通过 `getScreenCTM().inverse()` 转 mm；
 - 支持拖动、右下角缩放、1/2/5/10mm 吸附；
-- 单元格属性面板修改标签、字段、坐标、宽高、文字样式、对齐、边框；
-- 单元格可覆盖 `fontSize` / `bold`，渲染时优先于文字样式；
-- 全局字体通过 `styles.fontFamily` 控制，SVG 的 `font-family`、换行测量和导出共用同一值；
+- 单元格面板保留文字输入和全部逐格样式：字体、字号、加粗、文字样式、水平/垂直对齐、边框；
+- 网格 Shift/拖动多选后，一次修改应用到所有选中单元格；
+- 位置与行列结构由“图签编辑”工具栏维护，不在属性面板里填坐标；
+- 逐格 `fontFamily` / `fontSize` / `bold` 覆盖模板样式；测量、换行、校验、SVG 导出都使用同一解析；
+- 全局字体通过 `styles.fontFamily` 控制，作为逐格未设置时的默认值；
 - 撤销/重做使用整文档快照，拖动时只在结束时入栈；
 - 方向键微调，Shift 加速；
-- “专注编辑”通过 CSS 隐藏左右面板，把中间编辑区扩展到整屏；预览区高度用 `clamp()` 跟随视口。
+- 中间画布 `sticky` 跟随窗口（`top: 78px`、`height: calc(100dvh - 94px)`），检查器不设内部滚动条；预览用 `fit` 模式按宽高两个方向适应窗口，手动缩放时退出 fit。
 
 ## 七、性能
 
@@ -150,7 +162,7 @@ interface TitleBlockGrid {
 ```
 
 - 渲染时 `gridToAbsoluteCells()` 把网格换算成绝对坐标；
-- 迁移时 `gridFromAbsolute()` 从唯一 x/y 提取轨道，并把同矩形上的“标签格 + 字段值格”合并；
+- 迁移时 `gridFromAbsolute()` 从唯一 x/y 提取轨道，并把同矩形上的“预设文字格 + 用户文字格”合并；
 - `syncCellsFromGrid()` 把派生绝对单元格写回 `cells`，供导出兼容。
 
 ### 2. 网格操作
@@ -168,7 +180,7 @@ interface TitleBlockGrid {
 
 ```ts
 semanticId  // frame.top / symbol.centering.top / titleBlock.cell.xxx.value
-name        // 图框线 / 对中符号 / 字段值
+name        // 图框线 / 对中符号 / 用户文字
 standard    // GB/T 14689-2008 / GB/T 10609.1-2008
 group       // frame.line / symbol.centering / titleBlock.value
 layer       // frame / symbol / title / text
@@ -192,55 +204,79 @@ interface ViewState {
 - 图层/元素开关不改变几何、尺寸和指标；
 - 导出当前视图会移除隐藏元素，完整导出保留全部。
 
-## 十、新手引导模式
+## 十、布局与单元格内容
 
-### 1. 双轨 UI
+### 1. 网站侧栏收缩
+
+- `DlsSidebar.vue` 的 `collapsed` 状态在 `setup` 同步读 `localStorage`，首帧即按 56px 渲染，刷新不会先展开再收起；
+- 折叠入口与“目录”标题同一行：展开时在右端，收起时居中在 56px rail 的图标列上；
+- 收起态隐藏搜索框、分组标题、文字、页脚；放大镜作为导航第一项，点击展开并聚焦搜索；
+- 导航行高 36px，图标 16px（20px 视觉槽），专业短标固定 20px，图标与短标对齐；
+- 激活态用 `inset 2px` 主色竖条 + 8% 主色底，不再用 `border-left`；hover 只换底色 / 字色；
+- 宽度与文字用 120ms 过渡，`prefers-reduced-motion` 下由全局规则关闭；
+- 状态存 `localStorage['dls.sidebar.collapsed.v1']`，默认展开；
+- 移动端 <1024 仍然是原汉堡抽屉，不应用窄栏。
+
+### 2. 图框 / 图签双状态
+
+- `centerTab === 'grid'` 为图签编辑，`centerTab === 'preview'` 为图纸预览（图框）；
+- 仅网格模板（`isGridMode`）启用严格互斥：`showFrameSettings` 控制图幅 / 边距 / 分区字高，`showTitleSettings` 控制图签 / 图签字体，`showCellPanel` 控制单元格；校验两种状态都保留；
+- `sheetView.ts` 顶层组带 `scope: 'frame' | 'titleBlock' | 'both'`，`viewGroupsFor()` 返回“图框 + 辅助”或“图签 + 辅助”；“全部显示 / 隐藏”只遍历当前状态的组；
+- 字体拆分：`title / body / note` 归图签，`label`（分区编号）归图框；字体族 `styles.fontFamily` 两边共用，换图幅仍重算四类字高；
+- 绝对坐标模板不启用过滤，两个状态仍显示全量面板；
+- 视图状态键 `dls.sheet-template.view.v1` 不变，切状态不清空选中单元格、显示状态和草稿。
+
+### 3. 两栏 + 吸顶画布
+
+- 两栏：画布 `1fr` + 右侧检查器 340px（≤1320 为 300px）；检查器合并原左右栏设置，按状态分组并折叠；
+- `.workbench` 高度由检查器内容决定，不再固定；
+- `.canvas-panel` `position: sticky; top: 78px; height: calc(100dvh - 94px)`；页面滚动时画布固定在站点 header 下方；
+- `.inspector` 不设 `max-height` / `overflow`，右侧没有内部滚动条，页面滚动直接带走检查器；
+- <1100 画布回到静态 `560px` 高，检查器落到画布下方；900px 以下单列、画布按内容高度；
+- 工具页仍通过 `.tool-detail-sheet_template { overflow-y: visible }` 允许页面滚动到页脚。
+
+### 4. 预览适应窗口
+
+`SheetCanvas` 新增 `fit?: boolean`：
+
+- `fit=true`：画布宽高 100%，SVG 保持默认 `preserveAspectRatio`，整张纸完整可见；
+- `fit=false`：沿用 `width: zoom * 100%` 手动缩放；
+- 预览工具栏 `+ / -` 自动退出 fit，“适应”恢复；手动缩放范围 0.5–2.5。
+
+### 5. 单元格文字与逐格样式
 
 ```ts
-uiMode: 'guided' | 'advanced'
-wizardStep: 0 | 1 | 2 | 3
+interface TitleBlockCell {
+  label?: string      // 模板预设
+  text?: string       // 用户输入
+  fontFamily?: string
+  fontSize?: number
+  bold?: boolean
+  textStyle?: string
+  align?: TextAlign
+  valign?: TextVAlign
+  border?: boolean
+}
 ```
 
-- 默认 `guided`，首次访问显示帮助条；
-- `uiMode` 与 `wizardStep` 分别保存在 `localStorage`：
-  - `dls.sheet-template.ui-mode`
-  - `dls.sheet-template.wizard-step`
-- 两种模式共用同一个 `SheetDocument`、`ViewState`、撤销栈和草稿保存逻辑，切换模式不会丢数据；
-- 切回新手模式时回到第 3 步（内容），避免用户重新走一遍图幅和模板。
+- 显示文字：`cell.text ?? cell.label ?? ''`；
+- 只有预设文字的格子直接输入时写回 `label`；已有用户文字或没有预设时写 `text`；
+- “恢复预设”清空 `text`；
+- 渲染解析：`fontFamily = cell.fontFamily ?? template.styles.fontFamily`，`fontSize = cell.fontSize ?? style.fontSize`，`bold = cell.bold ?? style.bold`；
+- `validateTemplate()`、`autoFitGridColumns/Rows()`、SVG/DXF/PNG 共用同一解析；
+- 图签编辑表格按 `scale`（默认 4px/mm）套用同一解析渲染字体 / 字号 / 加粗 / 对齐 / 边框；标签超宽按图纸逻辑等比缩小，表格里改完即时与图纸预览一致；
+- 模板预设由 `matchTemplateKind(template)` 比较 `titleBlock` + `styles` 推导：
+  - 与 GB / 简洁 / 极简任一预设完全一致时返回对应 kind；
+  - 改过单元格、结构、位置或字体样式后自动返回 `custom`；
+  - 点预设时按当前图幅重建该预设的图签与默认字体；
+- 网格 Shift/拖动多选后，检查器样式修改遍历选中单元格，一次 `mutate()` 入撤销栈；
+- 画布点选会重置为单选。
 
-### 2. 四步向导
+### 6. 导出
 
-| 步骤 | 内容 | 复用能力 |
-|---|---|---|
-| 图幅 | A0~A5 卡片、横竖版 | `setPaper()` / `setOrientation()` |
-| 图签 | 3 张模板卡片 + 缩略图 | `createTemplate()` + `sheetToSvg()` 裁切 |
-| 内容 | 放大图签 + 单元格表单 | `SheetCanvas` 的 `cropToTitleBlock` |
-| 导出 | 完整预览 + 导出卡片 | `sheetToSvg()` / `sheetToDxf()` / PNG 光栅化 |
-
-模板缩略图直接由 `sheetToSvg()` 生成，再把 `viewBox` 裁到图签范围，因此缩略图与最终导出保持一致。
-
-### 3. 图签放大预览
-
-`SheetCanvas` 增加两个 props：
-
-```ts
-cropToTitleBlock?: boolean  // viewBox 裁到图签区域
-hideTooltip?: boolean       // 引导模式下关闭悬浮 Tips
-```
-
-- 引导模式第 3 步使用 `cropToTitleBlock`，让几十个单元格填满可用宽度；
-- `hideTooltip` 避免新手在点单元格时被图元提示层遮挡；
-- 点击单元格仍然走 `select-cell`，右侧表单通过 `editCell` 读取当前单元格。
-
-### 4. 字段绑定
-
-- 引导模式的下拉框直接写 `cell.field`，与专业模式完全同一份数据；
-- 字段值写 `doc.values[field]`；
-- 无字段单元格编辑 `cell.text` 或 `cell.label`；
-- 不引入第二套字段模型，导出 JSON 结构不变。
-
-### 5. 导出
-
-- SVG / DXF 复用专业模式导出函数；
-- PNG 通过 `sheetToSvg()` → `Blob` → `Image` → `canvas`，按 4 px/mm 光栅化；
+- SVG / DXF / JSON / Schema 复用原有导出函数；
+- SVG 按两个组输出：`id="sheet-frame-block"`（图框）与 `id="sheet-title-block"`（图签）；
+- DXF 按两个块输出：`SHEET-FRAME-BLOCK` 与 `SHEET-TITLE-BLOCK`，图纸空间只放两个 `INSERT`；
+- JSON 为 v2，不含 `values` / `customFields` / `field`；v1 不再导入；
+- DXF 字体族仍用 CAD 文本样式，逐格字体族只在浏览器/SVG 生效，字号/加粗/对齐写入 DXF；
 - 导出前只把 `error` 级别问题显示为阻断提示，`warning` 折叠为一句提示。

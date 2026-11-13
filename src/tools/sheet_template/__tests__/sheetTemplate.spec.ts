@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   buildSheetLayout,
   createDefaultDocument,
-  createDefaultValues,
   createTemplate,
   defaultMargins,
   deleteGridRow,
   gridFromAbsolute,
   insertGridRow,
+  matchTemplateKind,
   measureTextWidth,
   mergeGridCells,
   normalizeGrid,
@@ -18,7 +18,13 @@ import {
   splitGridCell,
   validateTemplate,
 } from '../sheetTemplate'
-import { createDefaultViewState, groupState, setGroupState, VIEW_TREE } from '../sheetView'
+import {
+  createDefaultViewState,
+  groupState,
+  setGroupState,
+  viewGroupsFor,
+  VIEW_TREE,
+} from '../sheetView'
 import { sheetToSvg } from '../sheetSvg'
 import { sheetToDxf } from '../sheetDxf'
 import { SHEET_TEMPLATE_SCHEMA } from '../sheetTemplateSchema'
@@ -90,7 +96,7 @@ describe('paper sizes', () => {
 describe('sheet layout', () => {
   it('builds a frame and title block inside the paper', () => {
     const template = createTemplate('gb', 'A2', 'landscape')
-    const layout = buildSheetLayout(template, createDefaultValues())
+    const layout = buildSheetLayout(template)
 
     expect(layout.paper).toMatchObject({ x: 0, y: 0, w: 594, h: 420 })
     expect(layout.frame.x).toBe(25)
@@ -108,7 +114,7 @@ describe('sheet layout', () => {
 
   it('scales the title block down on a narrow A5 sheet', () => {
     const template = createTemplate('gb', 'A5', 'portrait')
-    const layout = buildSheetLayout(template, createDefaultValues())
+    const layout = buildSheetLayout(template)
     expect(layout.titleBlock.w).toBeLessThanOrEqual(layout.frame.w + 0.001)
     expect(layout.titleBlock.h).toBeLessThanOrEqual(layout.frame.h + 0.001)
     for (const cell of layout.cells) {
@@ -119,10 +125,10 @@ describe('sheet layout', () => {
     }
   })
 
-  it('is deterministic for the same template and values', () => {
+  it('is deterministic for the same template', () => {
     const doc = createDefaultDocument('gb')
-    const a = buildSheetLayout(doc.template, doc.values)
-    const b = buildSheetLayout(doc.template, doc.values)
+    const a = buildSheetLayout(doc.template)
+    const b = buildSheetLayout(doc.template)
     expect(JSON.stringify(a)).toBe(JSON.stringify(b))
   })
 })
@@ -130,7 +136,7 @@ describe('sheet layout', () => {
 describe('validation', () => {
   it('warns when the title block is wider than the frame', () => {
     const template = createTemplate('gb', 'A5', 'portrait')
-    const issues = validateTemplate(template, createDefaultValues())
+    const issues = validateTemplate(template)
     expect(issues.some((issue) => issue.message.includes('图签宽度'))).toBe(true)
   })
 
@@ -138,14 +144,14 @@ describe('validation', () => {
     const template = createTemplate('simple', 'A2', 'landscape')
     template.titleBlock.layoutMode = 'absolute'
     template.titleBlock.cells[0]!.x = 999
-    const issues = validateTemplate(template, createDefaultValues())
+    const issues = validateTemplate(template)
     expect(issues.some((issue) => issue.cellId === template.titleBlock.cells[0]!.id)).toBe(true)
   })
 
   it('warns when font size is below the paper minimum', () => {
     const template = createTemplate('gb', 'A0', 'landscape')
     template.styles.textStyles.body = { ...template.styles.textStyles.body!, fontSize: 1.2 }
-    const issues = validateTemplate(template, createDefaultValues())
+    const issues = validateTemplate(template)
     expect(issues.some((issue) => issue.message.includes('低于'))).toBe(true)
   })
 
@@ -154,7 +160,7 @@ describe('validation', () => {
     template.titleBlock.layoutMode = 'absolute'
     const cell = template.titleBlock.cells.find((item) => item.id === 's-project-value')!
     cell.w = 5
-    const issues = validateTemplate(template, createDefaultValues())
+    const issues = validateTemplate(template)
     expect(issues.some((issue) => issue.cellId === cell.id && issue.message.includes('溢出'))).toBe(
       true,
     )
@@ -242,7 +248,7 @@ describe('grid model', () => {
 describe('semantic view', () => {
   it('tags frame, symbols and title block elements', () => {
     const doc = createDefaultDocument('gb')
-    const layout = buildSheetLayout(doc.template, doc.values)
+    const layout = buildSheetLayout(doc.template)
     expect(
       layout.lines.some((line) => line.semanticId === 'frame.top' && line.group === 'frame.line'),
     ).toBe(true)
@@ -254,7 +260,7 @@ describe('semantic view', () => {
     const doc = createDefaultDocument('gb')
     const state = createDefaultViewState()
     state.groups['symbol.centering'] = false
-    const svg = sheetToSvg(doc.template, doc.values, { viewState: state })
+    const svg = sheetToSvg(doc.template, { viewState: state })
     expect(svg).not.toContain('symbol.centering')
     expect(svg).toContain('frame.top')
   })
@@ -266,35 +272,77 @@ describe('semantic view', () => {
     setGroupState(state, frame, false)
     expect(groupState(state, frame)).toBe('none')
   })
+
+  it('scopes view groups by frame / title block mode', () => {
+    expect(viewGroupsFor('frame').map((group) => group.id)).toEqual(['frame', 'aux'])
+    expect(viewGroupsFor('titleBlock').map((group) => group.id)).toEqual(['titleBlock', 'aux'])
+    expect(
+      VIEW_TREE.every(
+        (group) =>
+          group.scope === 'frame' || group.scope === 'titleBlock' || group.scope === 'both',
+      ),
+    ).toBe(true)
+  })
+})
+
+describe('template presets', () => {
+  it('matches each preset and switches to custom after an edit', () => {
+    expect(matchTemplateKind(createTemplate('gb', 'A2', 'landscape'))).toBe('gb')
+    expect(matchTemplateKind(createTemplate('simple', 'A2', 'landscape'))).toBe('simple')
+    expect(matchTemplateKind(createTemplate('minimal', 'A2', 'landscape'))).toBe('minimal')
+
+    const gb = createTemplate('gb', 'A2', 'landscape')
+    gb.titleBlock.grid!.cells[0]!.text = '自定义文字'
+    expect(matchTemplateKind(gb)).toBe('custom')
+  })
+
+  it('keeps the preset when only frame or margin changes', () => {
+    const template = createTemplate('gb', 'A2', 'landscape')
+    template.margins.top = 20
+    template.frame.lineWidth = 0.9
+    template.frame.centeringMarks = false
+    expect(matchTemplateKind(template)).toBe('gb')
+  })
+
+  it('switches to custom when the template font changes', () => {
+    const template = createTemplate('gb', 'A2', 'landscape')
+    template.styles.fontFamily = 'SimSun, serif'
+    expect(matchTemplateKind(template)).toBe('custom')
+  })
 })
 
 describe('exports', () => {
-  it('renders SVG with frame, title text and paper size', () => {
+  it('renders SVG with frame and title blocks, title text and paper size', () => {
     const doc = createDefaultDocument('gb')
-    const svg = sheetToSvg(doc.template, doc.values)
+    const svg = sheetToSvg(doc.template)
     expect(svg).toContain('<svg')
     expect(svg).toContain('viewBox="0 0 594 420"')
-    expect(svg).toContain('sheet-frame')
-    expect(svg).toContain('sheet-text')
+    expect(svg).toContain('id="sheet-frame-block"')
+    expect(svg).toContain('id="sheet-title-block"')
+    expect(svg).toContain('data-name="图框"')
+    expect(svg).toContain('data-name="图签"')
     expect(svg).toContain('DLS-RL-001')
-    expect(svg).toContain('</svg>')
+    expect(svg.indexOf('id="sheet-title-block"')).toBeLessThan(svg.indexOf('DLS-RL-001'))
   })
 
-  it('renders DXF with layers and entities', () => {
+  it('renders DXF with two blocks (frame and title) and two inserts', () => {
     const doc = createDefaultDocument('gb')
-    const dxf = sheetToDxf(doc.template, doc.values)
+    const dxf = sheetToDxf(doc.template)
     expect(dxf).toContain('SECTION')
-    expect(dxf).toContain('ENTITIES')
+    expect(dxf).toContain('BLOCKS')
+    expect(dxf).toContain('SHEET-FRAME-BLOCK')
+    expect(dxf).toContain('SHEET-TITLE-BLOCK')
     expect(dxf).toContain('SHEET-FRAME')
     expect(dxf).toContain('SHEET-TEXT')
     expect(dxf).toContain('LINE')
     expect(dxf).toContain('TEXT')
+    expect((dxf.match(/^INSERT$/gm) ?? []).length).toBe(2)
     expect(dxf).toContain('EOF')
   })
 
   it('flips DXF Y axis so the title block stays bottom-right', () => {
     const doc = createDefaultDocument('gb')
-    const dxf = sheetToDxf(doc.template, doc.values)
+    const dxf = sheetToDxf(doc.template)
     const y = textEntityY(dxf, 'DLS-RL-001')
     expect(y).not.toBeNull()
     expect(y!).toBeGreaterThan(0)
@@ -303,11 +351,11 @@ describe('exports', () => {
 
   it('keeps cell font size and bold overrides in the layout', () => {
     const template = createTemplate('minimal', 'A2', 'landscape')
-    const cell = template.titleBlock.grid?.cells.find((item) => item.field === 'drawingName')
+    const cell = template.titleBlock.grid?.cells.find((item) => item.text === '机房设备布置平面图')
     expect(cell).toBeTruthy()
     cell!.fontSize = 9
     cell!.bold = false
-    const layout = buildSheetLayout(template, createDefaultValues())
+    const layout = buildSheetLayout(template)
     const value = layout.texts.find(
       (text) => text.semanticId === `titleBlock.cell.${cell!.id}.value`,
     )
@@ -315,26 +363,40 @@ describe('exports', () => {
     expect(value?.bold).toBe(false)
   })
 
-  it('accepts custom fields in the exported schema', async () => {
+  it('keeps per-cell font family in the layout and SVG', () => {
+    const template = createTemplate('minimal', 'A2', 'landscape')
+    const cell = template.titleBlock.grid?.cells.find((item) => item.text === '机房设备布置平面图')
+    expect(cell).toBeTruthy()
+    cell!.fontFamily = 'SimSun, serif'
+    const layout = buildSheetLayout(template)
+    const value = layout.texts.find(
+      (text) => text.semanticId === `titleBlock.cell.${cell!.id}.value`,
+    )
+    expect(value?.fontFamily).toBe('SimSun, serif')
+    const svg = sheetToSvg(template)
+    expect(svg).toContain('font-family="SimSun, serif"')
+  })
+
+  it('accepts v2 documents without values and rejects field data', async () => {
     const { default: Ajv2020 } = await import('ajv/dist/2020')
     const ajv = new Ajv2020({ strict: false })
     const validate = ajv.compile(SHEET_TEMPLATE_SCHEMA as object)
     const doc = createDefaultDocument('gb')
-    doc.customFields = [{ key: 'clientName', label: '建设单位' }]
-    doc.values.clientName = '某单位'
     expect(validate(doc)).toBe(true)
-    doc.customFields.push({ key: 'bad key', label: '错误' })
-    expect(validate(doc)).toBe(false)
+    expect(validate({ ...doc, values: { projectName: '旧字段' } })).toBe(false)
+    expect(validate({ ...doc, schemaVersion: 1 })).toBe(false)
   })
 
-  it('calibrates DXF text height for CJK and Latin text', () => {
+  it('calibrates DXF text height by cap-height ratio for CJK and Latin text', () => {
     const doc = createDefaultDocument('gb')
-    const nominal = sheetToDxf(doc.template, doc.values, { calibrateTextHeight: false })
-    const calibrated = sheetToDxf(doc.template, doc.values, { calibrateTextHeight: true })
+    const nominal = sheetToDxf(doc.template, { calibrateTextHeight: false })
+    const calibrated = sheetToDxf(doc.template, { calibrateTextHeight: true })
     expect(textEntityHeight(nominal, '机房设备布置平面图')).toBeCloseTo(5)
-    expect(textEntityHeight(calibrated, '机房设备布置平面图')).toBeCloseTo(5.6)
+    expect(textEntityHeight(calibrated, '机房设备布置平面图')).toBeCloseTo(5 * 0.6875)
     expect(textEntityHeight(nominal, 'DLS-RL-001')).toBeCloseTo(5)
-    expect(textEntityHeight(calibrated, 'DLS-RL-001')).toBeCloseTo(4)
+    expect(textEntityHeight(calibrated, 'DLS-RL-001')).toBeCloseTo(5 * 0.6875)
+    // 标签字高也走同一比例，避免中文标签在 CAD 里比正文还大
+    expect(textEntityHeight(calibrated, '名称')).toBeCloseTo(3.5 * 0.6875)
   })
 
   it('keeps JSON round-trip stable', () => {
