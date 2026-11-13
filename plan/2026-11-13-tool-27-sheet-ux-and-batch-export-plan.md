@@ -1,7 +1,7 @@
 # 工具 27 · 图框图签反馈修正、A3 加长图幅与多图幅导出计划
 
 > 状态：**已实施（2026-11-13）**；A3+1 / A3+1/2 仅横版
-> 分支：`feat/tool28-interactive`（仅提交 `sheet_template/**`、文档与 e2e，未混入 room_layout 未提交改动）
+> 分支：`feat/tool28-interactive`（仅提交 `sheet_template/**`、全局样式、工具元数据、文档与 e2e，未混入 room_layout 改动）
 > 日期：2026-11-13
 > 范围：`src/tools/sheet_template/**`、`e2e/sheet-template.spec.ts`、`public/docs/sheet_template/**`、`src/assets/main.css`、`src/tools/toolData.ts`、`src/tools/toolTaxonomy.ts`
 > 不改：`schemaVersion: 2` 主结构、图签 180×56 模型、JSON 字段语义；新增图幅枚举值与可选 `zone` 文字样式属于兼容扩展
