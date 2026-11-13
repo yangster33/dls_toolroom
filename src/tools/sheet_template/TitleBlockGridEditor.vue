@@ -401,9 +401,7 @@ function cellTypography(cell: GridCell) {
   const valueLines = valueText
     ? wrapText(valueText, valueFontMm, Math.max(1, cellWidth - 3), fontFamily)
     : []
-  const valueWidth = valueText
-    ? measureTextWidth(valueText, valueFontMm, fontFamily)
-    : 0
+  const valueWidth = valueText ? measureTextWidth(valueText, valueFontMm, fontFamily) : 0
   const inline =
     Boolean(cell.label) &&
     Boolean(valueText) &&

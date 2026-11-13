@@ -115,9 +115,7 @@ export function useSheetExport(options: SheetExportOptions) {
       batchSelection[row.size] = {
         landscape: current.size === row.size && current.orientation === 'landscape',
         portrait:
-          !row.landscapeOnly &&
-          current.size === row.size &&
-          current.orientation === 'portrait',
+          !row.landscapeOnly && current.size === row.size && current.orientation === 'portrait',
       }
     }
   }

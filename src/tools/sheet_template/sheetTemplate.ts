@@ -10,16 +10,7 @@
  * 常用 GB 风格模板；所有单元格坐标、字高、边距都可在模板中覆盖。
  */
 
-export type PaperSize =
-  | 'A0'
-  | 'A1'
-  | 'A2'
-  | 'A3'
-  | 'A4'
-  | 'A5'
-  | 'A3+1'
-  | 'A3+1/2'
-  | 'custom'
+export type PaperSize = 'A0' | 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A3+1' | 'A3+1/2' | 'custom'
 export type Orientation = 'landscape' | 'portrait'
 export type BindingEdge = 'left' | 'right'
 export type TextAlign = 'left' | 'center' | 'right'
