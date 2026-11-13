@@ -84,7 +84,7 @@ function stageForCheck(key: string): StageKey {
   return 'cables'
 }
 
-function checksToIssues(checks: SceneCheck[]): Issue[] {
+export function checksToIssues(checks: SceneCheck[]): Issue[] {
   return checks
     .filter((check) => !check.pass && check.severity !== 'info')
     .map((check) => ({

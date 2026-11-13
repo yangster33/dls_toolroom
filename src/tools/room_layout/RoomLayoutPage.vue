@@ -5,13 +5,28 @@
         <p class="rl-eyebrow">ROOM LAYOUT / INTERACTIVE</p>
         <h1 class="rl-title">{{ toolConfig?.name || '机房平面图生成' }}</h1>
         <p class="rl-subtitle">
-          画房间 → 布行带 → 放机柜 → 配设备 → 走线架 → 线缆校核。任何一步都能手工改，改完自动重算下游。
+          画房间 → 布行带 → 放机柜 → 配设备 → 走线架 → 线缆校核。任何一步都能手工改；手动模式下点“生成”再更新下游。
         </p>
       </div>
       <div class="rl-actions">
+        <div class="mode-switch" role="group" aria-label="生成模式">
+          <button
+            type="button"
+            :class="{ 'is-active': mode === 'manual' }"
+            @click="setMode('manual')"
+          >
+            手动生成
+          </button>
+          <button type="button" :class="{ 'is-active': mode === 'auto' }" @click="setMode('auto')">
+            自动接力
+          </button>
+        </div>
+        <button v-if="mode === 'manual'" class="btn btn-xs btn-primary" type="button" @click="generateAll">
+          生成全部
+        </button>
         <button class="btn btn-xs" type="button" :disabled="!canUndo" @click="undo">撤销</button>
         <button class="btn btn-xs" type="button" :disabled="!canRedo" @click="redo">重做</button>
-        <button class="btn btn-xs btn-primary" type="button" @click="optimize">优化未锁定</button>
+        <button class="btn btn-xs" type="button" @click="optimize">优化未锁定</button>
         <button class="btn btn-xs" type="button" @click="fileInput?.click()">导入</button>
         <button class="btn btn-xs" type="button" @click="exportSvg">SVG</button>
         <button class="btn btn-xs" type="button" @click="exportPng">PNG</button>
@@ -32,16 +47,49 @@
       <span>方案示意，需工程师按项目规范复核；默认规则为 GB 50174 / GB 51194 / GB 50311 常用值。</span>
     </div>
 
+    <div v-if="mode === 'manual'" class="manual-banner" :class="{ 'is-dirty': dirty }">
+      <span v-if="dirty">有未应用的修改；点阶段里的「生成」或「生成全部」后下游才更新。</span>
+      <span v-else-if="through === 0">手动模式：先画房间，再点「生成机柜列」。</span>
+      <span v-else>手动模式：已生成到「{{ generatedStageLabel }}」；继续编辑后点生成。</span>
+      <button class="btn btn-xs" type="button" @click="generateAll">生成全部</button>
+    </div>
+    <div v-else class="manual-banner is-auto">
+      自动接力：画布编辑会立即重算下游；手工项仍锁定。
+    </div>
+
     <div class="rl-grid">
       <aside class="rl-left">
         <section class="rl-card">
           <h2 class="rl-card-title">工作流</h2>
-          <StageRail :stage="stage" :scene="scene" @update:stage="goStage" />
+          <StageRail
+            :stage="stage"
+            :scene="scene"
+            :through="through"
+            :dirty="mode === 'manual' && dirty"
+            @update:stage="goStage"
+          />
         </section>
 
         <section class="rl-card">
           <h2 class="rl-card-title">{{ stageLabel }} · 操作</h2>
           <div class="stage-actions">
+            <button
+              v-if="mode === 'manual' && stage !== 'room'"
+              class="btn btn-xs btn-primary"
+              type="button"
+              @click="generateStage"
+            >
+              生成本步
+            </button>
+            <button
+              v-if="mode === 'manual'"
+              class="btn btn-xs stage-generate"
+              :class="{ 'btn-primary': stage === 'room' }"
+              type="button"
+              @click="generateNext"
+            >
+              {{ nextActionLabel }}
+            </button>
             <template v-if="stage === 'room'">
               <button class="btn btn-xs" type="button" @click="tool = 'draw-room'">画墙</button>
               <button class="btn btn-xs" type="button" @click="setRectPreset">矩形预设</button>
@@ -265,6 +313,7 @@
           v-model:show-labels="show.labels"
           v-model:show-trays="show.trays"
           v-model:show-cables="show.cables"
+          v-model:show-dimensions="show.dimensions"
           @fit="canvasRef?.fit()"
           @zoom-in="canvasRef?.zoomBy(1.25)"
           @zoom-out="canvasRef?.zoomBy(0.8)"
@@ -282,6 +331,8 @@
             :show-labels="show.labels"
             :show-trays="show.trays"
             :show-cables="show.cables"
+            :show-dimensions="show.dimensions"
+            :stale="mode === 'manual' && dirty"
             @select="selection = $event"
             @commit-outline="commitOutline"
             @commit-vertex="commitVertex"
@@ -409,6 +460,37 @@
           <p v-else class="rl-hint">在画布上单击设备、行带或走线架查看属性；拖顶点可修改房间轮廓。</p>
         </section>
 
+        <details class="rl-card rl-details">
+          <summary class="rl-card-title">房间顶点 / 边长</summary>
+          <div class="vertex-head">
+            <span>点</span><span>X</span><span>Y</span><span></span>
+          </div>
+          <div class="vertex-list">
+            <div v-for="(point, index) in doc.room.outline" :key="`v-${index}`" class="vertex-row">
+              <span class="vertex-name">P{{ index + 1 }}</span>
+              <input
+                class="input input-bordered input-xs"
+                type="number"
+                :value="point.x"
+                @change="updateVertex(index, 'x', $event)"
+              />
+              <input
+                class="input input-bordered input-xs"
+                type="number"
+                :value="point.y"
+                @change="updateVertex(index, 'y', $event)"
+              />
+              <button class="btn btn-xs btn-ghost" type="button" @click="deleteVertex(index)">删</button>
+            </div>
+          </div>
+          <div class="edge-list">
+            <span v-for="edge in roomEdges" :key="edge.key">
+              {{ edge.label }} <strong>{{ edge.length }}</strong>
+            </span>
+          </div>
+          <button class="btn btn-xs" type="button" @click="addVertex">加顶点</button>
+        </details>
+
         <section class="rl-card">
           <h2 class="rl-card-title">校核 / 问题</h2>
           <CheckPanel :checks="scene.checks" :issues="scene.issues" @locate="locate" />
@@ -457,14 +539,33 @@ import CanvasToolbar from './ui/CanvasToolbar.vue'
 import CheckPanel from './ui/CheckPanel.vue'
 
 const toolConfig = getToolById('room_layout')
-const { doc, scene, canUndo, canRedo, changedIds, lastChange, commit, update, undo, redo, reset, importDoc, exportDoc } =
-  useRoomLayoutDoc()
+const {
+  doc,
+  scene,
+  mode,
+  through,
+  dirty,
+  canUndo,
+  canRedo,
+  changedIds,
+  lastChange,
+  commit,
+  update,
+  undo,
+  redo,
+  reset,
+  generateTo,
+  generateAll,
+  setMode,
+  importDoc,
+  exportDoc,
+} = useRoomLayoutDoc()
 
 const stage = ref<StageKey>('room')
 const tool = ref<ToolMode>('select')
 const selection = ref<string | null>(null)
 const cursorWorld = ref<Point | null>(null)
-const show = reactive({ grid: true, labels: true, trays: true, cables: true })
+const show = reactive({ grid: true, labels: true, trays: true, cables: true, dimensions: true })
 const canvasRef = ref<{ fit: () => void; zoomBy: (factor: number) => void } | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const toast = ref('')
@@ -480,6 +581,40 @@ const STAGE_LABELS: Record<StageKey, string> = {
 }
 
 const stageLabel = computed(() => STAGE_LABELS[stage.value])
+
+const STAGE_SEQUENCE: StageKey[] = ['room', 'rows', 'cabinets', 'support', 'trays', 'cables']
+const NEXT_STAGE: Partial<Record<StageKey, { stage: StageKey; label: string }>> = {
+  room: { stage: 'rows', label: '生成机柜列' },
+  rows: { stage: 'cabinets', label: '生成机柜' },
+  cabinets: { stage: 'support', label: '生成配套' },
+  support: { stage: 'trays', label: '生成走线架' },
+  trays: { stage: 'cables', label: '生成线缆/校核' },
+  cables: { stage: 'cables', label: '重新校核' },
+}
+
+const nextActionLabel = computed(() => NEXT_STAGE[stage.value]?.label ?? '生成本步')
+const generatedStageLabel = computed(() => {
+  if (through.value <= 0) return '未生成'
+  return STAGE_LABELS[STAGE_SEQUENCE[Math.min(STAGE_SEQUENCE.length, through.value) - 1]!]
+})
+
+const roomEdges = computed(() => {
+  const outline = doc.value.room.outline
+  return outline.map((point, index) => {
+    const next = outline[(index + 1) % outline.length]!
+    const length = Math.hypot(next.x - point.x, next.y - point.y)
+    return {
+      key: `edge-${index}`,
+      label: `P${index + 1}→P${((index + 1) % outline.length) + 1}`,
+      length: formatLength(length),
+    }
+  })
+})
+
+function formatLength(value: number): string {
+  if (value >= 1000) return `${(value / 1000).toFixed(2)} m`
+  return `${Math.round(value)} mm`
+}
 
 type SelectedEntity =
   | { type: 'equipment'; item: SceneEquipment }
@@ -585,6 +720,17 @@ function goStage(next: StageKey): void {
   tool.value = 'select'
 }
 
+function generateStage(): void {
+  generateTo(stage.value)
+  notify(`已重新生成「${STAGE_LABELS[stage.value]}」；下游按需继续生成`)
+}
+
+function generateNext(): void {
+  const target = NEXT_STAGE[stage.value]?.stage ?? stage.value
+  generateTo(target)
+  notify(`已生成到「${STAGE_LABELS[target]}」；下游按需继续生成`)
+}
+
 function eventNumber(event: Event): number {
   return Number((event.target as HTMLInputElement).value)
 }
@@ -679,6 +825,27 @@ function deleteVertex(index: number): void {
     draft.room.outline.splice(index, 1)
   }, '删除顶点')
   notify('已删除顶点')
+}
+
+function updateVertex(index: number, axis: 'x' | 'y', event: Event): void {
+  const value = eventNumber(event)
+  if (!Number.isFinite(value)) return
+  update((draft) => {
+    const point = draft.room.outline[index]
+    if (point) point[axis] = value
+  }, '改顶点')
+}
+
+function addVertex(): void {
+  update((draft) => {
+    const outline = draft.room.outline
+    const last = outline[outline.length - 1]
+    const point = last
+      ? { x: last.x + 1000, y: last.y }
+      : { x: 0, y: 0 }
+    outline.push(point)
+  }, '加顶点')
+  notify('已在末尾追加顶点；可拖动或在顶点表里改坐标')
 }
 
 function commitMove(id: string, rect: Rect): void {
@@ -1172,6 +1339,7 @@ function autoRows(): void {
 function optimize(): void {
   const result = optimizeAuto(doc.value)
   commit(result.doc, '优化未锁定')
+  if (mode.value === 'manual') generateAll()
   notify(`优化完成：评分 ${result.before.toFixed(1)} → ${result.after.toFixed(1)}（手工项未移动）`)
 }
 
@@ -1323,7 +1491,56 @@ async function onFileChange(event: Event): Promise<void> {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
+  align-items: center;
   justify-content: flex-end;
+}
+
+.mode-switch {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.25rem;
+}
+
+.mode-switch button {
+  padding: 0.18rem 0.45rem;
+  font-size: 0.66rem;
+  color: var(--color-base-content);
+  background: var(--color-base-100);
+  border: 0;
+  cursor: pointer;
+}
+
+.mode-switch button.is-active {
+  color: var(--color-primary-content);
+  background: var(--color-primary);
+}
+
+.manual-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  padding: 0.32rem 0.55rem;
+  font-size: 0.68rem;
+  color: var(--color-base-content);
+  background: color-mix(in oklab, var(--color-info) 8%, var(--color-base-100));
+  border: 1px dashed var(--color-base-300);
+  border-radius: 0.3rem;
+}
+
+.manual-banner.is-dirty {
+  border-color: var(--color-warning);
+  background: color-mix(in oklab, var(--color-warning) 9%, var(--color-base-100));
+}
+
+.manual-banner.is-auto {
+  border-style: solid;
+  opacity: 0.85;
+}
+
+.manual-banner .btn {
+  margin-left: auto;
 }
 
 .hidden-input {
@@ -1451,6 +1668,47 @@ async function onFileChange(event: Event): Promise<void> {
   min-width: 5.5rem;
   text-align: right;
   opacity: 0.6;
+}
+
+.vertex-head,
+.vertex-row {
+  display: grid;
+  grid-template-columns: 2.1rem minmax(0, 1fr) minmax(0, 1fr) 2rem;
+  gap: 0.2rem;
+  align-items: center;
+}
+
+.vertex-head {
+  margin-bottom: 0.2rem;
+  font-size: 0.58rem;
+  color: var(--color-base-content);
+  opacity: 0.55;
+}
+
+.vertex-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.vertex-name {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  opacity: 0.7;
+}
+
+.vertex-row .btn {
+  padding: 0 0.2rem;
+}
+
+.edge-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.6rem;
+  margin-top: 0.35rem;
+  font-size: 0.62rem;
+  color: var(--color-base-content);
+  opacity: 0.7;
 }
 
 .selection-head {

@@ -20,6 +20,7 @@
         <label class="toggle"><input v-model="labels" type="checkbox" />标签</label>
         <label class="toggle"><input v-model="trays" type="checkbox" />走线架</label>
         <label class="toggle"><input v-model="cables" type="checkbox" />线缆</label>
+        <label class="toggle"><input v-model="dimensions" type="checkbox" />尺寸</label>
       </div>
 
       <div class="tool-group">
@@ -41,6 +42,7 @@ const props = defineProps<{
   showLabels: boolean
   showTrays: boolean
   showCables: boolean
+  showDimensions: boolean
 }>()
 
 const emit = defineEmits<{
@@ -49,6 +51,7 @@ const emit = defineEmits<{
   'update:showLabels': [value: boolean]
   'update:showTrays': [value: boolean]
   'update:showCables': [value: boolean]
+  'update:showDimensions': [value: boolean]
   fit: []
   'zoom-in': []
   'zoom-out': []
@@ -84,6 +87,10 @@ const trays = computed({
 const cables = computed({
   get: () => props.showCables,
   set: (value: boolean) => emit('update:showCables', value),
+})
+const dimensions = computed({
+  get: () => props.showDimensions,
+  set: (value: boolean) => emit('update:showDimensions', value),
 })
 </script>
 

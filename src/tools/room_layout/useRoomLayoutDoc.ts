@@ -1,17 +1,59 @@
 /**
- * 文档状态 + 全量重算 + 撤销/重做 + 本地持久化。
+ * 文档状态 + 手动生成/自动接力 + 撤销/重做 + 本地持久化。
  *
- * 所有修改都走 update/commit；自动项永远由 compute(doc) 派生。
+ * 手动模式（默认）：
+ * - 编辑只改当前文档，不自动重算下游；
+ * - 点“生成本步/生成全部”才把当前文档固化为 generatedDoc 并推进 through；
+ * - 显示 scene = 已生成的自动项 + 当前手工项（见 engine/view.ts）。
+ *
+ * 自动模式：保持旧的“编辑即全量重算”。
  */
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 import { STORAGE_KEY, cloneDoc, createDefaultDoc, normalizeDoc } from './model/doc'
 import { diffScene } from './model/diff'
 import { compute } from './engine/compute'
-import type { LayoutDoc, LayoutScene, SceneDiff } from './model/types'
+import { mergeScenes } from './engine/view'
+import { STAGE_ORDER, generatedThrough } from './model/stage'
+import type { LayoutDoc, LayoutScene, SceneDiff, StageKey } from './model/types'
+
+export type GenerationMode = 'manual' | 'auto'
+
+const UI_KEY = 'dls.room_layout.ui.v2'
+
+const STAGE_LABELS: Record<StageKey, string> = {
+  room: '房间',
+  rows: '机柜列',
+  cabinets: '机柜',
+  support: '配套',
+  trays: '走线架',
+  cables: '线缆/校核',
+}
 
 export interface ChangeSummary extends SceneDiff {
   label: string
   at: number
+}
+
+interface UiState {
+  mode: GenerationMode
+  through: number
+}
+
+function loadUi(): UiState {
+  try {
+    if (typeof localStorage === 'undefined') return { mode: 'manual', through: 1 }
+    const raw = localStorage.getItem(UI_KEY)
+    if (!raw) return { mode: 'manual', through: 1 }
+    const parsed = JSON.parse(raw) as Partial<UiState>
+    const mode: GenerationMode = parsed.mode === 'auto' ? 'auto' : 'manual'
+    const storedThrough = Math.max(
+      1,
+      Math.min(STAGE_ORDER.length, Math.round(parsed.through ?? 1)),
+    )
+    return { mode, through: mode === 'auto' ? STAGE_ORDER.length : storedThrough }
+  } catch {
+    return { mode: 'manual', through: 1 }
+  }
 }
 
 function loadDoc(): LayoutDoc {
@@ -67,14 +109,27 @@ function safeScene(doc: LayoutDoc): LayoutScene {
 }
 
 export function useRoomLayoutDoc() {
-  const doc = ref<LayoutDoc>(loadDoc())
+  const initialDoc = loadDoc()
+  const initialUi = loadUi()
+  const doc = ref<LayoutDoc>(initialDoc)
+  const generatedDoc = ref<LayoutDoc>(cloneDoc(initialDoc))
+  const mode = ref<GenerationMode>(initialUi.mode)
+  const through = ref(initialUi.through)
   const past = shallowRef<LayoutDoc[]>([])
   const future = shallowRef<LayoutDoc[]>([])
   const changedIds = ref<string[]>([])
   const lastChange = ref<ChangeSummary | null>(null)
-  const scene = computed(() => safeScene(doc.value))
   const canUndo = computed(() => past.value.length > 0)
   const canRedo = computed(() => future.value.length > 0)
+
+  const generatedScene = computed(() => safeScene(generatedDoc.value))
+  const draftScene = computed(() => safeScene(doc.value))
+  const scene = computed(() =>
+    mode.value === 'auto'
+      ? draftScene.value
+      : mergeScenes(doc.value, generatedScene.value, draftScene.value, through.value),
+  )
+  const dirty = computed(() => contentKey(doc.value) !== contentKey(generatedDoc.value))
 
   let changeTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -84,6 +139,15 @@ export function useRoomLayoutDoc() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
     } catch {
       // 浏览器禁用 localStorage 时静默降级为仅内存
+    }
+  }
+
+  function saveUi(): void {
+    try {
+      if (typeof localStorage === 'undefined') return
+      localStorage.setItem(UI_KEY, JSON.stringify({ mode: mode.value, through: through.value }))
+    } catch {
+      // 同上
     }
   }
 
@@ -119,6 +183,32 @@ export function useRoomLayoutDoc() {
     commit(draft, label)
   }
 
+  function generateTo(stage: StageKey): void {
+    const before = scene.value
+    generatedDoc.value = cloneDoc(doc.value)
+    through.value = generatedThrough(stage)
+    saveUi()
+    flashDiff(`生成${STAGE_LABELS[stage]}`, before, scene.value)
+  }
+
+  function generateAll(): void {
+    const before = scene.value
+    generatedDoc.value = cloneDoc(doc.value)
+    through.value = STAGE_ORDER.length
+    saveUi()
+    flashDiff('生成全部', before, scene.value)
+  }
+
+  function setMode(next: GenerationMode): void {
+    if (next === mode.value) return
+    const before = scene.value
+    mode.value = next
+    if (next === 'manual') generatedDoc.value = cloneDoc(doc.value)
+    through.value = STAGE_ORDER.length
+    saveUi()
+    flashDiff(next === 'auto' ? '切换自动接力' : '切换手动生成', before, scene.value)
+  }
+
   function undo(): void {
     const previous = past.value[past.value.length - 1]
     if (!previous) return
@@ -142,7 +232,16 @@ export function useRoomLayoutDoc() {
   }
 
   function reset(): void {
-    commit(createDefaultDoc(), '重置')
+    const next = createDefaultDoc()
+    const before = scene.value
+    past.value = [...past.value.slice(-99), cloneDoc(doc.value)]
+    future.value = []
+    doc.value = next
+    generatedDoc.value = cloneDoc(next)
+    through.value = mode.value === 'auto' ? STAGE_ORDER.length : 1
+    save(next)
+    saveUi()
+    flashDiff('重置', before, scene.value)
   }
 
   function importDoc(raw: unknown): boolean {
@@ -154,7 +253,16 @@ export function useRoomLayoutDoc() {
       if (!parsed || typeof parsed !== 'object') return false
       const candidate = parsed as Partial<LayoutDoc>
       if (!Array.isArray(candidate.room?.outline)) return false
-      commit(normalizeDoc(candidate as LayoutDoc), '导入')
+      const normalized = normalizeDoc(candidate as LayoutDoc)
+      const before = scene.value
+      past.value = [...past.value.slice(-99), cloneDoc(doc.value)]
+      future.value = []
+      doc.value = normalized
+      generatedDoc.value = cloneDoc(normalized)
+      through.value = STAGE_ORDER.length
+      save(normalized)
+      saveUi()
+      flashDiff('导入', before, scene.value)
       return true
     } catch {
       return false
@@ -172,6 +280,9 @@ export function useRoomLayoutDoc() {
   return {
     doc,
     scene,
+    mode,
+    through,
+    dirty,
     canUndo,
     canRedo,
     changedIds,
@@ -181,6 +292,9 @@ export function useRoomLayoutDoc() {
     undo,
     redo,
     reset,
+    generateTo,
+    generateAll,
+    setMode,
     importDoc,
     exportDoc,
   }

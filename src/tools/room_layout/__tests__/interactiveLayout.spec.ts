@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createDefaultDoc } from '../model/doc'
+import { createDefaultDoc, cloneDoc } from '../model/doc'
 import { compute } from '../engine/compute'
+import { mergeScenes } from '../engine/view'
 import { diffScene } from '../model/diff'
 import { optimizeAuto } from '../engine/optimizer'
 import { polygonSelfIntersects, rectInsidePolygon, rectsOverlap } from '../model/geom'
@@ -155,6 +156,67 @@ describe('交互式机房布局引擎', () => {
     )
     expect(refilled).toBe(false)
     expect(after.metrics.cabinetCount).toBe(before.metrics.cabinetCount - 1)
+  })
+
+  it('手动生成只显示已生成到阶段的自动项', () => {
+    const doc = createDefaultDoc()
+    const generated = compute(doc)
+    const draft = compute(doc)
+
+    const roomOnly = mergeScenes(doc, generated, draft, 0)
+    expect(roomOnly.rows).toHaveLength(0)
+    expect(roomOnly.equipment).toHaveLength(0)
+
+    const rowsOnly = mergeScenes(doc, generated, draft, 2)
+    expect(rowsOnly.rows.length).toBeGreaterThan(0)
+    expect(rowsOnly.equipment.filter((item) => item.kind === 'cabinet')).toHaveLength(0)
+
+    const cabinets = mergeScenes(doc, generated, draft, 3)
+    expect(cabinets.metrics.cabinetCount).toBe(22)
+    expect(cabinets.metrics.targetCabinets).toBe(22)
+  })
+
+  it('手动模式下改房间不会移动已生成的自动行带', () => {
+    const doc = createDefaultDoc()
+    const generated = compute(doc)
+    const draftDoc = cloneDoc(doc)
+    draftDoc.room.outline = [
+      { x: 0, y: 0 },
+      { x: 9000, y: 0 },
+      { x: 9000, y: 7000 },
+      { x: 0, y: 7000 },
+    ]
+    const draft = compute(draftDoc)
+    const merged = mergeScenes(draftDoc, generated, draft, 6)
+    expect(merged.outline).toEqual(draftDoc.room.outline)
+    expect(merged.rows.map((row) => [row.x, row.y, row.length])).toEqual(
+      generated.rows.map((row) => [row.x, row.y, row.length]),
+    )
+  })
+
+  it('手动项覆盖同位置的自动项', () => {
+    const doc = createDefaultDoc()
+    const generated = compute(doc)
+    const cabinet = generated.equipment.find((item) => item.kind === 'cabinet')!
+    const pinned = cloneDoc(doc)
+    pinned.items.push({
+      id: 'man-merge',
+      kind: 'cabinet',
+      rect: { ...cabinet.rect },
+      label: 'M-99',
+      rowId: cabinet.rowId,
+      locked: true,
+    })
+    const draft = compute(pinned)
+    const merged = mergeScenes(pinned, generated, draft, 3)
+    expect(merged.equipment.some((item) => item.id === 'man-merge')).toBe(true)
+    const overlapping = merged.equipment.filter(
+      (item) =>
+        item.kind === 'cabinet' &&
+        item.rect.x === cabinet.rect.x &&
+        item.rect.y === cabinet.rect.y,
+    )
+    expect(overlapping).toHaveLength(1)
   })
 
   it('scene diff 能识别新增与删除', () => {

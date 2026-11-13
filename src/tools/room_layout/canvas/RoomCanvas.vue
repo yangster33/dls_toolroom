@@ -58,6 +58,115 @@
         vector-effect="non-scaling-stroke"
       />
 
+      <g v-if="showDimensions" id="layer-dimensions" pointer-events="none">
+        <g v-for="edge in wallDimensions" :key="edge.key">
+          <line
+            :x1="edge.start.x"
+            :y1="edge.start.y"
+            :x2="edge.end.x"
+            :y2="edge.end.y"
+            class="dim-line"
+            vector-effect="non-scaling-stroke"
+          />
+          <line
+            :x1="edge.tickStart.x"
+            :y1="edge.tickStart.y"
+            :x2="edge.tickEnd.x"
+            :y2="edge.tickEnd.y"
+            class="dim-line"
+            vector-effect="non-scaling-stroke"
+          />
+          <line
+            :x1="edge.endTickStart.x"
+            :y1="edge.endTickStart.y"
+            :x2="edge.endTickEnd.x"
+            :y2="edge.endTickEnd.y"
+            class="dim-line"
+            vector-effect="non-scaling-stroke"
+          />
+          <text
+            :x="edge.text.x"
+            :y="edge.text.y"
+            :transform="edge.transform"
+            class="dim-text"
+            text-anchor="middle"
+            dominant-baseline="middle"
+          >
+            {{ edge.label }}
+          </text>
+        </g>
+
+        <g v-if="!isRectangle" id="overall-dimensions">
+          <line
+            :x1="overall.widthLine.x1"
+            :y1="overall.widthLine.y1"
+            :x2="overall.widthLine.x2"
+            :y2="overall.widthLine.y2"
+            class="dim-line is-major"
+            vector-effect="non-scaling-stroke"
+          />
+          <text
+            :x="overall.widthText.x"
+            :y="overall.widthText.y"
+            class="dim-text is-major"
+            text-anchor="middle"
+          >
+            {{ overall.widthLabel }}
+          </text>
+          <line
+            :x1="overall.depthLine.x1"
+            :y1="overall.depthLine.y1"
+            :x2="overall.depthLine.x2"
+            :y2="overall.depthLine.y2"
+            class="dim-line is-major"
+            vector-effect="non-scaling-stroke"
+          />
+          <text
+            :x="overall.depthText.x"
+            :y="overall.depthText.y"
+            :transform="overall.depthTransform"
+            class="dim-text is-major"
+            text-anchor="middle"
+          >
+            {{ overall.depthLabel }}
+          </text>
+        </g>
+
+        <g id="scale-bar">
+          <line
+            :x1="scaleBar.x1"
+            :y1="scaleBar.y1"
+            :x2="scaleBar.x2"
+            :y2="scaleBar.y1"
+            class="scale-line"
+            vector-effect="non-scaling-stroke"
+          />
+          <line
+            :x1="scaleBar.x1"
+            :y1="scaleBar.y1 - 80"
+            :x2="scaleBar.x1"
+            :y2="scaleBar.y1 + 80"
+            class="scale-line"
+            vector-effect="non-scaling-stroke"
+          />
+          <line
+            :x1="scaleBar.x2"
+            :y1="scaleBar.y1 - 80"
+            :x2="scaleBar.x2"
+            :y2="scaleBar.y1 + 80"
+            class="scale-line"
+            vector-effect="non-scaling-stroke"
+          />
+          <text
+            :x="scaleBar.x1"
+            :y="scaleBar.y1 - 130"
+            class="dim-text is-scale"
+          >
+            {{ scaleBar.label }}
+          </text>
+        </g>
+      </g>
+
       <g id="layer-keepouts">
         <g
           v-for="item in keepouts"
@@ -91,7 +200,10 @@
           v-for="row in scene.rows"
           :key="row.id"
           :data-id="row.id"
-          :class="['row-band', { 'is-selected': row.id === selection }]"
+          :class="[
+            'row-band',
+            { 'is-selected': row.id === selection, 'is-stale': stale && row.origin === 'auto' },
+          ]"
         >
           <rect
             :x="row.x"
@@ -149,6 +261,7 @@
               'is-selected': item.id === selection,
               'is-changed': changedIds.includes(item.id),
               'is-outside': outsideIds.has(item.id),
+              'is-stale': stale && item.origin === 'auto',
             },
           ]"
         >
@@ -196,7 +309,11 @@
           v-for="tray in scene.trays"
           :key="tray.id"
           :data-id="tray.id"
-          :class="['tray', `tray-${tray.role}`, { 'is-selected': tray.id === selection }]"
+          :class="[
+            'tray',
+            `tray-${tray.role}`,
+            { 'is-selected': tray.id === selection, 'is-stale': stale && tray.origin === 'auto' },
+          ]"
         >
           <polyline
             :points="pointsAttr(tray.points)"
@@ -266,6 +383,17 @@
           fill="none"
           vector-effect="non-scaling-stroke"
         />
+        <text
+          v-if="draftSegment"
+          :x="draftSegment.text.x"
+          :y="draftSegment.text.y"
+          :transform="draftSegment.transform"
+          class="dim-text live"
+          text-anchor="middle"
+          dominant-baseline="middle"
+        >
+          {{ draftSegment.label }} · {{ draftSegment.angle }}
+        </text>
         <circle
           v-for="(point, index) in draftOutline"
           :key="`draft-${index}`"
@@ -279,7 +407,9 @@
     </svg>
 
     <div class="canvas-hint">
-      <span v-if="tool === 'draw-room'">单击加点，点回起点 / 双击 / Enter 闭合，Esc 取消</span>
+      <span v-if="tool === 'draw-room'">
+        单击加点，默认正交；按住 Shift 画任意角度；点回起点 / 双击 / Enter 闭合；Backspace 退一点
+      </span>
       <span v-else-if="tool === 'draw-tray'">单击画主干，双击 / Enter 结束，Esc 取消</span>
       <span v-else-if="tool.startsWith('place-')">在画布上单击放置；选择工具可拖动已放置项</span>
       <span v-else-if="stage === 'room'">拖动顶点改轮廓；双击顶点删除，双击墙边插点；滚轮缩放</span>
@@ -311,6 +441,8 @@ const props = defineProps<{
   showLabels: boolean
   showTrays: boolean
   showCables: boolean
+  showDimensions: boolean
+  stale: boolean
 }>()
 
 const emit = defineEmits<{
@@ -440,6 +572,114 @@ const activeVertexIndex = computed(() =>
   drag.value?.type === 'vertex' ? drag.value.index : -1,
 )
 
+function formatLength(value: number): string {
+  if (value >= 1000) return `${(value / 1000).toFixed(2)} m`
+  return `${Math.round(value)} mm`
+}
+
+const isRectangle = computed(() => {
+  const outline = props.doc.room.outline
+  if (outline.length !== 4) return false
+  return outline.every((point, index) => {
+    const next = outline[(index + 1) % outline.length]!
+    return Math.abs(point.x - next.x) < 1 || Math.abs(point.y - next.y) < 1
+  })
+})
+
+const wallDimensions = computed(() => {
+  const outline = props.doc.room.outline
+  if (outline.length < 2) return []
+  const centroid = {
+    x: outline.reduce((sum, point) => sum + point.x, 0) / outline.length,
+    y: outline.reduce((sum, point) => sum + point.y, 0) / outline.length,
+  }
+  return outline.map((startPoint, index) => {
+    const endPoint = outline[(index + 1) % outline.length]!
+    const dx = endPoint.x - startPoint.x
+    const dy = endPoint.y - startPoint.y
+    const length = Math.hypot(dx, dy)
+    const mid = { x: (startPoint.x + endPoint.x) / 2, y: (startPoint.y + endPoint.y) / 2 }
+    let nx = dy / (length || 1)
+    let ny = -dx / (length || 1)
+    if ((mid.x - centroid.x) * nx + (mid.y - centroid.y) * ny < 0) {
+      nx = -nx
+      ny = -ny
+    }
+    const offset = 240
+    const start = { x: startPoint.x + nx * offset, y: startPoint.y + ny * offset }
+    const end = { x: endPoint.x + nx * offset, y: endPoint.y + ny * offset }
+    const tick = 90
+    const text = { x: mid.x + nx * (offset + 220), y: mid.y + ny * (offset + 220) }
+    let angle = (Math.atan2(dy, dx) * 180) / Math.PI
+    if (angle > 90 || angle < -90) angle += 180
+    return {
+      key: `dim-${index}`,
+      start,
+      end,
+      tickStart: { x: start.x - nx * tick, y: start.y - ny * tick },
+      tickEnd: { x: start.x + nx * tick, y: start.y + ny * tick },
+      endTickStart: { x: end.x - nx * tick, y: end.y - ny * tick },
+      endTickEnd: { x: end.x + nx * tick, y: end.y + ny * tick },
+      text,
+      transform: `rotate(${angle.toFixed(1)} ${text.x} ${text.y})`,
+      label: formatLength(length),
+    }
+  })
+})
+
+const overall = computed(() => {
+  const bbox = props.scene.bbox
+  const width = Math.max(1, bbox.width)
+  const height = Math.max(1, bbox.height)
+  const topY = bbox.minY - 500
+  const leftX = bbox.minX - 500
+  const widthText = { x: bbox.minX + width / 2, y: topY - 100 }
+  const depthText = { x: leftX - 100, y: bbox.minY + height / 2 }
+  return {
+    widthLine: { x1: bbox.minX, y1: topY, x2: bbox.maxX, y2: topY },
+    widthText,
+    widthLabel: formatLength(width),
+    depthLine: { x1: leftX, y1: bbox.minY, x2: leftX, y2: bbox.maxY },
+    depthText,
+    depthTransform: `rotate(-90 ${depthText.x} ${depthText.y})`,
+    depthLabel: formatLength(height),
+  }
+})
+
+const scaleBar = computed(() => {
+  const rect = viewRect.value
+  const candidates = [500, 1000, 2000, 5000, 10000, 20000, 50000]
+  const target = rect.w / 8
+  const length = candidates.reduce((best, candidate) =>
+    Math.abs(candidate - target) < Math.abs(best - target) ? candidate : best,
+  )
+  const x1 = rect.x + rect.w * 0.03
+  const y1 = rect.y + rect.h * 0.95
+  return { x1, y1, x2: x1 + length, label: formatLength(length) }
+})
+
+const draftSegment = computed(() => {
+  if (props.tool !== 'draw-room') return null
+  const last = draftOutline.value[draftOutline.value.length - 1]
+  if (!last || !hoverPoint.value) return null
+  const dx = hoverPoint.value.x - last.x
+  const dy = hoverPoint.value.y - last.y
+  const length = Math.hypot(dx, dy)
+  if (length < 1) return null
+  const mid = { x: (last.x + hoverPoint.value.x) / 2, y: (last.y + hoverPoint.value.y) / 2 }
+  const nx = dy / length
+  const ny = -dx / length
+  const text = { x: mid.x + nx * 260, y: mid.y + ny * 260 }
+  let angle = (Math.atan2(dy, dx) * 180) / Math.PI
+  if (angle > 90 || angle < -90) angle += 180
+  return {
+    text,
+    transform: `rotate(${angle.toFixed(1)} ${text.x} ${text.y})`,
+    label: formatLength(length),
+    angle: `${Math.abs(Math.round((Math.atan2(dy, dx) * 180) / Math.PI))}°`,
+  }
+})
+
 const selectedRect = computed<Rect | null>(() => {
   if (!props.selection) return null
   if (drag.value?.type === 'item' && drag.value.id === props.selection) {
@@ -535,6 +775,14 @@ function nearestEdge(point: Point): { index: number; point: Point; distance: num
   return best
 }
 
+function constrainDraftPoint(point: Point, free: boolean): Point {
+  const last = draftOutline.value[draftOutline.value.length - 1]
+  if (!last || free) return point
+  const dx = Math.abs(point.x - last.x)
+  const dy = Math.abs(point.y - last.y)
+  return dx >= dy ? { x: point.x, y: last.y } : { x: last.x, y: point.y }
+}
+
 function isNearFirst(point: Point): boolean {
   const first = draftOutline.value[0]
   if (!first) return false
@@ -614,9 +862,11 @@ function onPointerDown(event: PointerEvent): void {
     return
   }
 
-  const point = snap(worldFromEvent(event), event)
+  const rawPoint = snap(worldFromEvent(event), event)
+  const point =
+    props.tool === 'draw-room' ? constrainDraftPoint(rawPoint, event.shiftKey) : rawPoint
   if (props.tool === 'draw-room') {
-    if (draftOutline.value.length >= 3 && isNearFirst(point)) {
+    if (draftOutline.value.length >= 3 && isNearFirst(rawPoint)) {
       closeOutline()
       return
     }
@@ -636,8 +886,12 @@ function onPointerDown(event: PointerEvent): void {
 
 function onPointerMove(event: PointerEvent): void {
   const world = worldFromEvent(event)
-  emit('cursor', world)
-  hoverPoint.value = world
+  const preview =
+    props.tool === 'draw-room' && draftOutline.value.length
+      ? constrainDraftPoint(snap(world, event), event.shiftKey)
+      : world
+  emit('cursor', preview)
+  hoverPoint.value = preview
   const state = drag.value
   if (!state) return
 
@@ -744,6 +998,11 @@ function onKeyDown(event: KeyboardEvent): void {
     if (props.tool === 'draw-tray') closeTray()
     return
   }
+  if (event.key === 'Backspace' && props.tool === 'draw-room' && draftOutline.value.length) {
+    draftOutline.value = draftOutline.value.slice(0, -1)
+    event.preventDefault()
+    return
+  }
   if (event.key === 'Delete' || event.key === 'Backspace') {
     emit('delete-selection')
   }
@@ -824,6 +1083,49 @@ defineExpose({ fit, zoomBy })
   stroke-width: 2.5;
 }
 
+.dim-line {
+  stroke: #64748b;
+  stroke-width: 0.8;
+  opacity: 0.8;
+}
+
+.dim-line.is-major {
+  stroke: #334155;
+  stroke-width: 1;
+  opacity: 0.9;
+}
+
+.dim-text {
+  font-size: 240px;
+  font-weight: 600;
+  fill: #475569;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 56px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.dim-text.is-major {
+  font-size: 280px;
+  fill: #1f2937;
+}
+
+.dim-text.live {
+  fill: #2563eb;
+}
+
+.dim-text.is-scale {
+  font-size: 220px;
+  fill: #334155;
+}
+
+.scale-line {
+  stroke: #334155;
+  stroke-width: 1.2;
+  opacity: 0.85;
+}
+
 .keepout-rect {
   fill: #f3f4f6;
   stroke: #9ca3af;
@@ -884,6 +1186,12 @@ defineExpose({ fit, zoomBy })
 .equipment-rect {
   stroke: #374151;
   stroke-width: 1.1;
+}
+
+.row-band.is-stale,
+.equipment.is-stale,
+.tray.is-stale {
+  opacity: 0.5;
 }
 
 .equipment.is-locked .equipment-rect {

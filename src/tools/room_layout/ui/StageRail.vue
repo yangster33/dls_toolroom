@@ -1,17 +1,26 @@
 <template>
   <nav class="stage-rail" aria-label="布局阶段">
     <button
-      v-for="item in stages"
+      v-for="(item, index) in stages"
       :key="item.key"
       type="button"
       class="stage-item"
-      :class="{ 'is-active': item.key === stage, 'has-error': errorCount(item.key) > 0 }"
+      :class="{
+        'is-active': item.key === stage,
+        'has-error': errorCount(item.key) > 0,
+        'is-pending': index >= through,
+        'is-stale': dirty && index < through,
+      }"
       @click="emit('update:stage', item.key)"
     >
       <span class="stage-no">{{ item.no }}</span>
       <span class="stage-body">
         <span class="stage-label">{{ item.label }}</span>
-        <span class="stage-meta">{{ metaFor(item.key) }}</span>
+        <span class="stage-meta">
+          {{ metaFor(item.key) }}
+          <em v-if="index >= through" class="stage-state">待生成</em>
+          <em v-else-if="dirty" class="stage-state is-dirty">待更新</em>
+        </span>
       </span>
       <span v-if="issueCount(item.key)" class="stage-badge">{{ issueCount(item.key) }}</span>
     </button>
@@ -24,6 +33,8 @@ import type { LayoutScene, StageKey } from '../model/types'
 const props = defineProps<{
   stage: StageKey
   scene: LayoutScene
+  through: number
+  dirty: boolean
 }>()
 
 const emit = defineEmits<{
@@ -92,6 +103,22 @@ function metaFor(key: StageKey): string {
 
 .stage-item:hover {
   background: var(--color-base-200);
+}
+
+.stage-item.is-pending {
+  opacity: 0.62;
+}
+
+.stage-state {
+  margin-left: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  font-style: normal;
+  color: var(--color-warning);
+}
+
+.stage-state.is-dirty {
+  color: var(--color-warning);
 }
 
 .stage-item.is-active {
