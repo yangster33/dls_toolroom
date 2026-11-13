@@ -19,11 +19,23 @@ import { isGroupVisible, type ViewState } from './sheetView'
 
 const FRAME_LAYER = 'SHEET-FRAME'
 const TITLE_LAYER = 'SHEET-TITLE'
-const TEXT_LAYER = 'SHEET-TEXT'
 const STYLE_TITLE = 'SHEET-TITLE'
 const STYLE_BODY = 'SHEET-BODY'
 const FRAME_BLOCK = 'SHEET-FRAME-BLOCK'
 const TITLE_BLOCK = 'SHEET-TITLE-BLOCK'
+
+const PAPER_LAYER_SLUG: Record<string, string> = {
+  'A3+1/2': 'A3-1-2',
+  'A3+1': 'A3-1',
+}
+
+/** 批量导出时，每个图框单独一层，方便在 CAD 里按图幅开关。 */
+export function frameLayerFor(template: SheetTemplate): string {
+  const size = template.paper.size
+  const slug = PAPER_LAYER_SLUG[size] ?? size.toUpperCase()
+  const orientation = template.paper.orientation === 'landscape' ? 'H' : 'V'
+  return `SHEET-FRAME-${slug}-${orientation}`
+}
 
 function belongsToTitleBlock(group: string | undefined): boolean {
   return Boolean(group?.startsWith('titleBlock'))
@@ -91,7 +103,6 @@ export function sheetToDxf(template: SheetTemplate, options: DxfRenderOptions = 
 
   dxf.addLayer(FRAME_LAYER, 7, 'Continuous')
   dxf.addLayer(TITLE_LAYER, 7, 'Continuous')
-  dxf.addLayer(TEXT_LAYER, 7, 'Continuous')
   dxf.addLType('DASHED', '__ __ __', [4, -2])
 
   const titleStyle = dxf.tables.addStyle(STYLE_TITLE)
@@ -125,7 +136,7 @@ export function sheetToDxf(template: SheetTemplate, options: DxfRenderOptions = 
       dxfTextHeight(text, options),
       text.text,
       {
-        layerName: TEXT_LAYER,
+        layerName: insideTitle ? TITLE_LAYER : FRAME_LAYER,
         colorNumber: aciColor(text.color),
         horizontalAlignment: horizontalAlignment(text),
         verticalAlignment: verticalAlignment(text),
@@ -138,6 +149,92 @@ export function sheetToDxf(template: SheetTemplate, options: DxfRenderOptions = 
   // 业内习惯：图纸空间只放“图框”“图签”两个块引用
   dxf.addInsert(FRAME_BLOCK, point3d(0, 0, 0))
   dxf.addInsert(TITLE_BLOCK, point3d(0, 0, 0))
+
+  return dxf.stringify()
+}
+
+export interface DxfBatchOptions extends DxfRenderOptions {
+  /** 图幅间距，mm，默认 20 */
+  gap?: number
+}
+
+/**
+ * 多图幅并排导出：一张 DXF 内从左到右排列全部图框。
+ * - 每张纸的图框/分区放独立图层 `SHEET-FRAME-<幅面>-<H/V>`；
+ * - 所有图签的线、边框、文字统一放 `SHEET-TITLE`；
+ * - 底边对齐，图幅间距固定，便于在 CAD 里整体查看。
+ */
+export function sheetToDxfMulti(
+  templates: SheetTemplate[],
+  options: DxfBatchOptions = {},
+): string {
+  if (!templates.length) throw new Error('至少选择一个图幅')
+  const gap = Math.max(0, options.gap ?? 20)
+  const sheets = templates.map((template) => ({
+    template,
+    layout: buildSheetLayout(template),
+    layerName: frameLayerFor(template),
+  }))
+  const totalWidth =
+    sheets.reduce((sum, sheet) => sum + sheet.layout.paper.w, 0) + gap * (sheets.length - 1)
+  const maxHeight = Math.max(...sheets.map((sheet) => sheet.layout.paper.h))
+
+  const dxf = new DxfWriter()
+  dxf.setUnits(Units.Millimeters)
+  dxf.setVariable('$EXTMIN', { 10: 0, 20: 0, 30: 0 })
+  dxf.setVariable('$EXTMAX', { 10: totalWidth, 20: maxHeight, 30: 0 })
+  dxf.addLType('DASHED', '__ __ __', [4, -2])
+  dxf.addLayer(TITLE_LAYER, 7, 'Continuous')
+
+  const titleStyle = dxf.tables.addStyle(STYLE_TITLE)
+  titleStyle.fontFileName = 'simhei.ttf'
+  titleStyle.widthFactor = 1
+  const bodyStyle = dxf.tables.addStyle(STYLE_BODY)
+  bodyStyle.fontFileName = 'simhei.ttf'
+  bodyStyle.widthFactor = 1
+
+  const addedLayers = new Set<string>([TITLE_LAYER])
+  let offsetX = 0
+
+  for (const sheet of sheets) {
+    const { template, layout, layerName } = sheet
+    if (!addedLayers.has(layerName)) {
+      dxf.addLayer(layerName, 7, 'Continuous')
+      addedLayers.add(layerName)
+    }
+    const flipY = (y: number): number => layout.paper.h - y
+    for (const line of layout.lines) {
+      if (!isGroupVisible(options.viewState, line.group)) continue
+      const isTitle = belongsToTitleBlock(line.group)
+      dxf.addLine(
+        point3d(offsetX + line.x1, flipY(line.y1)),
+        point3d(offsetX + line.x2, flipY(line.y2)),
+        {
+          layerName: isTitle ? TITLE_LAYER : layerName,
+          lineType: line.dash ? 'DASHED' : 'Continuous',
+          colorNumber: aciColor(line.color),
+        },
+      )
+    }
+    for (const text of layout.texts) {
+      if (!isGroupVisible(options.viewState, text.group)) continue
+      const isTitle = belongsToTitleBlock(text.group)
+      const entity = dxf.addText(
+        point3d(offsetX + text.x, flipY(text.y)),
+        dxfTextHeight(text, options),
+        text.text,
+        {
+          layerName: isTitle ? TITLE_LAYER : layerName,
+          colorNumber: aciColor(text.color),
+          horizontalAlignment: horizontalAlignment(text),
+          verticalAlignment: verticalAlignment(text),
+          secondAlignmentPoint: point3d(offsetX + text.x, flipY(text.y)),
+        },
+      )
+      entity.textStyle = text.bold || text.fontSize >= 7 ? STYLE_TITLE : STYLE_BODY
+    }
+    offsetX += layout.paper.w + gap
+  }
 
   return dxf.stringify()
 }

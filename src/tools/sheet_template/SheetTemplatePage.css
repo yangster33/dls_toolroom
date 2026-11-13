@@ -422,6 +422,64 @@
   gap: 6px;
   align-items: center;
 }
+.batch-export {
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in oklab, var(--color-base-300) 65%, transparent);
+}
+.batch-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: color-mix(in oklab, var(--color-base-content) 62%, transparent);
+}
+.batch-table {
+  width: 100%;
+  margin-bottom: 6px;
+  border-collapse: collapse;
+  font-size: 10px;
+  color: color-mix(in oklab, var(--color-base-content) 68%, transparent);
+}
+.batch-table th,
+.batch-table td {
+  padding: 3px 4px;
+  text-align: center;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-base-300) 55%, transparent);
+}
+.batch-table th:first-child,
+.batch-table td:first-child {
+  text-align: left;
+}
+.batch-table input {
+  width: 13px;
+  height: 13px;
+  accent-color: var(--color-primary);
+}
+.batch-toolbar {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+.batch-export .compact-field {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+}
+.batch-export .compact-field select {
+  height: 25px;
+  padding: 0 6px;
+  border: 1px solid var(--color-base-300);
+  border-radius: 6px;
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+  font-family: inherit;
+  font-size: 10px;
+}
 .hidden-file {
   display: none;
 }

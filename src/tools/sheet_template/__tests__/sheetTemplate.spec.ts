@@ -25,7 +25,7 @@ import {
   viewGroupsFor,
   VIEW_TREE,
 } from '../sheetView'
-import { sheetToDxf } from '../sheetDxf'
+import { sheetToDxf, sheetToDxfMulti, frameLayerFor } from '../sheetDxf'
 import { SHEET_TEMPLATE_SCHEMA } from '../sheetTemplateSchema'
 
 function textEntityY(dxf: string, text: string): number | null {
@@ -340,10 +340,26 @@ describe('exports', () => {
     expect(dxf).toContain('SHEET-FRAME-BLOCK')
     expect(dxf).toContain('SHEET-TITLE-BLOCK')
     expect(dxf).toContain('SHEET-FRAME')
-    expect(dxf).toContain('SHEET-TEXT')
+    expect(dxf).not.toContain('SHEET-TEXT')
     expect(dxf).toContain('LINE')
     expect(dxf).toContain('TEXT')
     expect((dxf.match(/^INSERT$/gm) ?? []).length).toBe(2)
+    expect(dxf).toContain('EOF')
+  })
+
+  it('exports multiple sheets with per-frame layers and one title layer', () => {
+    const templates = [
+      createTemplate('gb', 'A2', 'landscape'),
+      createTemplate('gb', 'A3+1/2', 'landscape'),
+    ]
+    const dxf = sheetToDxfMulti(templates, { gap: 20 })
+    expect(frameLayerFor(templates[0]!)).toBe('SHEET-FRAME-A2-H')
+    expect(frameLayerFor(templates[1]!)).toBe('SHEET-FRAME-A3-1-2-H')
+    expect(dxf).toContain('SHEET-FRAME-A2-H')
+    expect(dxf).toContain('SHEET-FRAME-A3-1-2-H')
+    expect(dxf).toContain('SHEET-TITLE')
+    expect(dxf).not.toContain('SHEET-TEXT')
+    expect(dxf).not.toContain('SHEET-FRAME-BLOCK')
     expect(dxf).toContain('EOF')
   })
 
@@ -388,6 +404,14 @@ describe('exports', () => {
     const validate = ajv.compile(SHEET_TEMPLATE_SCHEMA as object)
     const doc = createDefaultDocument('gb')
     expect(validate(doc)).toBe(true)
+    const extended = createDefaultDocument('gb')
+    extended.template.paper = {
+      size: 'A3+1',
+      orientation: 'landscape',
+      width: 840,
+      height: 297,
+    }
+    expect(validate(extended)).toBe(true)
     expect(validate({ ...doc, values: { projectName: '旧字段' } })).toBe(false)
     expect(validate({ ...doc, schemaVersion: 1 })).toBe(false)
   })

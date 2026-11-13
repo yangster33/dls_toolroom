@@ -871,6 +871,63 @@
                 CAD 的 TEXT 字高按大写字母高度解释；默认按 0.69 换算，使 DXF 与预览的视觉字高一致。仍不一致时可微调倍率。
               </p>
             </div>
+
+            <div class="batch-export">
+              <div class="batch-head">
+                <span>多图幅导出</span>
+                <span class="panel-hint">{{ batchJobCount }} 个图幅</span>
+              </div>
+              <table class="batch-table">
+                <thead>
+                  <tr>
+                    <th>图幅</th>
+                    <th>横版</th>
+                    <th>竖版</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in batchPaperRows" :key="row.size">
+                    <td>{{ row.size }}</td>
+                    <td>
+                      <input v-model="batchSelection[row.size].landscape" type="checkbox" />
+                    </td>
+                    <td>
+                      <input
+                        v-model="batchSelection[row.size].portrait"
+                        type="checkbox"
+                        :disabled="row.landscapeOnly"
+                        :title="row.landscapeOnly ? 'A3+1 / A3+1/2 只有横版' : '竖版'"
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="batch-toolbar">
+                <button type="button" class="mini-btn" @click="selectAllBatch('landscape')">
+                  全选横版
+                </button>
+                <button type="button" class="mini-btn" @click="selectAllBatch('portrait')">
+                  全选竖版
+                </button>
+                <button type="button" class="mini-btn" @click="clearBatch">清空</button>
+              </div>
+              <label class="field compact-field">
+                <span>输出</span>
+                <select v-model="batchOutputMode">
+                  <option value="single">单个 DXF（并排）</option>
+                  <option value="zip">ZIP（每图幅一个 DXF）</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                class="btn btn-sm btn-primary wide"
+                :disabled="!batchJobCount"
+                @click="exportBatch"
+              >
+                导出 {{ batchJobCount }} 个图幅
+              </button>
+              <p v-if="batchScaleNotes.length" class="hint">{{ batchScaleNotes.join('；') }}</p>
+            </div>
           </div>
         </section>
       </aside>
@@ -1037,6 +1094,14 @@ const {
   fileInputRef,
   dxfCalibrate,
   dxfTextScale,
+  batchSelection,
+  batchPaperRows,
+  batchJobCount,
+  batchScaleNotes,
+  batchOutputMode,
+  selectAllBatch,
+  clearBatch,
+  exportBatch,
   exportJson,
   exportDxf,
   triggerImport,
