@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "bundleId": "20261113-140000-80efd2",
+  "contentHash": "80efd2afd0a174615154e29d0193eafa20914a315caddd4bbac3371f64c09e6e",
+  "ruleset": "2026-11-13.1",
+  "generatedAt": "2026-11-13T14:01:00+08:00",
+  "source": {
+    "file": "standards.jsonl",
+    "sha256": "5aa9450262e28613b160994726ef000b237ebdc912af5d5b4cc5aa781fa5c82f",
+    "records": 10144,
+    "gapsTotal": 330
+  },
+  "records": 10140,
+  "counts": {
+    "withTags": 9340,
+    "review": 2717,
+    "noTags": 800,
+    "statuses": {
+      "作废": 2039,
+      "现行": 7907,
+      "废止": 58,
+      "被代替": 76,
+      "未生效": 28,
+      "未知": 32
+    },
+    "levels": {
+      "团体标准": 499,
+      "国家标准": 469,
+      "行业标准": 9172
+    },
+    "natures": {
+      "推荐性": 10086,
+      "指导性": 3,
+      "强制性": 51
+    },
+    "domains": {
+      "工程建设": 548,
+      "广播电视": 600,
+      "通信": 8524
+    }
+  },
+  "files": {
+    "core": {
+      "name": "core.80efd2af.json",
+      "sha256": "3271459d57488ad36928d23b7cf58fa6450b839195bab3d461078630bdf7679d",
+      "bytes": 10735593,
+      "gzipBytes": 1584542
+    },
+    "taxonomy": {
+      "name": "taxonomy.80efd2af.json",
+      "sha256": "9102f268306d1be0c4b6fff203a7121cdbc7494d7ff244cbe5ade7502dbfcb75",
+      "bytes": 21451,
+      "gzipBytes": 4574
+    },
+    "details": [
+      {
+        "shard": "0",
+        "count": 667,
+        "name": "details/80efd2af/0.json",
+        "sha256": "59ccb2abafb28dca15bda88cd7bbfd4d11f6010667a51759daab5cd8843ccc8f",
+        "bytes": 598107,
+        "gzipBytes": 109530
+      },
+      {
+        "shard": "1",
+        "count": 634,
+        "name": "details/80efd2af/1.json",
+        "sha256": "ebef0e84c1a7bcbc0d4fc2ec643578b5e5ba35c81ae8cf1448fccbdbda13d474",
+        "bytes": 564426,
+        "gzipBytes": 101890
+      },
+      {
+        "shard": "2",
+        "count": 606,
+        "name": "details/80efd2af/2.json",
+        "sha256": "8e15df99929f106cfca5b6388c70fd8de1e4d9b474fbe4ed846bf5a56181b0d8",
+        "bytes": 540829,
+        "gzipBytes": 98583
+      },
+      {
+        "shard": "3",
+        "count": 646,
+        "name": "details/80efd2af/3.json",
+        "sha256": "aa47b0ebe916b6d4a016d2cf6dba480989f925047043c0fcd0f415d29790f981",
+        "bytes": 593307,
+        "gzipBytes": 108244
+      },
+      {
+        "shard": "4",
+        "count": 613,
+        "name": "details/80efd2af/4.json",
+        "sha256": "18d9426e87d7c3d05eb59761b9f61c5d4e1ebde0205bfddfea573627cf53d73d",
+        "bytes": 563532,
+        "gzipBytes": 104460
+      },
+      {
+        "shard": "5",
+        "count": 639,
+        "name": "details/80efd2af/5.json",
+        "sha256": "95f802fe4721d0290d017b1069def421ea9d14d779b446742fc095528f78d651",
+        "bytes": 565247,
+        "gzipBytes": 101723
+      },
+      {
+        "shard": "6",
+        "count": 639,
+        "name": "details/80efd2af/6.json",
+        "sha256": "5872030feb008060e0c24ddf36065024d82aada51a5921e153223e001402522e",
+        "bytes": 572646,
+        "gzipBytes": 103174
+      },
+      {
+        "shard": "7",
+        "count": 610,
+        "name": "details/80efd2af/7.json",
+        "sha256": "27118726f6fa241d79523564eb31f9caff1e92bfc165ace2a51da675f3d09a7f",
+        "bytes": 558155,
+        "gzipBytes": 102690
+      },
+      {
+        "shard": "8",
+        "count": 649,
+        "name": "details/80efd2af/8.json",
+        "sha256": "d813e1bbcae43fff1bc9985da1db096d6121f4471cb8188551befd7b47c54402",
+        "bytes": 585088,
+        "gzipBytes": 106481
+      },
+      {
+        "shard": "9",
+        "count": 642,
+        "name": "details/80efd2af/9.json",
+        "sha256": "700030a70bce731547489549e1362a0dcb8dfa09759de1a114fad54ec890465f",
+        "bytes": 566454,
+        "gzipBytes": 102403
+      },
+      {
+        "shard": "a",
+        "count": 645,
+        "name": "details/80efd2af/a.json",
+        "sha256": "8d390e6c15afabdbc5472d3db10c78e206f43f25b5d3cdd072f615d18b05cefd",
+        "bytes": 582010,
+        "gzipBytes": 105532
+      },
+      {
+        "shard": "b",
+        "count": 633,
+        "name": "details/80efd2af/b.json",
+        "sha256": "98f887f38f1e3bacf7b5be68ce8f5eaac19f84c79f3f9b1a540fe52ea172af90",
+        "bytes": 568329,
+        "gzipBytes": 103955
+      },
+      {
+        "shard": "c",
+        "count": 666,
+        "name": "details/80efd2af/c.json",
+        "sha256": "6e4c37cbe6e6b003511be9ff3e375d722ba1f9ccb8cb4d621639084a9ed050d9",
+        "bytes": 592207,
+        "gzipBytes": 105873
+      },
+      {
+        "shard": "d",
+        "count": 596,
+        "name": "details/80efd2af/d.json",
+        "sha256": "6eb0f747a06e66e4127c08f8c1bfd9c954b990a83bea754100ab2851a4767d0d",
+        "bytes": 548910,
+        "gzipBytes": 102903
+      },
+      {
+        "shard": "e",
+        "count": 634,
+        "name": "details/80efd2af/e.json",
+        "sha256": "a9bf9529072b91c1242b49aefce18e46edbabb73b4270738173cff3f7ed6a359",
+        "bytes": 567722,
+        "gzipBytes": 101780
+      },
+      {
+        "shard": "f",
+        "count": 621,
+        "name": "details/80efd2af/f.json",
+        "sha256": "876f7c33301c3b74298a436df925eb3fa5fe1062f434f0261907b4a66c1fc7a0",
+        "bytes": 566465,
+        "gzipBytes": 102662
+      }
+    ]
+  }
+}

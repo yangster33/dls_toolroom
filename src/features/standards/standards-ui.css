@@ -1,0 +1,127 @@
+/* 标准库共享视觉：状态框、日期强调。
+   这些类只在 standards feature 内使用，避免污染站点全局样式。 */
+
+.std-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  padding: 0.12rem 0.45rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.std-status--sm {
+  padding: 0.05rem 0.32rem;
+  font-size: 0.6rem;
+}
+
+.std-status--current {
+  color: var(--color-success);
+}
+
+.std-status--abolished,
+.std-status--repealed {
+  color: var(--color-error);
+}
+
+.std-status--superseded {
+  color: var(--color-warning);
+}
+
+.std-status--pending {
+  color: var(--color-info);
+}
+
+.std-status--unknown {
+  color: color-mix(in srgb, var(--color-base-content) 62%, transparent);
+}
+
+/* 有效日期：列表/详情都用更重的字重与颜色，避免和普通元数据混在一起。 */
+.std-date-strong {
+  color: var(--color-base-content);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.std-date-muted {
+  color: color-mix(in srgb, var(--color-base-content) 45%, transparent);
+}
+
+/* 详情页顶部的两张日期卡。 */
+.std-date-spotlight {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+
+.std-date-card {
+  border: 1px solid var(--color-base-300);
+  background: color-mix(in srgb, var(--color-base-200) 55%, transparent);
+  padding: 0.6rem 0.75rem;
+  min-width: 0;
+}
+
+.std-date-card--primary {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-base-300));
+  background: color-mix(in srgb, var(--color-primary) 7%, var(--color-base-100));
+}
+
+.std-date-label {
+  display: block;
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  color: color-mix(in srgb, var(--color-base-content) 55%, transparent);
+}
+
+.std-date-value {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 1.08rem;
+  font-weight: 750;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.std-date-card--primary .std-date-value {
+  color: var(--color-primary);
+}
+
+.std-date-hint {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.64rem;
+  color: color-mix(in srgb, var(--color-base-content) 50%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 页头的“数据更新”标签：比普通说明更醒目，但不抢标题。 */
+.std-data-update {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-base-300));
+  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-base-100));
+  color: var(--color-primary);
+  padding: 0.08rem 0.4rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  border-radius: 0.125rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .std-date-spotlight {
+    grid-template-columns: 1fr;
+  }
+}

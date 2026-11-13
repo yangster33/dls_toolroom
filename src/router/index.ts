@@ -42,12 +42,12 @@ const routes = [
       {
         path: 'standards',
         name: 'Standards',
-        component: () => import('@/views/pages/standards/StandardsListPage.vue'),
+        component: () => import('@/features/standards/pages/StandardsListPage.vue'),
       },
       {
         path: 'standards/:sourceId',
         name: 'StandardDetail',
-        component: () => import('@/views/pages/standards/StandardDetailPage.vue'),
+        component: () => import('@/features/standards/pages/StandardDetailPage.vue'),
       },
       {
         path: ':pathMatch(.*)*',
