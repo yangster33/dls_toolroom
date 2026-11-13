@@ -20,12 +20,18 @@
       v-for="check in checks"
       :key="check.key"
       class="check-item"
-      :class="{ 'is-fail': !check.pass, 'is-info': check.severity === 'info' }"
+      :class="{
+        'is-fail': !check.pass && check.severity === 'error',
+        'is-warn': !check.pass && check.severity === 'warning',
+        'is-info': check.severity === 'info',
+      }"
     >
       <summary class="check-head">
         <span class="check-label">{{ check.label }}</span>
         <span class="check-actual">{{ check.actual }}</span>
-        <span class="check-status">{{ check.pass ? '通过' : check.severity === 'info' ? '参考' : '不通过' }}</span>
+        <span class="check-status">{{
+          check.pass ? '通过' : check.severity === 'info' ? '参考' : check.severity === 'warning' ? '注意' : '不通过'
+        }}</span>
       </summary>
       <div class="check-body">
         <p><span class="check-key">要求</span>{{ check.required }}</p>
@@ -124,6 +130,15 @@ function locate(ids: string[]): void {
 
 .check-item.is-fail {
   border-color: color-mix(in oklab, var(--color-error) 45%, var(--color-base-300));
+}
+
+.check-item.is-warn {
+  border-color: color-mix(in oklab, var(--color-warning) 50%, var(--color-base-300));
+}
+
+.is-warn .check-status {
+  color: var(--color-warning);
+  opacity: 1;
 }
 
 .check-head {
