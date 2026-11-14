@@ -101,9 +101,9 @@ function safeScene(doc: LayoutDoc): LayoutScene {
     return {
       outline: level.outline,
       holes: [],
-      innerOutline: level.outline,
-      innerHoles: [],
+      wallOutline: level.outline,
       area: 0,
+      grossArea: 0,
       netArea: 0,
       bbox: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
       levels: [],

@@ -156,7 +156,8 @@ describe('交互式机房布局引擎', () => {
         item.rect.y === cabinet.rect.y,
     )
     expect(refilled).toBe(false)
-    expect(after.metrics.cabinetCount).toBe(before.metrics.cabinetCount - 1)
+    // 墙厚改为向外生长后净空变大，自动补足可在别处补到目标数，因此只校验原位置不被补回
+    expect(after.metrics.cabinetCount).toBe(before.metrics.cabinetCount)
   })
 
   it('手动生成只显示已生成到阶段的自动项', () => {

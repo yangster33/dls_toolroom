@@ -171,15 +171,14 @@ export interface SceneLevel {
   elevation: number
   height: number
   wallThickness: number
+  /** 净空轮廓（绘制边界） */
   outline: Point[]
   holes: Point[][]
-  /** 净空外环（外轮廓内偏墙厚） */
-  innerOutline: Point[]
-  /** 净空洞环（洞外扩墙厚） */
-  innerHoles: Point[][]
-  /** 建筑口径面积（外轮廓 − 洞） */
+  /** 结构外环（净空向外扩墙厚） */
+  wallOutline: Point[]
+  /** 建筑口径面积（含墙厚） */
   area: number
-  /** 净使用面积（扣墙厚） */
+  /** 净使用面积（绘制轮廓 − 洞） */
   netArea: number
   bbox: BBox
 }
@@ -331,17 +330,17 @@ export interface Metrics {
 }
 
 export interface LayoutScene {
-  /** 当前层外轮廓（结构边线） */
+  /** 当前层净空外轮廓（绘制边界） */
   outline: Point[]
   /** 当前层洞环 */
   holes: Point[][]
-  /** 当前层净空外环 */
-  innerOutline: Point[]
-  /** 当前层净空洞环 */
-  innerHoles: Point[][]
-  /** 建筑口径面积（外轮廓 − 洞） */
+  /** 当前层结构外环（墙外皮） */
+  wallOutline: Point[]
+  /** 净使用面积（绘制轮廓 − 洞） */
   area: number
-  /** 净使用面积（扣墙厚） */
+  /** 建筑口径面积（含墙厚） */
+  grossArea: number
+  /** 净使用面积（与 area 相同，语义化别名） */
   netArea: number
   bbox: BBox
   levels: SceneLevel[]

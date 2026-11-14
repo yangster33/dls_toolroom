@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   cutRing,
+  grossArea,
   mergeWithRing,
   netArea,
   offsetRing,
-  usableRings,
+  wallGeometry,
 } from '../model/polygons'
 import { snapPoint } from '../model/snap'
 import type { Point } from '../types'
@@ -40,7 +41,7 @@ describe('面编辑：合并 / 挖洞', () => {
     expect(result.ok).toBe(true)
     expect(result.result?.holes).toHaveLength(1)
     const holes = result.result?.holes ?? []
-    const net = netArea(result.result!.outer, holes, 0)
+    const net = netArea(result.result!.outer, holes)
     expect(net).toBeCloseTo(80_000_000 - 4_000_000, 0)
   })
 
@@ -63,19 +64,21 @@ describe('面编辑：合并 / 挖洞', () => {
   })
 })
 
-describe('墙厚净空', () => {
-  it('矩形内偏墙厚后净面积正确', () => {
-    const usable = usableRings(ROOM, [], 240)
-    expect(usable.ok).toBe(true)
-    expect(usable.innerOutline.length).toBe(4)
-    expect(netArea(ROOM, [], 240)).toBeCloseTo((10000 - 480) * (8000 - 480), 0)
+describe('墙厚：向外生长', () => {
+  it('墙外皮比绘制轮廓大一圈，净面积不变', () => {
+    const wall = wallGeometry(ROOM, [], 240)
+    expect(wall.ok).toBe(true)
+    expect(wall.structuralOutline.length).toBe(4)
+    expect(grossArea(wall.structuralOutline, [])).toBeCloseTo((10000 + 480) * (8000 + 480), 0)
+    expect(netArea(ROOM, [])).toBeCloseTo(80_000_000, 0)
+    expect(grossArea(wall.structuralOutline, []) - netArea(ROOM, [])).toBeCloseTo(8_870_400, 0)
   })
 
-  it('洞按外扩成环，净面积同时扣墙与洞', () => {
+  it('洞不参与墙厚，净面积按绘制洞扣减', () => {
     const holes = [rect(2000, 2000, 2000, 2000)]
-    const usable = usableRings(ROOM, holes, 240)
-    expect(usable.innerHoles).toHaveLength(1)
-    expect(netArea(ROOM, holes, 240)).toBeLessThan(netArea(ROOM, [], 240))
+    const wall = wallGeometry(ROOM, holes, 240)
+    expect(wall.structuralHoles).toBe(holes)
+    expect(netArea(ROOM, holes)).toBeCloseTo(80_000_000 - 4_000_000, 0)
   })
 
   it('偏移量过大时退化而不是产出垃圾环', () => {

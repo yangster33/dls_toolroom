@@ -19,6 +19,7 @@
         <label class="layer-toggle"><input v-model="grid" type="checkbox" />网格</label>
         <label class="layer-toggle"><input v-model="labels" type="checkbox" />标签</label>
         <label class="layer-toggle"><input v-model="snap" type="checkbox" />吸附</label>
+        <label class="layer-toggle"><input v-model="ortho" type="checkbox" />正交</label>
         <label class="layer-toggle"><input v-model="angles" type="checkbox" />角度</label>
         <label class="layer-toggle"><input v-model="guides" type="checkbox" />辅助线</label>
         <template v-if="showAdvancedLayers">
@@ -52,6 +53,7 @@ const props = defineProps<{
   showCables: boolean
   showDimensions: boolean
   snapEnabled: boolean
+  orthoEnabled: boolean
   showAngles: boolean
   showGuides: boolean
   /** 只显示当前步骤允许的工具；不传则显示全部。 */
@@ -68,6 +70,7 @@ const emit = defineEmits<{
   'update:showCables': [value: boolean]
   'update:showDimensions': [value: boolean]
   'update:snapEnabled': [value: boolean]
+  'update:orthoEnabled': [value: boolean]
   'update:showAngles': [value: boolean]
   'update:showGuides': [value: boolean]
   fit: []
@@ -100,6 +103,10 @@ const dimensions = computed({
 const snap = computed({
   get: () => props.snapEnabled,
   set: (value: boolean) => emit('update:snapEnabled', value),
+})
+const ortho = computed({
+  get: () => props.orthoEnabled,
+  set: (value: boolean) => emit('update:orthoEnabled', value),
 })
 const angles = computed({
   get: () => props.showAngles,

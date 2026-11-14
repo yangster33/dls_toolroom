@@ -162,8 +162,8 @@
             </label>
           </div>
           <p class="rl-hint">
-            {{ activeLevel.name }} · {{ (levelArea(activeLevel) / 1e6).toFixed(1) }} m² · 净
-            {{ (scene.netArea / 1e6).toFixed(1) }} m² · 标高 {{ activeLevel.elevation }} mm · 层高
+            {{ activeLevel.name }} · 净 {{ (levelArea(activeLevel) / 1e6).toFixed(1) }} m² · 建筑
+            {{ (scene.grossArea / 1e6).toFixed(1) }} m² · 标高 {{ activeLevel.elevation }} mm · 层高
             {{ activeLevel.height }} mm · 墙厚 {{ activeLevel.wallThickness }} mm
           </p>
           <button
@@ -541,6 +541,7 @@
           v-model:show-cables="show.cables"
           v-model:show-dimensions="show.dimensions"
           v-model:snap-enabled="snapEnabled"
+          v-model:ortho-enabled="orthoEnabled"
           v-model:show-angles="show.angles"
           v-model:show-guides="show.guides"
           :tools="allowedTools"
@@ -561,6 +562,7 @@
             :level-id="activeLevelId"
             :placement="activePlacement"
             :snap="snapEnabled"
+            :ortho="orthoEnabled"
             :show-angles="show.angles"
             :show-guides="show.guides"
             :show-grid="show.grid"
@@ -595,7 +597,8 @@
         <div class="rl-status">
           <span>工具 {{ activeToolLabel }}</span>
           <span>吸附 {{ snapEnabled ? '开' : '关' }}</span>
-          <span>面积 {{ (scene.area / 1e6).toFixed(1) }} m²</span>
+          <span>正交 {{ orthoEnabled ? '开' : '关' }}</span>
+          <span>建筑 {{ (scene.grossArea / 1e6).toFixed(1) }} m²</span>
           <span>净 {{ (scene.netArea / 1e6).toFixed(1) }} m²</span>
           <span>楼层 {{ doc.levels.length }}</span>
           <span>{{ activeLevel.name }} 顶点 {{ activeLevel.outline.length }}</span>
@@ -1193,6 +1196,8 @@ const show = reactive({
   guides: true,
 })
 const snapEnabled = ref(true)
+/** 正交绘制：默认关；开着时按住 Shift 临时自由角度。 */
+const orthoEnabled = ref(false)
 const canvasRef = ref<{ fit: () => void; zoomBy: (factor: number) => void } | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const toast = ref('')
@@ -2758,6 +2763,15 @@ async function onFileChange(event: Event): Promise<void> {
   min-width: 0;
 }
 
+/* 预览面板吸附在视口内，滚动时跟随窗口（与工具 27 一致） */
+.rl-main {
+  position: sticky;
+  top: 0.5rem;
+  align-self: start;
+  height: calc(100dvh - 300px);
+  min-height: 380px;
+}
+
 .rl-card {
   padding: 0.55rem 0.6rem;
   background: color-mix(in oklab, var(--color-base-100) 82%, transparent);
@@ -2888,8 +2902,9 @@ async function onFileChange(event: Event): Promise<void> {
 }
 
 .rl-canvas-wrap {
-  height: clamp(300px, calc(100vh - 380px), 900px);
-  min-height: 0;
+  flex: 1;
+  min-height: 220px;
+  height: auto;
 }
 
 .rl-hintbar {
@@ -3011,8 +3026,15 @@ async function onFileChange(event: Event): Promise<void> {
     grid-template-columns: 1fr;
   }
 
+  .rl-main {
+    position: static;
+    height: auto;
+    min-height: 0;
+  }
+
   .rl-canvas-wrap {
-    height: 620px;
+    flex: none;
+    height: 460px;
   }
 }
 </style>

@@ -8,7 +8,7 @@
  */
 import { polygonSelfIntersects } from './geom'
 import { activeLevel, levelArea, levelHoles, nearestWallEdge, openingsOnLevel } from './levels'
-import { netArea, ringInsideRing, ringsOverlap } from './polygons'
+import { netArea, ringInsideRing, ringsOverlap, wallGeometry } from './polygons'
 import type { LayoutDoc } from './types'
 
 export interface FinishIssue {
@@ -83,12 +83,22 @@ export function finishRoomStep(doc: LayoutDoc): FinishResult {
         }
       }
     }
-    if (netArea(level.outline, holes, level.wallThickness) < 1) {
+    if (netArea(level.outline, holes) < 1) {
       warnings.push({
-        id: `level-wall-too-thick-${level.id}`,
-        message: `${level.name} 墙厚 ${level.wallThickness} mm 后没有净使用面积。`,
+        id: `level-empty-${level.id}`,
+        message: `${level.name} 净使用面积为 0，请检查轮廓与洞。`,
         elementIds: [],
       })
+    }
+    if (level.wallThickness > 0) {
+      const wall = wallGeometry(level.outline, holes, level.wallThickness)
+      if (!wall.ok) {
+        warnings.push({
+          id: `level-wall-offset-${level.id}`,
+          message: `${level.name} 墙厚 ${level.wallThickness} mm 向外偏移失败，已按单线显示。`,
+          elementIds: [],
+        })
+      }
     }
   }
 

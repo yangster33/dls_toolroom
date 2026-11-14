@@ -17,7 +17,7 @@ import type {
 import type { Point, Rect } from '../types'
 import { normalizeDoc } from '../model/doc'
 import { activeLevel, levelHoles } from '../model/levels'
-import { grossArea, usableRings } from '../model/polygons'
+import { grossArea, wallGeometry } from '../model/polygons'
 import { bboxOfPoints, polygonArea } from '../model/geom'
 import { buildRoom, type RoomModel } from './room'
 import { buildRows } from './rows'
@@ -48,16 +48,16 @@ function guard<T>(stage: StageKey, issues: Issue[], action: () => T, fallback: T
 
 function fallbackRoom(level: Level): RoomModel {
   const holes = levelHoles(level)
-  const usable = usableRings(level.outline, holes, level.wallThickness)
-  const bbox = bboxOfPoints(level.outline)
+  const wall = wallGeometry(level.outline, holes, level.wallThickness)
+  const bbox = bboxOfPoints(wall.structuralOutline.length >= 3 ? wall.structuralOutline : level.outline)
   return {
     levelId: level.id,
-    outline: usable.innerOutline,
-    outerOutline: level.outline,
-    holes: usable.innerHoles,
+    outline: level.outline,
+    outerOutline: wall.structuralOutline,
+    holes,
     outerHoles: holes,
-    area: grossArea(level.outline, holes),
-    netArea: grossArea(usable.innerOutline, usable.innerHoles),
+    area: grossArea(wall.structuralOutline, holes),
+    netArea: grossArea(level.outline, holes),
     bbox,
     columns: [],
     keepouts: [],
@@ -66,11 +66,11 @@ function fallbackRoom(level: Level): RoomModel {
   }
 }
 
-/** 楼层 → 场景楼层（含面积/包围盒/净空环），供楼层切换与自检读取。 */
+/** 楼层 → 场景楼层（含面积/包围盒/墙外皮），供楼层切换与自检读取。 */
 export function toSceneLevel(level: Level): SceneLevel {
-  const bbox = bboxOfPoints(level.outline)
   const holes = levelHoles(level)
-  const usable = usableRings(level.outline, holes, level.wallThickness)
+  const wall = wallGeometry(level.outline, holes, level.wallThickness)
+  const bbox = bboxOfPoints(wall.structuralOutline.length >= 3 ? wall.structuralOutline : level.outline)
   return {
     id: level.id,
     name: level.name,
@@ -79,10 +79,9 @@ export function toSceneLevel(level: Level): SceneLevel {
     wallThickness: level.wallThickness,
     outline: level.outline.map((point) => ({ ...point })),
     holes: holes.map((hole) => hole.map((point) => ({ ...point }))),
-    innerOutline: usable.innerOutline.map((point) => ({ ...point })),
-    innerHoles: usable.innerHoles.map((hole) => hole.map((point) => ({ ...point }))),
+    wallOutline: wall.structuralOutline.map((point) => ({ ...point })),
     area: grossArea(level.outline, holes),
-    netArea: grossArea(usable.innerOutline, usable.innerHoles),
+    netArea: grossArea(level.outline, holes),
     bbox,
   }
 }
@@ -205,11 +204,11 @@ export function compute(input: LayoutDoc): LayoutScene {
   }
 
   return {
-    outline: room.outerOutline,
-    holes: room.outerHoles,
-    innerOutline: room.outline,
-    innerHoles: room.holes,
-    area: room.area,
+    outline: room.outline,
+    holes: room.holes,
+    wallOutline: room.outerOutline,
+    area: room.netArea,
+    grossArea: room.area,
     netArea: room.netArea,
     bbox: room.bbox,
     levels: doc.levels.map(toSceneLevel),
@@ -260,9 +259,9 @@ export function emptyScene(points: Point[] = []): LayoutScene {
   return {
     outline,
     holes: [],
-    innerOutline: outline,
-    innerHoles: [],
+    wallOutline: outline,
     area: polygonArea(outline),
+    grossArea: polygonArea(outline),
     netArea: polygonArea(outline),
     bbox,
     levels: [],

@@ -55,6 +55,24 @@
         />
       </g>
 
+      <defs>
+        <mask id="room-wall-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">
+          <rect
+            :x="maskRect.x"
+            :y="maskRect.y"
+            :width="maskRect.w"
+            :height="maskRect.h"
+            fill="#ffffff"
+          />
+          <polygon
+            v-for="(cutout, index) in openingCutouts"
+            :key="`cutout-${index}`"
+            :points="cutout"
+            fill="#000000"
+          />
+        </mask>
+      </defs>
+
       <g id="layer-room">
         <polygon :points="outlinePoints" class="room-fill" pointer-events="none" />
         <path
@@ -62,6 +80,7 @@
           :d="wallBandPath"
           class="room-wall"
           fill-rule="evenodd"
+          :mask="'url(#room-wall-mask)'"
           pointer-events="none"
         />
         <polygon
@@ -80,13 +99,13 @@
           pointer-events="none"
         />
         <polygon
-          :points="innerOutlinePoints"
+          :points="outlinePoints"
           class="room-inner-line"
           fill="none"
           pointer-events="none"
         />
         <polygon
-          v-for="(hole, index) in scene.innerHoles"
+          v-for="(hole, index) in scene.holes"
           :key="`hole-inner-${index}`"
           :points="pointsAttr(hole)"
           class="room-inner-line"
@@ -161,9 +180,9 @@
         >
           <rect
             :x="opening.point.x - opening.width / 2"
-            :y="opening.point.y - 60"
+            :y="opening.point.y + openingRectOffset(opening)"
             :width="opening.width"
-            :height="120"
+            :height="openingThickness"
             class="opening-marker"
             :style="
               opening.openingKind === 'feeder-window'
@@ -173,16 +192,19 @@
             vector-effect="non-scaling-stroke"
           />
           <circle :cx="opening.point.x" :cy="opening.point.y" r="160" class="opening-hit" />
-          <text
-            v-if="showLabels"
-            :x="opening.point.x"
-            :y="opening.point.y - 200"
-            class="opening-label"
-            text-anchor="middle"
-          >
-            {{ opening.label }}
-          </text>
         </g>
+        <text
+          v-for="opening in openings"
+          v-show="showLabels"
+          :key="`opening-label-${opening.id}`"
+          :x="openingLabelPoint(opening).x"
+          :y="openingLabelPoint(opening).y"
+          class="opening-label"
+          text-anchor="middle"
+          dominant-baseline="middle"
+        >
+          {{ opening.label }}
+        </text>
       </g>
 
       <g v-if="showDimensions" id="layer-dimensions" pointer-events="none">
@@ -620,21 +642,22 @@
         >
           <rect
             :x="openingPreview.point.x - openingPreview.width / 2"
-            :y="openingPreview.point.y - 60"
+            :y="openingPreview.point.y + previewOpeningOffset"
             :width="openingPreview.width"
-            :height="120"
+            :height="openingThickness"
             :class="['preview-opening', { 'is-invalid': !openingPreview.valid }]"
             vector-effect="non-scaling-stroke"
           />
-          <text
-            :x="openingPreview.point.x"
-            :y="openingPreview.point.y - 200"
-            :class="['preview-label', { 'is-invalid': !openingPreview.valid }]"
-            text-anchor="middle"
-          >
-            {{ formatLength(openingPreview.width) }}{{ openingPreview.valid ? '' : ' · 不可放' }}
-          </text>
         </g>
+        <text
+          :x="previewOpeningLabel.x"
+          :y="previewOpeningLabel.y"
+          :class="['preview-label', { 'is-invalid': !openingPreview.valid }]"
+          text-anchor="middle"
+          dominant-baseline="middle"
+        >
+          {{ formatLength(openingPreview.width) }}{{ openingPreview.valid ? '' : ' · 不可放' }}
+        </text>
       </g>
 
       <g v-if="previewTrayPoints" id="layer-preview-tray" pointer-events="none">
@@ -777,6 +800,8 @@ const props = withDefaults(
     showAngles?: boolean
     /** 辅助线图层开关 */
     showGuides?: boolean
+    /** 正交绘制（默认关，按住 Shift 临时自由） */
+    ortho?: boolean
   }>(),
   {
     showRows: true,
@@ -784,6 +809,7 @@ const props = withDefaults(
     snap: true,
     showAngles: false,
     showGuides: true,
+    ortho: false,
   },
 )
 
@@ -895,15 +921,99 @@ const isPolygonTool = computed(() =>
 )
 
 const levelWallThickness = computed(() => activeLevel(props.doc, props.levelId).wallThickness)
-const innerOutlinePoints = computed(() => pointsAttr(props.scene.innerOutline))
 const wallBandPath = computed(() =>
-  polygonPath([
-    props.scene.outline,
-    props.scene.innerOutline,
-    ...props.scene.holes,
-    ...props.scene.innerHoles,
-  ]),
+  polygonPath([props.scene.wallOutline, props.scene.outline]),
 )
+
+const maskRect = computed(() => {
+  const bbox = props.scene.bbox
+  const margin = Math.max(2000, levelWallThickness.value * 6)
+  return {
+    x: bbox.minX - margin,
+    y: bbox.minY - margin,
+    w: bbox.width + margin * 2,
+    h: bbox.height + margin * 2,
+  }
+})
+
+const openingThickness = computed(() => Math.max(levelWallThickness.value, 80))
+
+function roomCentroid(): Point {
+  const outline = props.scene.outline
+  const count = Math.max(1, outline.length)
+  return {
+    x: outline.reduce((sum, point) => sum + point.x, 0) / count,
+    y: outline.reduce((sum, point) => sum + point.y, 0) / count,
+  }
+}
+
+function openingFrame(point: Point, angle: number): {
+  dir: Point
+  normal: Point
+  sign: number
+} {
+  const rad = (angle * Math.PI) / 180
+  const dir = { x: Math.cos(rad), y: Math.sin(rad) }
+  const normal = { x: -Math.sin(rad), y: Math.cos(rad) }
+  const center = roomCentroid()
+  const sign =
+    (point.x - center.x) * normal.x + (point.y - center.y) * normal.y >= 0 ? 1 : -1
+  return { dir, normal, sign }
+}
+
+function openingRectOffset(opening: { point: Point; angle: number }): number {
+  return openingFrame(opening.point, opening.angle).sign >= 0 ? 0 : -openingThickness.value
+}
+
+function openingCutoutPoints(opening: { point: Point; angle: number; width: number }): string {
+  const { dir, normal, sign } = openingFrame(opening.point, opening.angle)
+  const outwardNorm = { x: normal.x * sign, y: normal.y * sign }
+  const halfW = opening.width / 2 + 20
+  const inner = -60
+  const outer = openingThickness.value + 60
+  const corners: Array<[number, number]> = [
+    [-halfW, inner],
+    [halfW, inner],
+    [halfW, outer],
+    [-halfW, outer],
+  ]
+  return corners
+    .map(([along, out]) => {
+      const x = opening.point.x + dir.x * along + outwardNorm.x * out
+      const y = opening.point.y + dir.y * along + outwardNorm.y * out
+      return `${x},${y}`
+    })
+    .join(' ')
+}
+
+const openingCutouts = computed(() => openings.value.map(openingCutoutPoints))
+
+function openingLabelPoint(opening: { point: Point; angle: number }): Point {
+  const { normal, sign } = openingFrame(opening.point, opening.angle)
+  // 标签放在房间内侧，避免贴外墙时被画布裁掉
+  const offset = openingThickness.value + 220
+  return {
+    x: opening.point.x - normal.x * sign * offset,
+    y: opening.point.y - normal.y * sign * offset,
+  }
+}
+
+const previewOpeningOffset = computed(() => {
+  const preview = openingPreview.value
+  if (!preview) return 0
+  return openingFrame(preview.point, preview.angle).sign >= 0 ? 0 : -openingThickness.value
+})
+
+const previewOpeningLabel = computed<Point>(() => {
+  const preview = openingPreview.value
+  if (!preview) return { x: 0, y: 0 }
+  const { normal, sign } = openingFrame(preview.point, preview.angle)
+  const offset = openingThickness.value + 220
+  return {
+    x: preview.point.x - normal.x * sign * offset,
+    y: preview.point.y - normal.y * sign * offset,
+  }
+})
 
 function polygonPath(rings: Point[][]): string {
   return rings
@@ -915,6 +1025,14 @@ function polygonPath(rings: Point[][]): string {
     .join(' ')
 }
 
+/** 文字旋转统一压到 -90°~90°（正向可读），避免倒字。 */
+function readableAngle(angle: number): number {
+  let value = angle
+  while (value > 90) value -= 180
+  while (value < -90) value += 180
+  return value
+}
+
 const angleLabels = computed(() => {
   const outline = props.scene.outline
   if (outline.length < 2) return []
@@ -922,31 +1040,60 @@ const angleLabels = computed(() => {
     x: outline.reduce((sum, point) => sum + point.x, 0) / outline.length,
     y: outline.reduce((sum, point) => sum + point.y, 0) / outline.length,
   }
-  return outline
-    .map((start, index) => {
-      const end = outline[(index + 1) % outline.length]!
-      const dx = end.x - start.x
-      const dy = end.y - start.y
-      const length = Math.hypot(dx, dy)
-      if (length < 1) return null
-      let normalX = dy / length
-      let normalY = -dx / length
-      const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
-      if ((mid.x - centroid.x) * normalX + (mid.y - centroid.y) * normalY < 0) {
-        normalX = -normalX
-        normalY = -normalY
-      }
-      const text = { x: mid.x + normalX * 260, y: mid.y + normalY * 260 }
-      const raw = (Math.atan2(dy, dx) * 180) / Math.PI
-      const angle = (raw + 360) % 360
-      return {
-        key: `angle-${index}`,
-        text,
-        transform: `rotate(${raw.toFixed(1)} ${text.x} ${text.y})`,
-        label: `${angle.toFixed(1)}°`,
-      }
+  const items: Array<{ key: string; text: Point; transform: string; label: string }> = []
+
+  outline.forEach((start, index) => {
+    const end = outline[(index + 1) % outline.length]!
+    const dx = end.x - start.x
+    const dy = end.y - start.y
+    const length = Math.hypot(dx, dy)
+    if (length < 1) return
+    let normalX = dy / length
+    let normalY = -dx / length
+    const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
+    if ((mid.x - centroid.x) * normalX + (mid.y - centroid.y) * normalY < 0) {
+      normalX = -normalX
+      normalY = -normalY
+    }
+    const text = { x: mid.x + normalX * 260, y: mid.y + normalY * 260 }
+    const raw = (Math.atan2(dy, dx) * 180) / Math.PI
+    const angle = (raw + 360) % 360
+    items.push({
+      key: `edge-angle-${index}`,
+      text,
+      transform: `rotate(${readableAngle(raw).toFixed(1)} ${text.x} ${text.y})`,
+      label: `${angle.toFixed(1)}°`,
     })
-    .filter((item): item is NonNullable<typeof item> => item !== null)
+  })
+
+  // 顶点夹角（两条相邻边的内角，0~180°）
+  outline.forEach((vertex, index) => {
+    const previous = outline[(index - 1 + outline.length) % outline.length]!
+    const next = outline[(index + 1) % outline.length]!
+    const v1 = { x: previous.x - vertex.x, y: previous.y - vertex.y }
+    const v2 = { x: next.x - vertex.x, y: next.y - vertex.y }
+    const l1 = Math.hypot(v1.x, v1.y)
+    const l2 = Math.hypot(v2.x, v2.y)
+    if (l1 < 1 || l2 < 1) return
+    const cos = Math.min(1, Math.max(-1, (v1.x * v2.x + v1.y * v2.y) / (l1 * l2)))
+    const included = (Math.acos(cos) * 180) / Math.PI
+    let towardX = centroid.x - vertex.x
+    let towardY = centroid.y - vertex.y
+    const towardLength = Math.hypot(towardX, towardY) || 1
+    towardX /= towardLength
+    towardY /= towardLength
+    const text = { x: vertex.x + towardX * 420, y: vertex.y + towardY * 420 }
+    const rotation =
+      (Math.atan2(next.y - vertex.y, next.x - vertex.x) * 180) / Math.PI
+    items.push({
+      key: `vertex-angle-${index}`,
+      text,
+      transform: `rotate(${readableAngle(rotation).toFixed(1)} ${text.x} ${text.y})`,
+      label: `${included.toFixed(1)}°`,
+    })
+  })
+
+  return items
 })
 
 function stairLabel(stair: { label: string; fromLevelId: string; toLevelId: string }): string {
@@ -989,9 +1136,9 @@ const viewRect = viewport.viewRect
 const scale = computed(() => viewRect.value.w / Math.max(1, canvasSize.value.w))
 const wallBandVisible = computed(
   () =>
+    levelWallThickness.value > 0 &&
     levelWallThickness.value * scale.value >= 2 &&
-    props.scene.innerOutline.length >= 3 &&
-    props.scene.innerOutline.length === props.scene.outline.length,
+    props.scene.wallOutline.length >= 3,
 )
 
 const viewBox = computed(() => {
@@ -1335,7 +1482,7 @@ const distanceLabels = computed(() => {
       x: ghost.rect.x + ghost.rect.w / 2,
       y: ghost.rect.y + ghost.rect.h / 2,
     }
-    const edge = nearestWallEdge(props.scene.innerOutline, center)
+    const edge = nearestWallEdge(props.scene.outline, center)
     if (edge) {
       labels.push({
         key: 'ghost-wall',
@@ -1653,7 +1800,7 @@ function onPointerDown(event: PointerEvent): void {
 
   const rawPoint = snapAt(worldFromEvent(event), event)
   const point = isPolygonTool.value
-    ? constrainDraftPoint(rawPoint, event.shiftKey)
+    ? constrainDraftPoint(rawPoint, event.shiftKey || !props.ortho)
     : rawPoint
   if (isPolygonTool.value) {
     if (draftOutline.value.length >= 3 && isNearFirst(rawPoint)) {
@@ -1711,19 +1858,22 @@ function onPointerDown(event: PointerEvent): void {
 
 function onPointerMove(event: PointerEvent): void {
   const world = worldFromEvent(event)
+  const snapped = snapAt(world, event)
   const preview =
     isPolygonTool.value && draftOutline.value.length
-      ? constrainDraftPoint(snapAt(world, event), event.shiftKey)
-      : world
+      ? constrainDraftPoint(snapped, event.shiftKey || !props.ortho)
+      : snapped
   emit('cursor', preview)
   hoverPoint.value = preview
   const state = drag.value
   if (!state) return
 
   if (state.type === 'pan') {
-    const scale = viewRect.value.w / Math.max(1, svgRef.value?.getBoundingClientRect().width ?? 1)
-    panX.value = state.startView.x + (event.clientX - state.startClient.x) * scale
-    panY.value = state.startView.y + (event.clientY - state.startClient.y) * scale
+    snapMarker.value = null
+    const scaleValue =
+      viewRect.value.w / Math.max(1, svgRef.value?.getBoundingClientRect().width ?? 1)
+    panX.value = state.startView.x - (event.clientX - state.startClient.x) * scaleValue
+    panY.value = state.startView.y - (event.clientY - state.startClient.y) * scaleValue
     return
   }
   if (state.type === 'item') {
@@ -1939,7 +2089,7 @@ defineExpose({ fit, zoomBy })
   flex-direction: column;
   width: 100%;
   height: 100%;
-  min-height: 360px;
+  min-height: 0;
   overflow: hidden;
   border: 1px solid var(--color-base-300);
   border-radius: 0.35rem;

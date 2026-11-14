@@ -30,7 +30,7 @@ export const TOOL_SPECS: Record<ToolMode, ToolSpec> = {
     key: 'draw-room',
     label: '画墙',
     actionLabel: '画墙',
-    hint: '单击加点，默认正交；按住 Shift 画任意角度；点回起点 / 双击 / Enter 闭合；Backspace 退一点',
+    hint: '单击加点；「正交」开关控制水平/垂直，按住 Shift 临时自由角度；点回起点 / 双击 / Enter 闭合；Backspace 退一点',
     group: 'room',
   },
   'draw-room-merge': {

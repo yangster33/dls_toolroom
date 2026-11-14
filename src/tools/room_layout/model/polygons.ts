@@ -267,49 +267,44 @@ export function offsetRing(ring: Ring, delta: number): OffsetResult {
   return { ring: ok ? rounded : source, ok }
 }
 
-export interface UsableRings {
-  innerOutline: Ring
-  innerHoles: Ring[]
+export interface WallGeometry {
+  /** 结构外环（墙外皮）：净空外环向外扩墙厚 */
+  structuralOutline: Ring
+  /** 结构洞环：首版洞不带墙厚，原样返回 */
+  structuralHoles: Ring[]
   ok: boolean
-  /** 墙厚是否把房间挤没了 */
+  /** 墙厚偏移失败（自交/退化）时为 true，调用方应退回单线并提示 */
   degenerate: boolean
 }
 
-/** 墙厚净空：外环内偏、洞外扩。 */
-export function usableRings(
+/**
+ * 墙厚几何：净空轮廓保持不变，墙体**向外**生长。
+ * 首版只给外轮廓加墙厚；洞暂不做墙厚（洞视觉上仍是纯洞口）。
+ */
+export function wallGeometry(
   outer: Ring,
   holes: Ring[],
   wallThickness: number,
-): UsableRings {
+): WallGeometry {
   const thickness = Math.max(0, wallThickness)
   if (thickness < 1) {
-    return { innerOutline: outer, innerHoles: holes, ok: true, degenerate: false }
+    return { structuralOutline: outer, structuralHoles: holes, ok: true, degenerate: false }
   }
-  const inner = offsetRing(outer, thickness)
-  const innerHoles = holes.map((hole) => offsetRing(hole, -thickness))
-  const netAreaValue =
-    polygonArea(inner.ok ? inner.ring : outer) -
-    innerHoles.reduce((sum, hole) => sum + polygonArea(hole.ring), 0)
-  const degenerate = !inner.ok || netAreaValue <= 1
+  const wall = offsetRing(outer, -thickness)
   return {
-    innerOutline: degenerate ? outer : inner.ring,
-    innerHoles: degenerate ? holes : innerHoles.map((hole) => hole.ring),
-    ok: inner.ok && innerHoles.every((hole) => hole.ok),
-    degenerate,
+    structuralOutline: wall.ok ? wall.ring : outer,
+    structuralHoles: holes,
+    ok: wall.ok,
+    degenerate: !wall.ok,
   }
 }
 
-/** 外轮廓积（扣洞，不扣墙厚）。 */
+/** 外轮廓积（扣洞，不含墙厚）。 */
 export function grossArea(outer: Ring, holes: Ring[]): number {
   return Math.max(0, polygonArea(outer) - holes.reduce((sum, hole) => sum + polygonArea(hole), 0))
 }
 
-/** 净使用面积（扣墙厚）。 */
-export function netArea(outer: Ring, holes: Ring[], wallThickness: number): number {
-  const usable = usableRings(outer, holes, wallThickness)
-  return Math.max(
-    0,
-    polygonArea(usable.innerOutline) -
-      usable.innerHoles.reduce((sum, hole) => sum + polygonArea(hole), 0),
-  )
+/** 净使用面积：净空轮廓 − 洞（与墙厚无关，墙在净空外侧）。 */
+export function netArea(outer: Ring, holes: Ring[]): number {
+  return grossArea(outer, holes)
 }

@@ -70,7 +70,7 @@ describe('第 1 步：楼层 / 楼梯 / 门窗', () => {
     expect(scene.levels.map((level) => level.name)).toEqual(['1F', '2F'])
     expect(scene.activeLevelId).toBe(second.id)
     expect(scene.area).toBe(24_000_000)
-    expect(scene.bbox.width).toBe(6000)
+    expect(scene.bbox.width).toBe(6480)
     expect(scene.levels[1]!.area).toBe(24_000_000)
 
     doc.activeLevelId = 'L1'

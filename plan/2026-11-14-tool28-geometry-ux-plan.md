@@ -96,7 +96,7 @@
 
 | # | 落地内容 | 主要文件 |
 |---|---|---|
-| 1 | 画布元素填满容器并跟随窗口高度（`clamp(300px, 100vh-380px, 900px)`），`ResizeObserver` 实测尺寸；viewBox 继续按房间包围盒自适应 | [RoomLayoutPage.vue](src/tools/room_layout/RoomLayoutPage.vue)、[RoomCanvas.vue](src/tools/room_layout/canvas/RoomCanvas.vue) |
+| 1 | 预览面板 `sticky` 跟随窗口滚动（与工具 27 一致），画布元素填满容器剩余高度；`ResizeObserver` 实测尺寸，viewBox 继续按房间包围盒自适应 | [RoomLayoutPage.vue](src/tools/room_layout/RoomLayoutPage.vue)、[RoomCanvas.vue](src/tools/room_layout/canvas/RoomCanvas.vue) |
 | 2 | 绘制提示移出画布，改为画布下方 `.rl-hintbar`；比例尺留在左下 | 同上 |
 | 3 | 两点辅助线：`draw-guide` 工具、`doc.guides`、按层渲染、图层开关、选中/删除；只作吸附目标 | [types.ts](src/tools/room_layout/model/types.ts)、[doc.ts](src/tools/room_layout/model/doc.ts)、[RoomCanvas.vue](src/tools/room_layout/canvas/RoomCanvas.vue) |
 | 4 | 放置距离标注：门窗 ghost 标“距左右墙角 / 距相邻洞口”，楼梯/配套/柱 ghost 标“距墙”；按净空线计算 | [RoomCanvas.vue](src/tools/room_layout/canvas/RoomCanvas.vue) |
@@ -104,7 +104,7 @@
 | 6 | 画墙三模式：替换（默认）、合并面（union）、挖洞（difference）；单外环 + 多洞；不连通/不合法直接拒绝并 toast；一次操作一条撤销 | [polygons.ts](src/tools/room_layout/model/polygons.ts)、[toolSpecs.ts](src/tools/room_layout/ui/toolSpecs.ts)、[RoomLayoutPage.vue](src/tools/room_layout/RoomLayoutPage.vue) |
 | 7 | 吸附引擎：辅助线端点/线段、房间顶点/边/中点、图元角点、门窗点、网格；优先级固定；默认开、Alt 临时关；画布显示吸附框与类型 | [snap.ts](src/tools/room_layout/model/snap.ts)、[RoomCanvas.vue](src/tools/room_layout/canvas/RoomCanvas.vue) |
 | 8 | 角度标注开关：每条墙边相对水平方位角，0.1°、沿边旋转、白底 | [RoomCanvas.vue](src/tools/room_layout/canvas/RoomCanvas.vue) |
-| 9 | 墙厚视觉：外环内偏双线 + 墙带填充（evenodd），洞外扩成环；墙厚 < 2 px 退化单线；净空参与布置/越界/距离；状态栏与楼层面板显示建筑/净面积 | [polygons.ts](src/tools/room_layout/model/polygons.ts)、[room.ts](src/tools/room_layout/engine/room.ts)、[checks.ts](src/tools/room_layout/engine/checks.ts) |
+| 9 | 墙厚视觉：净空轮廓**向外**生长墙厚得到结构外环，墙带 evenodd 填充；墙厚 < 2 px 退化单线；门窗通过 mask 在墙带上开口并贯穿墙厚；净面积按绘制轮廓，建筑/净面积同时显示 | [polygons.ts](src/tools/room_layout/model/polygons.ts)、[room.ts](src/tools/room_layout/engine/room.ts)、[checks.ts](src/tools/room_layout/engine/checks.ts) |
 
 ### 8.2 与计划的偏差
 
@@ -129,7 +129,29 @@
 
 > 备注：本机 5173 端口被另一个应用的 dev server 占用（Playwright `reuseExistingServer` 会误连），本轮 e2e 用 `CI=1` 走 `vite preview`（4173）验证。
 
-### 8.4 遗留
+### 8.5 复盘修正（2026-11-14 晚）
+
+用户验收后按 8 条反馈做了修正：
+
+1. **墙厚改为向外**：净空轮廓不变，结构外环 = 净空外扩墙厚；净面积按绘制轮廓，建筑/净面积并列显示；
+2. **门窗贯穿墙壁**：墙带用 `<mask>` 在每个洞口处开洞，门窗符号按墙厚铺满，标签移到房间内侧；
+3. **预览跟随滚动**：`.rl-main` 改为 `position: sticky`，画布 `flex:1`，滚动时预览面板固定在视口内；
+4. **标注正字**：所有文字旋转压到 −90°~90°（角度标注、墙尺寸、门窗宽度/名称）；
+5. **顶点夹角**：在原有“相对水平方位角”之外，增加每个顶点的两边夹角标注（0~180°）；
+6. **手型方向**：拖动改为“内容跟随指针”，左右上下不再反向；
+7. **吸附可见**：hover/绘制预览也走吸附引擎，落点前显示吸附框与类型（辅助线/顶点/中点/边/网格），绘制预览跟随吸附点；
+8. **正交开关**：默认关（可自由画任意方向），工具栏新增「正交」，开启后水平/垂直，按住 Shift 临时自由。
+
+同时修正了画布高度与状态栏重叠（`min-height:0`）、e2e 门窗落点改为按顶点手柄计算。
+
+### 8.6 修正后门禁
+
+- `vue-tsc` ✅、`oxlint`/`eslint` ✅ 0 error；
+- `vitest run` ✅ 110 文件 / 1243 用例；
+- `vite build` ✅；
+- `playwright e2e/room-layout`（msedge + preview）✅。
+
+### 8.7 遗留
 
 - 选中边的内角标注；
 - 辅助线交点吸附、门窗/柱重叠校验；

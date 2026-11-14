@@ -17,7 +17,7 @@ import {
   grossArea,
   ringInsideRing,
   ringsOverlap,
-  usableRings,
+  wallGeometry,
 } from '../model/polygons'
 import {
   bboxOfPoints,
@@ -35,17 +35,17 @@ export interface Interval {
 
 export interface RoomModel {
   levelId: string
-  /** 净空外环：布置与越界判定用 */
+  /** 净空外环（绘制边界）：布置与越界判定用 */
   outline: Point[]
-  /** 结构外环：渲染与面积用 */
+  /** 结构外环：墙外皮，渲染与建筑面积用 */
   outerOutline: Point[]
-  /** 净空洞环：设备禁入 */
+  /** 洞环：设备禁入 */
   holes: Point[][]
-  /** 结构洞环 */
+  /** 洞环（与 holes 相同，保留旧字段名） */
   outerHoles: Point[][]
-  /** 建筑口径面积（外轮廓 − 洞） */
+  /** 建筑口径面积（含墙厚） */
   area: number
-  /** 净使用面积（扣墙厚） */
+  /** 净使用面积（绘制轮廓 − 洞） */
   netArea: number
   bbox: BBox
   columns: Rect[]
@@ -155,16 +155,15 @@ export function freeSpansForBand(
 
 export function buildRoom(doc: LayoutDoc, levelId?: string): RoomModel {
   const level = activeLevel(doc, levelId)
-  const outerOutline = level.outline
-  const outerHoles = levelHoles(level)
-  const usable = usableRings(outerOutline, outerHoles, level.wallThickness)
-  const outline = usable.innerOutline
-  const holes = usable.innerHoles
-  const area = grossArea(outerOutline, outerHoles)
+  const outline = level.outline
+  const holes = levelHoles(level)
+  const wall = wallGeometry(outline, holes, level.wallThickness)
+  const outerOutline = wall.structuralOutline
+  const area = grossArea(outerOutline, holes)
   const netArea = grossArea(outline, holes)
-  const bbox = bboxOfPoints(outerOutline)
+  const bbox = bboxOfPoints(outerOutline.length >= 3 ? outerOutline : outline)
   const issues: Issue[] = []
-  if (outerOutline.length < 3) {
+  if (outline.length < 3) {
     issues.push({
       id: 'room-invalid-outline',
       stage: 'room',
@@ -172,7 +171,7 @@ export function buildRoom(doc: LayoutDoc, levelId?: string): RoomModel {
       message: `${level.name} 轮廓少于 3 个点，已按默认矩形继续。`,
       elementIds: [],
     })
-  } else if (polygonSelfIntersects(outerOutline)) {
+  } else if (polygonSelfIntersects(outline)) {
     issues.push({
       id: 'room-self-intersect',
       stage: 'room',
@@ -181,12 +180,12 @@ export function buildRoom(doc: LayoutDoc, levelId?: string): RoomModel {
       elementIds: [],
     })
   }
-  if (usable.degenerate) {
+  if (!wall.ok) {
     issues.push({
-      id: 'room-wall-too-thick',
+      id: 'room-wall-offset-failed',
       stage: 'room',
       severity: 'warning',
-      message: `${level.name} 墙厚 ${level.wallThickness} mm 把房间挤没了，已按不扣墙厚继续。`,
+      message: `${level.name} 墙厚 ${level.wallThickness} mm 向外偏移失败，已按单线显示。`,
       elementIds: [],
     })
   }
@@ -199,7 +198,7 @@ export function buildRoom(doc: LayoutDoc, levelId?: string): RoomModel {
       elementIds: [],
     })
   }
-  outerHoles.forEach((hole, index) => {
+  holes.forEach((hole, index) => {
     if (hole.length < 3) {
       issues.push({
         id: `room-hole-invalid-${index}`,
@@ -210,7 +209,7 @@ export function buildRoom(doc: LayoutDoc, levelId?: string): RoomModel {
       })
       return
     }
-    if (polygonSelfIntersects(hole) || !ringInsideRing(hole, outerOutline)) {
+    if (polygonSelfIntersects(hole) || !ringInsideRing(hole, outline)) {
       issues.push({
         id: `room-hole-outside-${index}`,
         stage: 'room',
@@ -220,9 +219,9 @@ export function buildRoom(doc: LayoutDoc, levelId?: string): RoomModel {
       })
     }
   })
-  for (let first = 0; first < outerHoles.length; first += 1) {
-    for (let second = first + 1; second < outerHoles.length; second += 1) {
-      if (ringsOverlap(outerHoles[first]!, outerHoles[second]!)) {
+  for (let first = 0; first < holes.length; first += 1) {
+    for (let second = first + 1; second < holes.length; second += 1) {
+      if (ringsOverlap(holes[first]!, holes[second]!)) {
         issues.push({
           id: `room-hole-overlap-${first}-${second}`,
           stage: 'room',
@@ -258,7 +257,7 @@ export function buildRoom(doc: LayoutDoc, levelId?: string): RoomModel {
     outline,
     outerOutline,
     holes,
-    outerHoles,
+    outerHoles: holes,
     area,
     netArea,
     bbox,

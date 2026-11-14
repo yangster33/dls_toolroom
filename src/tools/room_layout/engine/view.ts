@@ -155,9 +155,9 @@ export function mergeScenes(
   return {
     outline,
     holes: draft.holes,
-    innerOutline: draft.innerOutline,
-    innerHoles: draft.innerHoles,
+    wallOutline: draft.wallOutline,
     area: draft.area,
+    grossArea: draft.grossArea,
     netArea: draft.netArea,
     bbox,
     levels: draft.levels,

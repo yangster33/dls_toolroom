@@ -112,7 +112,16 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
   await page.mouse.click(at(0.5, 0.5).x, at(0.5, 0.5).y)
   await expect(page.locator('.opening-marker')).toHaveCount(0)
   await expect(page.locator('.rl-toast')).toContainText('贴')
-  await page.mouse.click(at(0.5, 0.82).x, at(0.5, 0.82).y)
+
+  // 点到底边中点（用顶点手柄算，避免依赖画布比例）
+  const handleOf = async (index: number) => {
+    const box = await page.locator('.vertex-handle').nth(index).boundingBox()
+    expect(box).not.toBeNull()
+    return { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 }
+  }
+  const p3 = await handleOf(2)
+  const p4 = await handleOf(3)
+  await page.mouse.click((p3.x + p4.x) / 2, (p3.y + p4.y) / 2)
   await expect(page.locator('.opening-marker')).toHaveCount(1)
   await expect(page.locator('.step-finish').getByText(/还没有门/)).toHaveCount(0)
 
