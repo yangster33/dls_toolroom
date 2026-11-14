@@ -1,7 +1,7 @@
 # 2026-11-14 · 工具 28 · 几何与出图交互升级 Plan（9 项）
 
 - 上游：[`2026-11-14-tool28-editing-ux-plan.md`](./2026-11-14-tool28-editing-ux-plan.md)
-- 状态：实施中（回填见 §8）
+- 状态：已实施（回填见 §8）
 - 目标：把房间从“单多边形”升级为“带洞轮廓 + 墙厚净空”，并补齐辅助线、吸附、角度标注、预览窗与放置标注
 - 非目标：墙体实体（逐墙厚度、墙段接头）、触屏手势、框选/多选、3D
 
@@ -92,4 +92,48 @@
 
 ## 8. 实施回填
 
-（待回填）
+### 8.1 九项落地（2026-11-14）
+
+| # | 落地内容 | 主要文件 |
+|---|---|---|
+| 1 | 画布元素填满容器并跟随窗口高度（`clamp(300px, 100vh-380px, 900px)`），`ResizeObserver` 实测尺寸；viewBox 继续按房间包围盒自适应 | [RoomLayoutPage.vue](src/tools/room_layout/RoomLayoutPage.vue)、[RoomCanvas.vue](src/tools/room_layout/canvas/RoomCanvas.vue) |
+| 2 | 绘制提示移出画布，改为画布下方 `.rl-hintbar`；比例尺留在左下 | 同上 |
+| 3 | 两点辅助线：`draw-guide` 工具、`doc.guides`、按层渲染、图层开关、选中/删除；只作吸附目标 | [types.ts](src/tools/room_layout/model/types.ts)、[doc.ts](src/tools/room_layout/model/doc.ts)、[RoomCanvas.vue](src/tools/room_layout/canvas/RoomCanvas.vue) |
+| 4 | 放置距离标注：门窗 ghost 标“距左右墙角 / 距相邻洞口”，楼梯/配套/柱 ghost 标“距墙”；按净空线计算 | [RoomCanvas.vue](src/tools/room_layout/canvas/RoomCanvas.vue) |
+| 5 | 所有虚线改为屏幕恒定节距：`dash()` 按 `viewRect / 画布像素宽` 换算，覆盖门窗/禁布/行带/选择框/预览 | 同上 |
+| 6 | 画墙三模式：替换（默认）、合并面（union）、挖洞（difference）；单外环 + 多洞；不连通/不合法直接拒绝并 toast；一次操作一条撤销 | [polygons.ts](src/tools/room_layout/model/polygons.ts)、[toolSpecs.ts](src/tools/room_layout/ui/toolSpecs.ts)、[RoomLayoutPage.vue](src/tools/room_layout/RoomLayoutPage.vue) |
+| 7 | 吸附引擎：辅助线端点/线段、房间顶点/边/中点、图元角点、门窗点、网格；优先级固定；默认开、Alt 临时关；画布显示吸附框与类型 | [snap.ts](src/tools/room_layout/model/snap.ts)、[RoomCanvas.vue](src/tools/room_layout/canvas/RoomCanvas.vue) |
+| 8 | 角度标注开关：每条墙边相对水平方位角，0.1°、沿边旋转、白底 | [RoomCanvas.vue](src/tools/room_layout/canvas/RoomCanvas.vue) |
+| 9 | 墙厚视觉：外环内偏双线 + 墙带填充（evenodd），洞外扩成环；墙厚 < 2 px 退化单线；净空参与布置/越界/距离；状态栏与楼层面板显示建筑/净面积 | [polygons.ts](src/tools/room_layout/model/polygons.ts)、[room.ts](src/tools/room_layout/engine/room.ts)、[checks.ts](src/tools/room_layout/engine/checks.ts) |
+
+### 8.2 与计划的偏差
+
+1. **“fit”实现方式**：调整为“元素填满容器高度 + SVG `preserveAspectRatio=meet` 自适应内容”，没有再叠加一个 fit 缩放倍率（叠加会与既有 viewBox 缩放重复，实测会把视图放大到 344 m 宽）。窗口变化由 `ResizeObserver` 驱动重新量尺寸，内容随 viewBox 自动适配。
+2. **角度标注**只做了“相对水平方位角”，计划里“选中边额外显示内角”未做。
+3. **吸附**未单独计算“两条辅助线交点”，只有端点、线段最近点、顶点/边/中点/角点；多线交叉处的交点吸附后续补。
+4. 门窗与已有门窗/柱的重叠校验、洞与门窗冲突校验仍未做（沿用上一轮遗留）。
+5. 墙厚仍为**整层一个值**；逐墙厚度、墙体实体不做。
+6. 合并/挖洞结果只接受**单外环 + 多洞**；不连通、切断、洞碰墙一律拒绝；“洞中岛”由 difference 语义自然变成“未命中”被拒绝。
+7. 布尔与偏移直接使用仓库已有的 `@turf/turf`（`polyclip-ts` 内核），**没有新增依赖**。
+8. 墙厚偏移失败（超过半宽/自交）时退回原轮廓，并在房间 issue 里给出 `room-wall-too-thick` 或洞校验 error。
+
+### 8.3 门禁结果
+
+| 门禁 | 结果 |
+|---|---|
+| `vue-tsc --build` | ✅ |
+| `oxlint .` / `eslint .` | ✅ 0 error（仅 `selection-trace-navigation.spec.ts` 2 条历史 warning） |
+| `vitest run` | ✅ 110 文件 / 1243 用例（新增 `geometry.spec.ts` 11 例：布尔、偏移、吸附） |
+| `vite build` | ✅ |
+| `playwright test e2e/room-layout.spec.ts`（msedge，preview 构建） | ✅ 覆盖画墙/拖顶点/手型/空格、楼层、楼梯、门窗约束、撤销重做、角度开关、辅助线、挖洞、合并面、吸附开关、JSON 导出 |
+
+> 备注：本机 5173 端口被另一个应用的 dev server 占用（Playwright `reuseExistingServer` 会误连），本轮 e2e 用 `CI=1` 走 `vite preview`（4173）验证。
+
+### 8.4 遗留
+
+- 选中边的内角标注；
+- 辅助线交点吸附、门窗/柱重叠校验；
+- 逐墙厚度、墙体实体、门窗打断墙线；
+- 触屏双指、框选/多选、对齐吸附；
+- 合并/挖洞的“预览结果面”（当前闭合后才计算并提示成功/失败）。
+
