@@ -4,23 +4,49 @@
  * 行带使用「整条行带内保守可用跨度」：取带内所有临界 y（多边形顶点、
  * 障碍物边）求 span 交集，保证自动放置的设备不会跨出凹口/斜边。
  */
-import type { LayoutDoc, BBox, Issue } from '../model/types'
+import type { LayoutDoc, BBox, ColumnItem, Issue, KeepoutItem } from '../model/types'
 import type { Point, Rect } from '../types'
 import {
+  activeLevel,
+  itemLevelId,
+  levelHoles,
+  nearestWallEdge,
+  openingsOnLevel,
+} from '../model/levels'
+import {
+  grossArea,
+  ringInsideRing,
+  ringsOverlap,
+  usableRings,
+} from '../model/polygons'
+import {
   bboxOfPoints,
-  polygonArea,
+  orientedRectInsidePolygon,
+  pointInPolygon,
+  polygonOfRect,
   polygonSelfIntersects,
   rectInsidePolygon,
+  segmentsIntersect,
 } from '../model/geom'
-
 export interface Interval {
   x1: number
   x2: number
 }
 
 export interface RoomModel {
+  levelId: string
+  /** 净空外环：布置与越界判定用 */
   outline: Point[]
+  /** 结构外环：渲染与面积用 */
+  outerOutline: Point[]
+  /** 净空洞环：设备禁入 */
+  holes: Point[][]
+  /** 结构洞环 */
+  outerHoles: Point[][]
+  /** 建筑口径面积（外轮廓 − 洞） */
   area: number
+  /** 净使用面积（扣墙厚） */
+  netArea: number
   bbox: BBox
   columns: Rect[]
   keepouts: Rect[]
@@ -127,54 +153,209 @@ export function freeSpansForBand(
   return intersectIntervalLists(lists)
 }
 
-export function buildRoom(doc: LayoutDoc): RoomModel {
-  const outline = doc.room.outline
-  const area = polygonArea(outline)
-  const bbox = bboxOfPoints(outline)
+export function buildRoom(doc: LayoutDoc, levelId?: string): RoomModel {
+  const level = activeLevel(doc, levelId)
+  const outerOutline = level.outline
+  const outerHoles = levelHoles(level)
+  const usable = usableRings(outerOutline, outerHoles, level.wallThickness)
+  const outline = usable.innerOutline
+  const holes = usable.innerHoles
+  const area = grossArea(outerOutline, outerHoles)
+  const netArea = grossArea(outline, holes)
+  const bbox = bboxOfPoints(outerOutline)
   const issues: Issue[] = []
-  if (outline.length < 3) {
+  if (outerOutline.length < 3) {
     issues.push({
       id: 'room-invalid-outline',
       stage: 'room',
       severity: 'error',
-      message: '房间轮廓少于 3 个点，已按默认矩形继续。',
+      message: `${level.name} 轮廓少于 3 个点，已按默认矩形继续。`,
       elementIds: [],
     })
-  } else if (polygonSelfIntersects(outline)) {
+  } else if (polygonSelfIntersects(outerOutline)) {
     issues.push({
       id: 'room-self-intersect',
       stage: 'room',
       severity: 'error',
-      message: '房间轮廓自交，自动布置可能不可靠；请调整顶点。',
+      message: `${level.name} 房间轮廓自交，自动布置可能不可靠；请调整顶点。`,
       elementIds: [],
     })
   }
-  if (area < 1_000_000) {
+  if (usable.degenerate) {
+    issues.push({
+      id: 'room-wall-too-thick',
+      stage: 'room',
+      severity: 'warning',
+      message: `${level.name} 墙厚 ${level.wallThickness} mm 把房间挤没了，已按不扣墙厚继续。`,
+      elementIds: [],
+    })
+  }
+  if (netArea < 1_000_000) {
     issues.push({
       id: 'room-small',
       stage: 'room',
       severity: 'warning',
-      message: `房间面积 ${(area / 1e6).toFixed(1)} m²，可能放不下目标设备。`,
+      message: `${level.name} 净面积 ${(netArea / 1e6).toFixed(1)} m²，可能放不下目标设备。`,
       elementIds: [],
     })
   }
+  outerHoles.forEach((hole, index) => {
+    if (hole.length < 3) {
+      issues.push({
+        id: `room-hole-invalid-${index}`,
+        stage: 'room',
+        severity: 'error',
+        message: `${level.name} 第 ${index + 1} 个洞不足 3 点。`,
+        elementIds: [],
+      })
+      return
+    }
+    if (polygonSelfIntersects(hole) || !ringInsideRing(hole, outerOutline)) {
+      issues.push({
+        id: `room-hole-outside-${index}`,
+        stage: 'room',
+        severity: 'error',
+        message: `${level.name} 第 ${index + 1} 个洞不在房间内或自交。`,
+        elementIds: [],
+      })
+    }
+  })
+  for (let first = 0; first < outerHoles.length; first += 1) {
+    for (let second = first + 1; second < outerHoles.length; second += 1) {
+      if (ringsOverlap(outerHoles[first]!, outerHoles[second]!)) {
+        issues.push({
+          id: `room-hole-overlap-${first}-${second}`,
+          stage: 'room',
+          severity: 'error',
+          message: `${level.name} 第 ${first + 1}、${second + 1} 个洞相交。`,
+          elementIds: [],
+        })
+      }
+    }
+  }
 
   const columns = doc.items
-    .filter((item) => item.kind === 'column')
+    .filter(
+      (item): item is ColumnItem =>
+        item.kind === 'column' && itemLevelId(doc, item) === level.id,
+    )
     .map((item) => ({ ...item.rect }))
   const keepouts = doc.items
-    .filter((item) => item.kind === 'keepout')
+    .filter(
+      (item): item is KeepoutItem =>
+        item.kind === 'keepout' && itemLevelId(doc, item) === level.id,
+    )
     .map((item) => ({ ...item.rect }))
+  const holeObstacles = holes.map((hole) => {
+    const box = bboxOfPoints(hole)
+    return { x: box.minX, y: box.minY, w: box.width, h: box.height }
+  })
+
+  issues.push(...stairIssues(doc), ...openingIssues(doc, level.id))
 
   return {
+    levelId: level.id,
     outline,
+    outerOutline,
+    holes,
+    outerHoles,
     area,
+    netArea,
     bbox,
     columns,
     keepouts,
-    obstacles: [...columns, ...keepouts],
+    obstacles: [...columns, ...keepouts, ...holeObstacles],
     issues,
   }
+}
+
+/** 矩形是否落在净空区域内（在净空外环内且不压洞）。 */
+export function rectInRoom(rect: Rect, angle: number, room: RoomModel): boolean {
+  if (!orientedRectInsidePolygon(rect, angle, room.outline)) return false
+  return rectOutsideHoles(rect, angle, room.holes)
+}
+
+function polygonsIntersect(a: Point[], b: Point[]): boolean {
+  if (a.some((point) => pointInPolygon(point, b))) return true
+  if (b.some((point) => pointInPolygon(point, a))) return true
+  for (let index = 0; index < a.length; index += 1) {
+    const start = a[index]!
+    const end = a[(index + 1) % a.length]!
+    for (let other = 0; other < b.length; other += 1) {
+      if (segmentsIntersect(start, end, b[other]!, b[(other + 1) % b.length]!)) return true
+    }
+  }
+  return false
+}
+
+function rectOutsideHoles(rect: Rect, angle: number, holes: Point[][]): boolean {
+  if (!holes.length) return true
+  const polygon = polygonOfRect(rect, angle)
+  return holes.every((hole) => !polygonsIntersect(polygon, hole))
+}
+
+function stairIssues(doc: LayoutDoc): Issue[] {
+  const issues: Issue[] = []
+  const levelIds = new Set(doc.levels.map((level) => level.id))
+  for (const stair of doc.stairs) {
+    if (!levelIds.has(stair.fromLevelId) || !levelIds.has(stair.toLevelId)) {
+      issues.push({
+        id: `stair-level-missing-${stair.id}`,
+        stage: 'room',
+        severity: 'error',
+        message: `楼梯 ${stair.label} 的起止楼层不存在，请重新指定。`,
+        elementIds: [stair.id],
+      })
+      continue
+    }
+    if (stair.fromLevelId === stair.toLevelId) {
+      issues.push({
+        id: `stair-same-level-${stair.id}`,
+        stage: 'room',
+        severity: 'warning',
+        message: `楼梯 ${stair.label} 的起止楼层相同，不会形成层间连通。`,
+        elementIds: [stair.id],
+      })
+    }
+  }
+  if (doc.stairs.length > 0 && doc.levels.length < 2) {
+    issues.push({
+      id: 'stair-single-level',
+      stage: 'room',
+      severity: 'warning',
+      message: '单层房间里的楼梯只是符号，不会连接楼层。',
+      elementIds: doc.stairs.map((stair) => stair.id),
+    })
+  }
+  return issues
+}
+
+function openingIssues(doc: LayoutDoc, levelId: string): Issue[] {
+  const level = activeLevel(doc, levelId)
+  const openings = openingsOnLevel(doc, level.id)
+  const issues: Issue[] = []
+  if (openings.length === 0) {
+    issues.push({
+      id: 'room-no-opening',
+      stage: 'room',
+      severity: 'warning',
+      message: `${level.name} 还没有门/窗/外墙洞，出图时建议补上。`,
+      elementIds: [],
+    })
+  }
+  for (const opening of openings) {
+    const edge = nearestWallEdge(level.outline, opening.point)
+    if (!edge || edge.distance > 300) {
+      issues.push({
+        id: `opening-off-wall-${opening.id}`,
+        stage: 'room',
+        severity: 'warning',
+        message: `${opening.label} 不在墙上，请重新贴墙放置。`,
+        elementIds: [opening.id],
+      })
+    }
+  }
+  return issues
 }
 
 export function rectInsideRoom(rect: Rect, room: RoomModel): boolean {

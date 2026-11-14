@@ -5,11 +5,15 @@
         <p class="rl-eyebrow">ROOM LAYOUT / INTERACTIVE</p>
         <h1 class="rl-title">{{ toolConfig?.name || '机房平面图生成' }}</h1>
         <p class="rl-subtitle">
-          画房间 → 布行带 → 放机柜 → 配设备 → 走线架 → 线缆校核。任何一步都能手工改；手动模式下点“生成”再更新下游。
+          {{
+            roomOnly
+              ? '第 1 步：画房间轮廓（可 1~2 层），加柱/禁布、楼梯与门/窗/外墙洞；后续步骤按验收逐步开放。'
+              : '开发预览：房间 → 配套 → 机柜 → 走线架 → 线缆；只显示已实现步骤。'
+          }}
         </p>
       </div>
       <div class="rl-actions">
-        <div class="mode-switch" role="group" aria-label="生成模式">
+        <div v-if="showDownstream" class="mode-switch" role="group" aria-label="生成模式">
           <button
             type="button"
             :class="{ 'is-active': mode === 'manual' }"
@@ -21,12 +25,35 @@
             自动接力
           </button>
         </div>
-        <button v-if="mode === 'manual'" class="btn btn-xs btn-primary" type="button" @click="generateAll">
+        <button
+          v-if="showDownstream && mode === 'manual'"
+          class="btn btn-xs btn-primary"
+          type="button"
+          @click="generateAll"
+        >
           生成全部
         </button>
-        <button class="btn btn-xs" type="button" :disabled="!canUndo" @click="undo">撤销</button>
-        <button class="btn btn-xs" type="button" :disabled="!canRedo" @click="redo">重做</button>
-        <button class="btn btn-xs" type="button" @click="optimize">优化未锁定</button>
+        <button
+          class="btn btn-xs"
+          type="button"
+          :disabled="!canUndo"
+          :title="canUndo ? `撤销：${undoLabel}（Ctrl+Z）` : '没有可撤销的操作'"
+          @click="doUndo"
+        >
+          撤销{{ canUndo ? `：${undoLabel}` : '' }}
+        </button>
+        <button
+          class="btn btn-xs"
+          type="button"
+          :disabled="!canRedo"
+          :title="canRedo ? `重做：${redoLabel}（Ctrl+Shift+Z）` : '没有可重做的操作'"
+          @click="doRedo"
+        >
+          重做{{ canRedo ? `：${redoLabel}` : '' }}
+        </button>
+        <button v-if="showDownstream" class="btn btn-xs" type="button" @click="optimize">
+          优化未锁定
+        </button>
         <button class="btn btn-xs" type="button" @click="fileInput?.click()">导入</button>
         <button class="btn btn-xs" type="button" @click="exportSvg">SVG</button>
         <button class="btn btn-xs" type="button" @click="exportPng">PNG</button>
@@ -44,16 +71,22 @@
 
     <div class="alert alert-warning rl-alert">
       <PhWarning weight="fill" />
-      <span>方案示意，需工程师按项目规范复核；默认规则为 GB 50174 / GB 51194 / GB 50311 常用值。</span>
+      <span
+        >方案示意，需工程师按项目规范复核；默认规则为 GB 50174 / GB 51194 / GB 50311 常用值。</span
+      >
     </div>
 
-    <div v-if="mode === 'manual'" class="manual-banner" :class="{ 'is-dirty': dirty }">
+    <div
+      v-if="showDownstream && mode === 'manual'"
+      class="manual-banner"
+      :class="{ 'is-dirty': dirty }"
+    >
       <span v-if="dirty">有未应用的修改；点阶段里的「生成」或「生成全部」后下游才更新。</span>
       <span v-else-if="through === 0">手动模式：先画房间，再点「生成机柜列」。</span>
       <span v-else>手动模式：已生成到「{{ generatedStageLabel }}」；继续编辑后点生成。</span>
       <button class="btn btn-xs" type="button" @click="generateAll">生成全部</button>
     </div>
-    <div v-else class="manual-banner is-auto">
+    <div v-else-if="showDownstream" class="manual-banner is-auto">
       自动接力：画布编辑会立即重算下游；手工项仍锁定。
     </div>
 
@@ -61,20 +94,167 @@
       <aside class="rl-left">
         <section class="rl-card">
           <h2 class="rl-card-title">工作流</h2>
-          <StageRail
-            :stage="stage"
-            :scene="scene"
-            :through="through"
-            :dirty="mode === 'manual' && dirty"
-            @update:stage="goStage"
-          />
+          <StepRail :step="activeStep" :steps="visibleSteps" :scene="scene" @update:step="goStep" />
+        </section>
+
+        <section v-if="activeStep === 'room'" class="rl-card">
+          <h2 class="rl-card-title">楼层</h2>
+          <div class="level-tabs">
+            <button
+              v-for="level in doc.levels"
+              :key="level.id"
+              type="button"
+              class="level-tab"
+              :class="{ 'is-active': level.id === activeLevelId }"
+              @click="switchLevel(level.id)"
+            >
+              {{ level.name }}
+            </button>
+            <button
+              v-if="doc.levels.length < 2"
+              type="button"
+              class="btn btn-xs level-add"
+              @click="addLevel"
+            >
+              + 加层
+            </button>
+          </div>
+          <div class="field-grid level-fields">
+            <label class="field">
+              <span>名称</span>
+              <input
+                class="input input-bordered input-xs"
+                :value="activeLevel.name"
+                @change="onLevelName"
+              />
+            </label>
+            <label class="field">
+              <span>层高 mm</span>
+              <input
+                class="input input-bordered input-xs"
+                type="number"
+                min="1000"
+                step="100"
+                :value="activeLevel.height"
+                @change="onLevelNumber('height', $event)"
+              />
+            </label>
+            <label class="field">
+              <span>标高 mm</span>
+              <input
+                class="input input-bordered input-xs"
+                type="number"
+                step="100"
+                :value="activeLevel.elevation"
+                @change="onLevelNumber('elevation', $event)"
+              />
+            </label>
+            <label class="field">
+              <span>墙厚 mm</span>
+              <input
+                class="input input-bordered input-xs"
+                type="number"
+                min="100"
+                step="10"
+                :value="activeLevel.wallThickness"
+                @change="onLevelNumber('wallThickness', $event)"
+              />
+            </label>
+          </div>
+          <p class="rl-hint">
+            {{ activeLevel.name }} · {{ (levelArea(activeLevel) / 1e6).toFixed(1) }} m² · 净
+            {{ (scene.netArea / 1e6).toFixed(1) }} m² · 标高 {{ activeLevel.elevation }} mm · 层高
+            {{ activeLevel.height }} mm · 墙厚 {{ activeLevel.wallThickness }} mm
+          </p>
+          <button
+            v-if="doc.levels.length >= 2"
+            class="btn btn-xs"
+            type="button"
+            @click="copyLevelOutline"
+          >
+            复制 1F 轮廓
+          </button>
+        </section>
+
+        <section
+          v-if="activeStep === 'room' && activePlacement && activePlaceKind"
+          class="rl-card place-panel"
+        >
+          <h2 class="rl-card-title">放置参数 · {{ placeKindLabel }}</h2>
+          <div class="field-grid">
+            <template v-if="isOpeningPlaceKind">
+              <label class="field">
+                <span>洞宽 mm</span>
+                <input
+                  class="input input-bordered input-xs"
+                  type="number"
+                  min="100"
+                  step="50"
+                  :value="activePlacement.width"
+                  @change="onPlaceNumber('width', $event)"
+                />
+              </label>
+            </template>
+            <template v-else>
+              <label class="field">
+                <span>宽 mm</span>
+                <input
+                  class="input input-bordered input-xs"
+                  type="number"
+                  min="100"
+                  step="50"
+                  :value="activePlacement.w"
+                  @change="onPlaceNumber('w', $event)"
+                />
+              </label>
+              <label class="field">
+                <span>深 mm</span>
+                <input
+                  class="input input-bordered input-xs"
+                  type="number"
+                  min="100"
+                  step="50"
+                  :value="activePlacement.h"
+                  @change="onPlaceNumber('h', $event)"
+                />
+              </label>
+              <label class="field">
+                <span>角度°</span>
+                <input
+                  class="input input-bordered input-xs"
+                  type="number"
+                  step="15"
+                  :value="activePlacement.rotation"
+                  @change="onPlaceNumber('rotation', $event)"
+                />
+              </label>
+              <label v-if="activePlaceKind === 'stair'" class="field">
+                <span>梯宽 mm</span>
+                <input
+                  class="input input-bordered input-xs"
+                  type="number"
+                  min="100"
+                  step="50"
+                  :value="activePlacement.width"
+                  @change="onPlaceNumber('width', $event)"
+                />
+              </label>
+            </template>
+          </div>
+          <p class="rl-hint">
+            改一次就记住；矩形类可直接在画布上拖出尺寸，单击则用这里的预置尺寸。
+          </p>
+          <button class="btn btn-xs" type="button" @click="resetActivePlacement">恢复默认</button>
         </section>
 
         <section class="rl-card">
-          <h2 class="rl-card-title">{{ stageLabel }} · 操作</h2>
+          <h2 class="rl-card-title">
+            {{ stepLabel }} · 操作
+            <span class="current-tool">当前工具：{{ activeToolLabel }}</span>
+          </h2>
           <div class="stage-actions">
             <button
-              v-if="mode === 'manual' && stage !== 'room'"
+              v-if="showDownstream && mode === 'manual' && stage !== 'room'"
               class="btn btn-xs btn-primary"
               type="button"
               @click="generateStage"
@@ -82,7 +262,7 @@
               生成本步
             </button>
             <button
-              v-if="mode === 'manual'"
+              v-if="showDownstream && mode === 'manual'"
               class="btn btn-xs stage-generate"
               :class="{ 'btn-primary': stage === 'room' }"
               type="button"
@@ -90,51 +270,89 @@
             >
               {{ nextActionLabel }}
             </button>
-            <template v-if="stage === 'room'">
-              <button class="btn btn-xs" type="button" @click="tool = 'draw-room'">画墙</button>
+            <template v-if="activeStep === 'room'">
+              <button
+                v-for="spec in roomActionTools"
+                :key="spec.key"
+                class="btn btn-xs"
+                type="button"
+                :class="{ 'is-active': tool === spec.key }"
+                :aria-pressed="tool === spec.key"
+                :title="spec.hint"
+                @click="tool = spec.key"
+              >
+                {{ spec.actionLabel }}
+              </button>
               <button class="btn btn-xs" type="button" @click="setRectPreset">矩形预设</button>
-              <button class="btn btn-xs" type="button" @click="tool = 'place-column'">加柱</button>
-              <button class="btn btn-xs" type="button" @click="tool = 'place-keepout'">加禁布</button>
-              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">清空柱/禁布</button>
+              <button class="btn btn-xs btn-ghost" type="button" @click="clearRoomExtras">
+                清空门窗/楼梯
+              </button>
+              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
+                清空柱/禁布
+              </button>
             </template>
             <template v-else-if="stage === 'rows'">
               <button class="btn btn-xs" type="button" @click="autoRows">自动布列</button>
               <button class="btn btn-xs" type="button" @click="tool = 'place-row'">加一行</button>
               <button class="btn btn-xs" type="button" @click="freezeStage">固化行带</button>
-              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">清空手工行带</button>
+              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
+                清空手工行带
+              </button>
             </template>
             <template v-else-if="stage === 'cabinets'">
-              <button class="btn btn-xs" type="button" @click="tool = 'place-cabinet'">放机柜</button>
-              <button class="btn btn-xs" type="button" :disabled="!selection" @click="promoteSelection">
+              <button class="btn btn-xs" type="button" @click="tool = 'place-cabinet'">
+                放机柜
+              </button>
+              <button
+                class="btn btn-xs"
+                type="button"
+                :disabled="!selection"
+                @click="promoteSelection"
+              >
                 固定选中
               </button>
               <button class="btn btn-xs" type="button" @click="freezeStage">固化机柜</button>
-              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">清空手工柜</button>
+              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
+                清空手工柜
+              </button>
             </template>
             <template v-else-if="stage === 'support'">
               <button class="btn btn-xs" type="button" @click="tool = 'place-power'">加电源</button>
-              <button class="btn btn-xs" type="button" @click="tool = 'place-battery'">加电池</button>
+              <button class="btn btn-xs" type="button" @click="tool = 'place-battery'">
+                加电池
+              </button>
               <button class="btn btn-xs" type="button" @click="tool = 'place-ac'">加空调</button>
-              <button class="btn btn-xs" type="button" @click="tool = 'place-feeder'">加馈线窗</button>
+              <button class="btn btn-xs" type="button" @click="tool = 'place-feeder'">
+                加馈线窗
+              </button>
               <button class="btn btn-xs" type="button" @click="freezeStage">固化配套</button>
-              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">清空手工配套</button>
+              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
+                清空手工配套
+              </button>
             </template>
             <template v-else-if="stage === 'trays'">
               <button class="btn btn-xs" type="button" @click="tool = 'draw-tray'">画主干</button>
               <button class="btn btn-xs" type="button" @click="freezeStage">固化走线架</button>
-              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">清空手工走线</button>
+              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
+                清空手工走线
+              </button>
             </template>
             <template v-else>
-              <button class="btn btn-xs btn-primary" type="button" @click="optimize">优化未锁定</button>
-              <button class="btn btn-xs" type="button" @click="notify('已按当前文档重新校核')">重新校核</button>
+              <button class="btn btn-xs btn-primary" type="button" @click="optimize">
+                优化未锁定
+              </button>
+              <button class="btn btn-xs" type="button" @click="notify('已按当前文档重新校核')">
+                重新校核
+              </button>
             </template>
           </div>
-          <p class="rl-hint">
-            手工放置/拖动会自动锁定；算法只调整未锁定项。右侧“取消固定”把选中项交还算法。
+          <p class="rl-hint">{{ activeToolHint }}</p>
+          <p v-if="!roomOnly" class="rl-hint">
+            手工放置/拖动会自动锁定；算法只调整未锁定项，右侧“取消固定”把选中项交还算法。
           </p>
         </section>
 
-        <section class="rl-card">
+        <section v-if="showDownstream" class="rl-card">
           <h2 class="rl-card-title">目标</h2>
           <div class="field-grid">
             <label class="field">
@@ -192,7 +410,7 @@
           </label>
         </section>
 
-        <details class="rl-card rl-details">
+        <details v-if="showDownstream" class="rl-card rl-details">
           <summary class="rl-card-title">规则</summary>
           <div class="field-grid">
             <label class="field">
@@ -264,7 +482,7 @@
           </div>
         </details>
 
-        <details class="rl-card rl-details">
+        <details v-if="showDownstream" class="rl-card rl-details">
           <summary class="rl-card-title">自动策略</summary>
           <div class="field-grid">
             <label class="field">
@@ -279,7 +497,11 @@
             </label>
             <label class="field">
               <span>电源侧</span>
-              <select class="select select-bordered select-xs" :value="doc.auto.powerSide" @change="onAutoSide('powerSide', $event)">
+              <select
+                class="select select-bordered select-xs"
+                :value="doc.auto.powerSide"
+                @change="onAutoSide('powerSide', $event)"
+              >
                 <option value="auto">自动</option>
                 <option value="left">左</option>
                 <option value="right">右</option>
@@ -287,7 +509,11 @@
             </label>
             <label class="field">
               <span>电池侧</span>
-              <select class="select select-bordered select-xs" :value="doc.auto.batterySide" @change="onAutoSide('batterySide', $event)">
+              <select
+                class="select select-bordered select-xs"
+                :value="doc.auto.batterySide"
+                @change="onAutoSide('batterySide', $event)"
+              >
                 <option value="auto">自动</option>
                 <option value="left">左</option>
                 <option value="right">右</option>
@@ -314,6 +540,11 @@
           v-model:show-trays="show.trays"
           v-model:show-cables="show.cables"
           v-model:show-dimensions="show.dimensions"
+          v-model:snap-enabled="snapEnabled"
+          v-model:show-angles="show.angles"
+          v-model:show-guides="show.guides"
+          :tools="allowedTools"
+          :show-advanced-layers="showDownstream"
           @fit="canvasRef?.fit()"
           @zoom-in="canvasRef?.zoomBy(1.25)"
           @zoom-out="canvasRef?.zoomBy(0.8)"
@@ -327,10 +558,17 @@
             :tool="tool"
             :selection="selection"
             :changed-ids="changedIds"
+            :level-id="activeLevelId"
+            :placement="activePlacement"
+            :snap="snapEnabled"
+            :show-angles="show.angles"
+            :show-guides="show.guides"
             :show-grid="show.grid"
             :show-labels="show.labels"
-            :show-trays="show.trays"
-            :show-cables="show.cables"
+            :show-rows="showDownstream"
+            :show-equipment="showDownstream"
+            :show-trays="showDownstream && show.trays"
+            :show-cables="showDownstream && show.cables"
             :show-dimensions="show.dimensions"
             :stale="mode === 'manual' && dirty"
             @select="selection = $event"
@@ -341,17 +579,36 @@
             @commit-move="commitMove"
             @commit-tray-point="commitTrayPoint"
             @commit-tray="commitTray"
+            @place-opening="placeOpening"
+            @commit-opening="commitOpening"
+            @place-rect="placeRect"
+            @place-rejected="notify"
+            @commit-merge="applyMerge"
+            @commit-cut="applyCut"
+            @commit-guide="addGuide"
             @place="place"
             @cursor="cursorWorld = $event"
             @delete-selection="deleteSelection"
           />
         </div>
+        <div class="rl-hintbar">{{ activeToolHint }}</div>
         <div class="rl-status">
-          <span>机柜 {{ scene.metrics.cabinetCount }}/{{ scene.metrics.targetCabinets }}</span>
-          <span>行带 {{ scene.metrics.rowCount }}</span>
-          <span>线缆 {{ scene.metrics.cableLengthM.toFixed(1) }} m</span>
-          <span>走线架 {{ scene.metrics.trayLengthM.toFixed(1) }} m</span>
-          <span>利用率 {{ (scene.metrics.areaUtilization * 100).toFixed(1) }}%</span>
+          <span>工具 {{ activeToolLabel }}</span>
+          <span>吸附 {{ snapEnabled ? '开' : '关' }}</span>
+          <span>面积 {{ (scene.area / 1e6).toFixed(1) }} m²</span>
+          <span>净 {{ (scene.netArea / 1e6).toFixed(1) }} m²</span>
+          <span>楼层 {{ doc.levels.length }}</span>
+          <span>{{ activeLevel.name }} 顶点 {{ activeLevel.outline.length }}</span>
+          <span>洞 {{ scene.holes.length }}</span>
+          <span>门窗 {{ activeOpenings.length }}</span>
+          <span>楼梯 {{ doc.stairs.length }}</span>
+          <template v-if="showDownstream">
+            <span>机柜 {{ scene.metrics.cabinetCount }}/{{ scene.metrics.targetCabinets }}</span>
+            <span>行带 {{ scene.metrics.rowCount }}</span>
+            <span>线缆 {{ scene.metrics.cableLengthM.toFixed(1) }} m</span>
+            <span>走线架 {{ scene.metrics.trayLengthM.toFixed(1) }} m</span>
+            <span>利用率 {{ (scene.metrics.areaUtilization * 100).toFixed(1) }}%</span>
+          </template>
           <span v-if="changeText" class="rl-change">{{ changeText }}</span>
           <span v-if="cursorWorld" class="rl-cursor">
             {{ Math.round(cursorWorld.x) }}, {{ Math.round(cursorWorld.y) }}
@@ -368,56 +625,111 @@
               <span class="badge badge-xs">{{ selectedEntityTypeLabel }}</span>
             </div>
 
-            <template v-if="selectedEntity.type === 'row'">
+            <template v-if="showDownstream && selectedEntity.type === 'row'">
               <label class="field">
                 <span>标签</span>
-                <input class="input input-bordered input-xs" :value="selectedEntity.item.label" @change="updateSelectedLabel" />
+                <input
+                  class="input input-bordered input-xs"
+                  :value="selectedEntity.item.label"
+                  @change="updateSelectedLabel"
+                />
               </label>
               <div class="field-grid">
                 <label class="field">
                   <span>X</span>
-                  <input class="input input-bordered input-xs" type="number" :value="selectedEntity.item.x" @change="updateSelectedNumber('x', $event)" />
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.x"
+                    @change="updateSelectedNumber('x', $event)"
+                  />
                 </label>
                 <label class="field">
                   <span>Y</span>
-                  <input class="input input-bordered input-xs" type="number" :value="selectedEntity.item.y" @change="updateSelectedNumber('y', $event)" />
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.y"
+                    @change="updateSelectedNumber('y', $event)"
+                  />
                 </label>
                 <label class="field">
                   <span>长度</span>
-                  <input class="input input-bordered input-xs" type="number" :value="selectedEntity.item.length" @change="updateSelectedNumber('length', $event)" />
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.length"
+                    @change="updateSelectedNumber('length', $event)"
+                  />
                 </label>
                 <label class="field">
                   <span>角度°</span>
-                  <input class="input input-bordered input-xs" type="number" step="15" :value="selectedEntity.item.angle ?? 0" @change="updateSelectedAngle" />
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    step="15"
+                    :value="selectedEntity.item.angle ?? 0"
+                    @change="updateSelectedAngle"
+                  />
                 </label>
               </div>
             </template>
 
-            <template v-else-if="selectedEntity.type === 'equipment'">
+            <template v-else-if="showDownstream && selectedEntity.type === 'equipment'">
               <label class="field">
                 <span>标签</span>
-                <input class="input input-bordered input-xs" :value="selectedEntity.item.label" @change="updateSelectedLabel" />
+                <input
+                  class="input input-bordered input-xs"
+                  :value="selectedEntity.item.label"
+                  @change="updateSelectedLabel"
+                />
               </label>
               <div class="field-grid">
                 <label class="field">
                   <span>X</span>
-                  <input class="input input-bordered input-xs" type="number" :value="selectedEntity.item.rect.x" @change="updateSelectedNumber('x', $event)" />
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.rect.x"
+                    @change="updateSelectedNumber('x', $event)"
+                  />
                 </label>
                 <label class="field">
                   <span>Y</span>
-                  <input class="input input-bordered input-xs" type="number" :value="selectedEntity.item.rect.y" @change="updateSelectedNumber('y', $event)" />
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.rect.y"
+                    @change="updateSelectedNumber('y', $event)"
+                  />
                 </label>
                 <label class="field">
                   <span>宽</span>
-                  <input class="input input-bordered input-xs" type="number" :value="selectedEntity.item.rect.w" @change="updateSelectedNumber('w', $event)" />
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.rect.w"
+                    @change="updateSelectedNumber('w', $event)"
+                  />
                 </label>
                 <label class="field">
                   <span>深</span>
-                  <input class="input input-bordered input-xs" type="number" :value="selectedEntity.item.rect.h" @change="updateSelectedNumber('h', $event)" />
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.rect.h"
+                    @change="updateSelectedNumber('h', $event)"
+                  />
                 </label>
                 <label class="field">
                   <span>角度°</span>
-                  <input class="input input-bordered input-xs" type="number" step="15" :value="selectedEntity.item.rotation" @change="updateSelectedAngle" />
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    step="15"
+                    :value="selectedEntity.item.rotation"
+                    @change="updateSelectedAngle"
+                  />
                 </label>
               </div>
               <p class="rl-hint">
@@ -426,55 +738,262 @@
               </p>
             </template>
 
-            <template v-else-if="selectedEntity.type === 'column' || selectedEntity.type === 'keepout'">
+            <template v-else-if="selectedEntity.type === 'stair'">
+              <div class="field-grid">
+                <label class="field">
+                  <span>起层</span>
+                  <select
+                    class="select select-bordered select-xs"
+                    :value="selectedEntity.item.fromLevelId"
+                    @change="updateStairLevel('fromLevelId', $event)"
+                  >
+                    <option v-for="level in doc.levels" :key="`from-${level.id}`" :value="level.id">
+                      {{ level.name }}
+                    </option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>到层</span>
+                  <select
+                    class="select select-bordered select-xs"
+                    :value="selectedEntity.item.toLevelId"
+                    @change="updateStairLevel('toLevelId', $event)"
+                  >
+                    <option v-for="level in doc.levels" :key="`to-${level.id}`" :value="level.id">
+                      {{ level.name }}
+                    </option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>方向</span>
+                  <select
+                    class="select select-bordered select-xs"
+                    :value="selectedEntity.item.direction"
+                    @change="updateStairDirection"
+                  >
+                    <option value="up">上行</option>
+                    <option value="down">下行</option>
+                    <option value="both">双向</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>梯宽 mm</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    min="100"
+                    step="50"
+                    :value="selectedEntity.item.width"
+                    @change="updateStairNumber('width', $event)"
+                  />
+                </label>
+              </div>
+              <div class="field-grid">
+                <label class="field">
+                  <span>X</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.rect.x"
+                    @change="updateStairNumber('x', $event)"
+                  />
+                </label>
+                <label class="field">
+                  <span>Y</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.rect.y"
+                    @change="updateStairNumber('y', $event)"
+                  />
+                </label>
+                <label class="field">
+                  <span>宽</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.rect.w"
+                    @change="updateStairNumber('w', $event)"
+                  />
+                </label>
+                <label class="field">
+                  <span>深</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.rect.h"
+                    @change="updateStairNumber('h', $event)"
+                  />
+                </label>
+              </div>
+              <p class="rl-hint">楼梯首版只做矩形符号；踏步、扶手、洞口后补。</p>
+            </template>
+
+            <template v-else-if="selectedEntity.type === 'opening'">
               <label class="field">
-                <span>标签</span>
-                <input class="input input-bordered input-xs" :value="selectedEntity.item.label" @change="updateSelectedLabel" />
+                <span>类型</span>
+                <select
+                  class="select select-bordered select-xs"
+                  :value="selectedEntity.item.openingKind"
+                  @change="updateOpeningKind"
+                >
+                  <option value="door">门</option>
+                  <option value="window">窗</option>
+                  <option value="feeder-window">外墙洞</option>
+                </select>
               </label>
               <div class="field-grid">
                 <label class="field">
                   <span>X</span>
-                  <input class="input input-bordered input-xs" type="number" :value="selectedEntity.item.rect.x" @change="updateSelectedNumber('x', $event)" />
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.point.x"
+                    @change="updateOpeningNumber('x', $event)"
+                  />
                 </label>
                 <label class="field">
                   <span>Y</span>
-                  <input class="input input-bordered input-xs" type="number" :value="selectedEntity.item.rect.y" @change="updateSelectedNumber('y', $event)" />
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.point.y"
+                    @change="updateOpeningNumber('y', $event)"
+                  />
+                </label>
+                <label class="field">
+                  <span>洞宽 mm</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    min="100"
+                    step="50"
+                    :value="selectedEntity.item.width"
+                    @change="updateOpeningNumber('width', $event)"
+                  />
+                </label>
+                <label class="field">
+                  <span>角度°</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    step="15"
+                    :value="selectedEntity.item.angle"
+                    @change="updateOpeningNumber('angle', $event)"
+                  />
+                </label>
+              </div>
+              <button class="btn btn-xs" type="button" @click="snapOpeningToWall">贴墙</button>
+            </template>
+
+            <template v-else-if="selectedEntity.type === 'guide'">
+              <p class="rl-hint">
+                辅助线：{{ selectedEntity.item.label }}，只作吸附目标；可删除，不参与导出图元统计。
+              </p>
+            </template>
+
+            <template
+              v-else-if="selectedEntity.type === 'column' || selectedEntity.type === 'keepout'"
+            >
+              <label class="field">
+                <span>标签</span>
+                <input
+                  class="input input-bordered input-xs"
+                  :value="selectedEntity.item.label"
+                  @change="updateSelectedLabel"
+                />
+              </label>
+              <div class="field-grid">
+                <label class="field">
+                  <span>X</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.rect.x"
+                    @change="updateSelectedNumber('x', $event)"
+                  />
+                </label>
+                <label class="field">
+                  <span>Y</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.rect.y"
+                    @change="updateSelectedNumber('y', $event)"
+                  />
                 </label>
                 <label class="field">
                   <span>宽</span>
-                  <input class="input input-bordered input-xs" type="number" :value="selectedEntity.item.rect.w" @change="updateSelectedNumber('w', $event)" />
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.rect.w"
+                    @change="updateSelectedNumber('w', $event)"
+                  />
                 </label>
                 <label class="field">
                   <span>深</span>
-                  <input class="input input-bordered input-xs" type="number" :value="selectedEntity.item.rect.h" @change="updateSelectedNumber('h', $event)" />
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.item.rect.h"
+                    @change="updateSelectedNumber('h', $event)"
+                  />
                 </label>
               </div>
             </template>
 
-            <template v-else-if="selectedEntity.type === 'tray'">
-              <p class="rl-hint">走线架：{{ selectedEntity.item.role === 'main' ? '主干' : '分支' }} · {{ selectedEntity.item.points.length }} 个点</p>
+            <template v-else-if="showDownstream && selectedEntity.type === 'tray'">
+              <p class="rl-hint">
+                走线架：{{ selectedEntity.item.role === 'main' ? '主干' : '分支' }} ·
+                {{ selectedEntity.item.points.length }} 个点
+              </p>
               <label class="field">
                 <span>宽度</span>
-                <input class="input input-bordered input-xs" type="number" min="50" :value="selectedEntity.item.width" @change="updateSelectedTrayWidth($event)" />
+                <input
+                  class="input input-bordered input-xs"
+                  type="number"
+                  min="50"
+                  :value="selectedEntity.item.width"
+                  @change="updateSelectedTrayWidth($event)"
+                />
               </label>
             </template>
 
             <div class="selection-actions">
-              <button class="btn btn-xs" type="button" @click="promoteSelection">固定</button>
-              <button class="btn btn-xs" type="button" @click="unlockSelection">取消固定</button>
-              <button class="btn btn-xs btn-error" type="button" @click="deleteSelection">删除</button>
+              <template
+                v-if="
+                  selectedEntity.type !== 'stair' &&
+                  selectedEntity.type !== 'opening' &&
+                  selectedEntity.type !== 'guide'
+                "
+              >
+                <button class="btn btn-xs" type="button" @click="promoteSelection">固定</button>
+                <button class="btn btn-xs" type="button" @click="unlockSelection">取消固定</button>
+              </template>
+              <button class="btn btn-xs btn-error" type="button" @click="deleteSelection">
+                删除
+              </button>
             </div>
           </template>
-          <p v-else class="rl-hint">在画布上单击设备、行带或走线架查看属性；拖顶点可修改房间轮廓。</p>
+          <p v-else class="rl-hint">
+            {{
+              roomOnly
+                ? '单击柱/禁布查看属性；拖顶点可修改房间轮廓。'
+                : '在画布上单击设备、行带或走线架查看属性；拖顶点可修改房间轮廓。'
+            }}
+          </p>
         </section>
 
-        <details class="rl-card rl-details">
+        <details class="rl-card rl-details" open>
           <summary class="rl-card-title">房间顶点 / 边长</summary>
-          <div class="vertex-head">
-            <span>点</span><span>X</span><span>Y</span><span></span>
-          </div>
+          <div class="vertex-head"><span>点</span><span>X</span><span>Y</span><span></span></div>
           <div class="vertex-list">
-            <div v-for="(point, index) in doc.room.outline" :key="`v-${index}`" class="vertex-row">
+            <div
+              v-for="(point, index) in activeLevel.outline"
+              :key="`v-${index}`"
+              class="vertex-row"
+            >
               <span class="vertex-name">P{{ index + 1 }}</span>
               <input
                 class="input input-bordered input-xs"
@@ -488,7 +1007,9 @@
                 :value="point.y"
                 @change="updateVertex(index, 'y', $event)"
               />
-              <button class="btn btn-xs btn-ghost" type="button" @click="deleteVertex(index)">删</button>
+              <button class="btn btn-xs btn-ghost" type="button" @click="deleteVertex(index)">
+                删
+              </button>
             </div>
           </div>
           <div class="edge-list">
@@ -499,9 +1020,38 @@
           <button class="btn btn-xs" type="button" @click="addVertex">加顶点</button>
         </details>
 
+        <section v-if="activeStep === 'room'" class="rl-card step-finish">
+          <h2 class="rl-card-title">本步自检 · 第 1 步</h2>
+          <p
+            v-if="roomFinish.blockers.length === 0 && roomFinish.warnings.length === 0"
+            class="rl-hint"
+          >
+            几何成立：轮廓有效、楼梯端点正确、门窗已贴墙。
+          </p>
+          <ul v-else class="finish-list">
+            <li
+              v-for="issue in roomFinish.blockers"
+              :key="issue.id"
+              class="finish-item is-blocker"
+            >
+              阻断：{{ issue.message }}
+            </li>
+            <li
+              v-for="issue in roomFinish.warnings"
+              :key="issue.id"
+              class="finish-item is-warning"
+            >
+              注意：{{ issue.message }}
+            </li>
+          </ul>
+          <p class="rl-hint">
+            「完成本步」按钮暂不接入：第 1 步只开放自己，等第 2 步配套落地后再接解锁。
+          </p>
+        </section>
+
         <section class="rl-card">
           <h2 class="rl-card-title">校核 / 问题</h2>
-          <CheckPanel :checks="scene.checks" :issues="scene.issues" @locate="locate" />
+          <CheckPanel :checks="visibleChecks" :issues="visibleIssues" @locate="locate" />
         </section>
       </aside>
     </div>
@@ -511,7 +1061,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { PhWarning } from '@phosphor-icons/vue'
 import { downloadBlob } from '@/utils/download'
 import { getToolById } from '@/tools/toolData'
@@ -526,27 +1076,61 @@ import {
   nextRowLabel,
   stageOfItem,
 } from './model/doc'
+import {
+  activeLevel as activeLevelOf,
+  createLevel as createLevelForDoc,
+  levelArea,
+  levelHoles,
+  nearestWallEdge,
+  OPENING_LABELS,
+  setLevelOutline,
+  stairTargetLevel,
+} from './model/levels'
+import { cutRing, mergeWithRing } from './model/polygons'
+import type { FinishResult } from './model/finish'
 import type {
   ColumnItem,
   EquipmentItem,
+  GuideItem,
   KeepoutItem,
   LayoutDoc,
   LayoutItem,
+  OpeningItem,
+  OpeningKind,
   RowItem,
   SceneEquipment,
   SceneRow,
+  SceneStair,
   SceneTray,
+  StairDirection,
   StageKey,
   TrayItem,
   ToolMode,
 } from './model/types'
 import type { LayoutRules, Point, Rect } from './types'
+import {
+  availableSteps,
+  hasAllStepsFlag,
+  stageOfStep,
+  stepOfStage,
+  stepSpec,
+  type StepKey,
+  type StepSpec,
+} from './model/steps'
 import RoomCanvas from './canvas/RoomCanvas.vue'
-import StageRail from './ui/StageRail.vue'
+import StepRail from './ui/StepRail.vue'
 import CanvasToolbar from './ui/CanvasToolbar.vue'
 import CheckPanel from './ui/CheckPanel.vue'
+import { actionToolsFor, toolSpecOf } from './ui/toolSpecs'
+import {
+  PLACE_KIND_LABELS,
+  usePlacementPrefs,
+  type PlaceKind,
+  type PlacementSize,
+} from './ui/usePlacementPrefs'
 
 const toolConfig = getToolById('room_layout')
+const EMPTY_FINISH: FinishResult = { blockers: [], warnings: [] }
 const {
   doc,
   scene,
@@ -555,6 +1139,9 @@ const {
   dirty,
   canUndo,
   canRedo,
+  undoLabel,
+  redoLabel,
+  historyVersion,
   changedIds,
   lastChange,
   commit,
@@ -564,20 +1151,69 @@ const {
   reset,
   generateTo,
   generateAll,
+  setActiveLevel,
   setMode,
   importDoc,
   exportDoc,
 } = useRoomLayoutDoc()
 
+const {
+  placeKindOf,
+  placementFor,
+  setField: setPlaceField,
+  reset: resetPlacementFor,
+} = usePlacementPrefs()
+
 const stage = ref<StageKey>('room')
+const activeStep = ref<StepKey>('room')
+const allSteps = hasAllStepsFlag()
+const roomOnly = computed(() => !allSteps)
+const showDownstream = computed(() => !roomOnly.value)
+const visibleSteps = computed<StepSpec[]>(() => (allSteps ? availableSteps() : [stepSpec('room')]))
+const stepLabel = computed(() => stepSpec(activeStep.value).label)
+const activeLevel = computed(() => activeLevelOf(doc.value, doc.value.activeLevelId))
+const activeLevelId = computed(() => activeLevel.value.id)
+const activeOpenings = computed(() =>
+  doc.value.openings.filter((opening) => opening.levelId === activeLevelId.value),
+)
+const roomFinish = computed(() => stepSpec('room').finish?.(doc.value) ?? EMPTY_FINISH)
+const allowedTools = computed<ToolMode[] | undefined>(() =>
+  roomOnly.value ? stepSpec('room').tools : undefined,
+)
 const tool = ref<ToolMode>('select')
 const selection = ref<string | null>(null)
 const cursorWorld = ref<Point | null>(null)
-const show = reactive({ grid: true, labels: true, trays: true, cables: true, dimensions: true })
+const show = reactive({
+  grid: true,
+  labels: true,
+  trays: true,
+  cables: true,
+  dimensions: true,
+  angles: false,
+  guides: true,
+})
+const snapEnabled = ref(true)
 const canvasRef = ref<{ fit: () => void; zoomBy: (factor: number) => void } | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const toast = ref('')
 let toastTimer: ReturnType<typeof setTimeout> | null = null
+/** 空格临时手型：记住按下前的工具。 */
+const spacePrevTool = ref<ToolMode | null>(null)
+
+const roomActionTools = computed(() => actionToolsFor(stepSpec('room').tools))
+const activeToolLabel = computed(() => toolSpecOf(tool.value).label)
+const activeToolHint = computed(() => toolSpecOf(tool.value).hint)
+const activePlaceKind = computed<PlaceKind | null>(() => placeKindOf(tool.value))
+const activePlacement = computed<PlacementSize | null>(() => placementFor(tool.value))
+const placeKindLabel = computed(() =>
+  activePlaceKind.value ? PLACE_KIND_LABELS[activePlaceKind.value] : '',
+)
+const isOpeningPlaceKind = computed(
+  () =>
+    activePlaceKind.value === 'door' ||
+    activePlaceKind.value === 'window' ||
+    activePlaceKind.value === 'feeder-window',
+)
 
 const STAGE_LABELS: Record<StageKey, string> = {
   room: '房间轮廓',
@@ -588,7 +1224,16 @@ const STAGE_LABELS: Record<StageKey, string> = {
   cables: '线缆 / 校核',
 }
 
-const stageLabel = computed(() => STAGE_LABELS[stage.value])
+const visibleChecks = computed(() =>
+  roomOnly.value
+    ? scene.value.checks.filter((check) => check.key === 'room-area')
+    : scene.value.checks,
+)
+const visibleIssues = computed(() =>
+  roomOnly.value
+    ? scene.value.issues.filter((issue) => issue.stage === 'room')
+    : scene.value.issues,
+)
 
 const STAGE_SEQUENCE: StageKey[] = ['room', 'rows', 'cabinets', 'support', 'trays', 'cables']
 const NEXT_STAGE: Partial<Record<StageKey, { stage: StageKey; label: string }>> = {
@@ -607,7 +1252,7 @@ const generatedStageLabel = computed(() => {
 })
 
 const roomEdges = computed(() => {
-  const outline = doc.value.room.outline
+  const outline = activeLevel.value.outline
   return outline.map((point, index) => {
     const next = outline[(index + 1) % outline.length]!
     const length = Math.hypot(next.x - point.x, next.y - point.y)
@@ -628,6 +1273,9 @@ type SelectedEntity =
   | { type: 'equipment'; item: SceneEquipment }
   | { type: 'row'; item: SceneRow }
   | { type: 'tray'; item: SceneTray }
+  | { type: 'stair'; item: SceneStair }
+  | { type: 'opening'; item: OpeningItem }
+  | { type: 'guide'; item: GuideItem }
   | { type: 'column'; item: ColumnItem }
   | { type: 'keepout'; item: KeepoutItem }
 
@@ -640,6 +1288,12 @@ const selectedEntity = computed<SelectedEntity | null>(() => {
   if (row) return { type: 'row', item: row }
   const tray = scene.value.trays.find((item) => item.id === id)
   if (tray) return { type: 'tray', item: tray }
+  const stair = scene.value.stairs.find((item) => item.id === id)
+  if (stair) return { type: 'stair', item: stair }
+  const opening = doc.value.openings.find((item) => item.id === id)
+  if (opening) return { type: 'opening', item: opening }
+  const guide = (doc.value.guides ?? []).find((item) => item.id === id)
+  if (guide) return { type: 'guide', item: guide }
   const column = doc.value.items.find(
     (item): item is ColumnItem => item.id === id && item.kind === 'column',
   )
@@ -663,9 +1317,21 @@ const selectedEntityTypeLabel = computed(() => {
   const entity = selectedEntity.value
   if (!entity) return ''
   if (entity.type === 'equipment') {
-    return { cabinet: '机柜', power: '电源', battery: '电池', ac: '空调', feeder: '馈线窗', column: '柱' }[entity.item.kind] ?? entity.item.kind
+    return (
+      {
+        cabinet: '机柜',
+        power: '电源',
+        battery: '电池',
+        ac: '空调',
+        feeder: '馈线窗',
+        column: '柱',
+      }[entity.item.kind] ?? entity.item.kind
+    )
   }
-  return { row: '行带', tray: '走线架', column: '柱', keepout: '禁布' }[entity.type]
+  if (entity.type === 'opening') return OPENING_LABELS[entity.item.openingKind]
+  return { row: '行带', tray: '走线架', stair: '楼梯', guide: '辅助线', column: '柱', keepout: '禁布' }[
+    entity.type
+  ]
 })
 
 const changeText = computed(() => {
@@ -682,6 +1348,9 @@ const changeText = computed(() => {
 watch(tool, (value) => {
   const map: Partial<Record<ToolMode, StageKey>> = {
     'draw-room': 'room',
+    'draw-room-merge': 'room',
+    'draw-room-cut': 'room',
+    'draw-guide': 'room',
     'place-row': 'rows',
     'place-cabinet': 'cabinets',
     'place-power': 'support',
@@ -690,10 +1359,18 @@ watch(tool, (value) => {
     'place-feeder': 'support',
     'place-column': 'room',
     'place-keepout': 'room',
+    'place-stair': 'room',
+    'place-door': 'room',
+    'place-window': 'room',
+    'place-feeder-window': 'room',
     'draw-tray': 'trays',
   }
   const next = map[value]
-  if (next && next !== stage.value) stage.value = next
+  if (next) {
+    stage.value = next
+    const nextStep = stepOfStage(next)
+    if (nextStep !== activeStep.value) activeStep.value = nextStep
+  }
 })
 
 watch(
@@ -705,6 +1382,9 @@ watch(
       value.equipment.some((item) => item.id === id) ||
       value.rows.some((item) => item.id === id) ||
       value.trays.some((item) => item.id === id) ||
+      doc.value.stairs.some((item) => item.id === id) ||
+      doc.value.openings.some((item) => item.id === id) ||
+      (doc.value.guides ?? []).some((item) => item.id === id) ||
       doc.value.items.some((item) => item.id === id)
     if (!exists) selection.value = null
   },
@@ -713,7 +1393,78 @@ watch(
 
 onBeforeUnmount(() => {
   if (toastTimer) clearTimeout(toastTimer)
+  window.removeEventListener('keydown', onGlobalKeyDown)
+  window.removeEventListener('keyup', onGlobalKeyUp)
 })
+
+watch(historyVersion, () => {
+  selection.value = null
+})
+
+function isTypingTarget(event: KeyboardEvent): boolean {
+  const target = event.target as HTMLElement | null
+  if (!target) return false
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return true
+  if (target.isContentEditable) return true
+  return target.closest('button, a, [role="button"]') !== null
+}
+
+function onGlobalKeyDown(event: KeyboardEvent): void {
+  if (isTypingTarget(event)) return
+  const mod = event.ctrlKey || event.metaKey
+  const key = event.key.toLowerCase()
+  if (mod && key === 'z') {
+    event.preventDefault()
+    if (event.shiftKey) doRedo()
+    else doUndo()
+    return
+  }
+  if (mod && key === 'y') {
+    event.preventDefault()
+    doRedo()
+    return
+  }
+  if (event.code === 'Space' && !event.repeat && spacePrevTool.value === null && tool.value !== 'pan') {
+    spacePrevTool.value = tool.value
+    tool.value = 'pan'
+    event.preventDefault()
+  }
+}
+
+function onGlobalKeyUp(event: KeyboardEvent): void {
+  if (event.code !== 'Space') return
+  if (spacePrevTool.value === null) return
+  tool.value = spacePrevTool.value
+  spacePrevTool.value = null
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onGlobalKeyDown)
+  window.addEventListener('keyup', onGlobalKeyUp)
+})
+
+function doUndo(): void {
+  if (!canUndo.value) return
+  undo()
+  selection.value = null
+}
+
+function doRedo(): void {
+  if (!canRedo.value) return
+  redo()
+  selection.value = null
+}
+
+function onPlaceNumber(field: keyof PlacementSize, event: Event): void {
+  const kind = activePlaceKind.value
+  if (!kind) return
+  setPlaceField(kind, field, eventNumber(event))
+}
+
+function resetActivePlacement(): void {
+  resetPlacementFor(tool.value)
+  notify(`已恢复「${activeToolLabel.value}」的默认尺寸`)
+}
 
 function notify(message: string): void {
   toast.value = message
@@ -723,9 +1474,11 @@ function notify(message: string): void {
   }, 2200)
 }
 
-function goStage(next: StageKey): void {
-  stage.value = next
+function goStep(next: StepKey): void {
+  activeStep.value = next
+  stage.value = stageOfStep(next)
   tool.value = 'select'
+  selection.value = null
 }
 
 function generateStage(): void {
@@ -789,48 +1542,189 @@ function onAutoAddRow(event: Event): void {
 
 function setRectPreset(): void {
   update((draft) => {
-    draft.room.outline = [
-      { x: 0, y: 0 },
-      { x: 12000, y: 0 },
-      { x: 12000, y: 8000 },
-      { x: 0, y: 8000 },
-    ]
+    patchActiveOutline(draft, (outline) => {
+      outline.splice(0, outline.length, { x: 0, y: 0 }, { x: 12000, y: 0 }, { x: 12000, y: 8000 }, { x: 0, y: 8000 })
+    })
   }, '矩形预设')
-  notify('已恢复 12×8 m 矩形，柱/禁布保留')
+  notify(`已把${activeLevel.value.name}恢复为 12×8 m 矩形，柱/禁布保留`)
+}
+
+/** 在草稿上改当前层（或指定层）轮廓，并同步 room.outline 别名。 */
+function patchActiveOutline(
+  draft: LayoutDoc,
+  mutate: (outline: Point[]) => void,
+  levelId = draft.activeLevelId,
+): void {
+  const level = draft.levels.find((item) => item.id === levelId) ?? draft.levels[0]!
+  const outline = level.outline.map((point) => ({ ...point }))
+  mutate(outline)
+  setLevelOutline(draft, outline, level.id)
+}
+
+function switchLevel(id: string): void {
+  if (doc.value.activeLevelId === id) return
+  setActiveLevel(id)
+  selection.value = null
+  tool.value = 'select'
+  const next = doc.value.levels.find((level) => level.id === id)
+  notify(`已切到「${next?.name ?? id}」（切楼层不进撤销栈）`)
+}
+
+function addLevel(): void {
+  if (doc.value.levels.length >= 2) {
+    notify('首版最多 2 层')
+    return
+  }
+  let created = ''
+  update((draft) => {
+    const level = createLevelForDoc(draft)
+    draft.levels.push(level)
+    draft.activeLevelId = level.id
+    created = level.name
+  }, '加层')
+  selection.value = null
+  notify(`已新增「${created}」，默认复制 1F 轮廓`)
+}
+
+function copyLevelOutline(): void {
+  const first = doc.value.levels[0]
+  if (!first) return
+  update((draft) => {
+    const level = draft.levels.find((item) => item.id === draft.activeLevelId) ?? draft.levels[0]!
+    setLevelOutline(draft, first.outline, level.id)
+  }, '复制轮廓')
+  notify(`已把 ${first.name} 轮廓复制到${activeLevel.value.name}`)
+}
+
+function onLevelName(event: Event): void {
+  const name = eventText(event).trim()
+  if (!name) return
+  update((draft) => {
+    const level = draft.levels.find((item) => item.id === draft.activeLevelId)
+    if (level) level.name = name
+  }, '改楼层名')
+}
+
+function onLevelNumber(field: 'elevation' | 'height' | 'wallThickness', event: Event): void {
+  const value = eventNumber(event)
+  if (!Number.isFinite(value)) return
+  update((draft) => {
+    const level = draft.levels.find((item) => item.id === draft.activeLevelId)
+    if (!level) return
+    if (field === 'elevation') level.elevation = value
+    if (field === 'height') level.height = Math.max(1000, value)
+    if (field === 'wallThickness') level.wallThickness = Math.max(100, value)
+  }, '改楼层参数')
 }
 
 function commitOutline(points: Point[]): void {
   if (points.length < 3) return
   update((draft) => {
-    draft.room.outline = points.map((point) => ({ ...point }))
+    setLevelOutline(draft, points)
   }, '画房间')
   tool.value = 'select'
   notify(`房间轮廓已更新：${points.length} 个顶点`)
 }
 
+function currentPolygon(): { outer: Point[]; holes: Point[][] } {
+  return { outer: activeLevel.value.outline, holes: levelHoles(activeLevel.value) }
+}
+
+function applyMerge(points: Point[]): void {
+  if (points.length < 3) return
+  const result = mergeWithRing(currentPolygon(), points)
+  if (!result.ok || !result.result) {
+    notify(`合并失败：${result.reason ?? '未知原因'}`)
+    return
+  }
+  const merged = result.result
+  update((draft) => {
+    const level = draft.levels.find((item) => item.id === draft.activeLevelId) ?? draft.levels[0]!
+    level.outline = merged.outer.map((point) => ({ ...point }))
+    level.voids = merged.holes.map((hole) => hole.map((point) => ({ ...point })))
+    if (level.id === draft.levels[0]!.id) {
+      draft.room.outline = level.outline.map((point) => ({ ...point }))
+    }
+  }, '合并面')
+  tool.value = 'select'
+  notify(`已合并，当前 ${merged.holes.length} 个洞`)
+}
+
+function applyCut(points: Point[]): void {
+  if (points.length < 3) return
+  const result = cutRing(currentPolygon(), points)
+  if (!result.ok || !result.result) {
+    notify(`挖洞失败：${result.reason ?? '未知原因'}`)
+    return
+  }
+  const cut = result.result
+  update((draft) => {
+    const level = draft.levels.find((item) => item.id === draft.activeLevelId) ?? draft.levels[0]!
+    level.outline = cut.outer.map((point) => ({ ...point }))
+    level.voids = cut.holes.map((hole) => hole.map((point) => ({ ...point })))
+    if (level.id === draft.levels[0]!.id) {
+      draft.room.outline = level.outline.map((point) => ({ ...point }))
+    }
+  }, '挖洞')
+  tool.value = 'select'
+  notify(`已挖洞，当前 ${cut.holes.length} 个洞`)
+}
+
+function addGuide(points: Point[]): void {
+  if (points.length < 2) return
+  const start = points[0]!
+  const end = points[1]!
+  if (Math.hypot(end.x - start.x, end.y - start.y) < 1) return
+  const level = activeLevel.value
+  const label = nextManualLabel(
+    '辅助线',
+    (doc.value.guides ?? []).map((guide) => guide.label),
+  )
+  const id = makeId('guide')
+  update((draft) => {
+    if (!draft.guides) draft.guides = []
+    draft.guides.push({
+      id,
+      kind: 'guide',
+      levelId: level.id,
+      points: [
+        { x: start.x, y: start.y },
+        { x: end.x, y: end.y },
+      ],
+      label,
+      locked: true,
+    })
+  }, '画辅助线')
+  selection.value = id
+}
+
 function commitVertex(index: number, point: Point): void {
   update((draft) => {
-    const outline = draft.room.outline
-    if (outline[index]) outline[index] = { x: point.x, y: point.y }
+    patchActiveOutline(draft, (outline) => {
+      if (outline[index]) outline[index] = { x: point.x, y: point.y }
+    })
   }, '拖顶点')
 }
 
 function insertVertex(index: number, point: Point): void {
   update((draft) => {
-    const outline = draft.room.outline
-    if (index < 0 || index >= outline.length) return
-    outline.splice(index + 1, 0, { x: point.x, y: point.y })
+    patchActiveOutline(draft, (outline) => {
+      if (index < 0 || index >= outline.length) return
+      outline.splice(index + 1, 0, { x: point.x, y: point.y })
+    })
   }, '插入顶点')
   notify('已插入顶点')
 }
 
 function deleteVertex(index: number): void {
-  if (doc.value.room.outline.length <= 3) {
+  if (activeLevel.value.outline.length <= 3) {
     notify('房间至少保留 3 个顶点')
     return
   }
   update((draft) => {
-    draft.room.outline.splice(index, 1)
+    patchActiveOutline(draft, (outline) => {
+      outline.splice(index, 1)
+    })
   }, '删除顶点')
   notify('已删除顶点')
 }
@@ -839,24 +1733,39 @@ function updateVertex(index: number, axis: 'x' | 'y', event: Event): void {
   const value = eventNumber(event)
   if (!Number.isFinite(value)) return
   update((draft) => {
-    const point = draft.room.outline[index]
-    if (point) point[axis] = value
+    patchActiveOutline(draft, (outline) => {
+      const point = outline[index]
+      if (point) point[axis] = value
+    })
   }, '改顶点')
 }
 
 function addVertex(): void {
   update((draft) => {
-    const outline = draft.room.outline
-    const last = outline[outline.length - 1]
-    const point = last
-      ? { x: last.x + 1000, y: last.y }
-      : { x: 0, y: 0 }
-    outline.push(point)
+    patchActiveOutline(draft, (outline) => {
+      const last = outline[outline.length - 1]
+      outline.push(last ? { x: last.x + 1000, y: last.y } : { x: 0, y: 0 })
+    })
   }, '加顶点')
   notify('已在末尾追加顶点；可拖动或在顶点表里改坐标')
 }
 
 function commitMove(id: string, rect: Rect): void {
+  const stair = doc.value.stairs.find((item) => item.id === id)
+  if (stair) {
+    update((draft) => {
+      const target = draft.stairs.find((item) => item.id === id)
+      if (!target) return
+      target.rect = {
+        ...target.rect,
+        x: rect.x,
+        y: rect.y,
+        w: Math.max(100, rect.w),
+        h: Math.max(100, rect.h),
+      }
+    }, '移动楼梯')
+    return
+  }
   const manual = findManualItem(doc.value, id)
   if (manual) {
     update((draft) => {
@@ -968,6 +1877,118 @@ function place(placeTool: ToolMode, point: Point): void {
   else if (placeTool === 'place-feeder') placeSupport('feeder', point)
   else if (placeTool === 'place-column') placeStructure('column', point)
   else if (placeTool === 'place-keepout') placeStructure('keepout', point)
+  else if (placeTool === 'place-stair') placeStair(point)
+}
+
+function centeredRect(point: Point, w: number, h: number): Rect {
+  return {
+    x: Math.round((point.x - w / 2) / 100) * 100,
+    y: Math.round((point.y - h / 2) / 100) * 100,
+    w: Math.round(w),
+    h: Math.round(h),
+  }
+}
+
+/** 拖拽画出的矩形直接落到对应图元（旋转角为 0）。 */
+function placeRect(placeTool: ToolMode, rect: Rect): void {
+  const center = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
+  if (placeTool === 'place-column') placeStructure('column', center, rect)
+  else if (placeTool === 'place-keepout') placeStructure('keepout', center, rect)
+  else if (placeTool === 'place-stair') placeStair(center, rect)
+  else if (placeTool === 'place-power') placeSupport('power', center, rect)
+  else if (placeTool === 'place-battery') placeSupport('battery', center, rect)
+  else if (placeTool === 'place-ac') placeSupport('ac', center, rect)
+  else if (placeTool === 'place-feeder') placeSupport('feeder', center, rect)
+}
+
+function placeStair(point: Point, rectOverride?: Rect): void {
+  const levelId = activeLevelId.value
+  const placement = placementFor('place-stair')
+  const label = nextManualLabel(
+    '楼梯',
+    doc.value.stairs.map((stair) => stair.label),
+  )
+  const id = makeId('stair')
+  update((draft) => {
+    const level = draft.levels.find((item) => item.id === levelId) ?? draft.levels[0]!
+    draft.stairs.push({
+      id,
+      kind: 'stair',
+      levelId: level.id,
+      rect: rectOverride
+        ? { ...rectOverride }
+        : centeredRect(point, placement?.w ?? 2400, placement?.h ?? 2400),
+      fromLevelId: level.id,
+      toLevelId: stairTargetLevel(draft, level.id),
+      direction: 'up',
+      width: placement?.width ?? 1200,
+      label,
+      locked: true,
+    })
+  }, '放楼梯')
+  tool.value = 'select'
+  selection.value = id
+  notify(
+    doc.value.levels.length < 2
+      ? '楼梯已放置；只有一层时只是符号，可先加 2F'
+      : '楼梯已放置，可在右侧改起止楼层',
+  )
+}
+
+function roundedOpening(point: Point, angle: number): { point: Point; angle: number } {
+  return {
+    point: { x: Math.round(point.x), y: Math.round(point.y) },
+    angle: Math.round(angle * 10) / 10,
+  }
+}
+
+function placeOpening(payload: {
+  kind: OpeningKind
+  point: Point
+  angle: number
+  wallEdgeIndex: number
+  width: number
+}): void {
+  const level = activeLevel.value
+  const prefix = OPENING_LABELS[payload.kind]
+  const label = nextManualLabel(
+    prefix,
+    doc.value.openings.map((opening) => opening.label),
+  )
+  const id = makeId('opening')
+  const pose = roundedOpening(payload.point, payload.angle)
+  update((draft) => {
+    draft.openings.push({
+      id,
+      kind: 'opening',
+      levelId: level.id,
+      openingKind: payload.kind,
+      point: pose.point,
+      angle: pose.angle,
+      width: Math.max(100, Math.round(payload.width)),
+      wallEdgeIndex: payload.wallEdgeIndex,
+      label,
+      locked: true,
+    })
+  }, `放${prefix}`)
+  selection.value = id
+  notify(`${prefix}已贴墙放置；拖动可沿墙移动`)
+}
+
+function commitOpening(
+  id: string,
+  point: Point,
+  angle: number,
+  wallEdgeIndex: number,
+): void {
+  const pose = roundedOpening(point, angle)
+  update((draft) => {
+    const opening = draft.openings.find((item) => item.id === id)
+    if (!opening) return
+    opening.point = pose.point
+    opening.angle = pose.angle
+    opening.wallEdgeIndex = wallEdgeIndex
+  }, '移动门窗')
 }
 
 function allLabels(): string[] {
@@ -1042,29 +2063,34 @@ function placeRow(point: Point): void {
   selection.value = id
 }
 
-function supportSize(kind: 'power' | 'battery' | 'ac' | 'feeder'): { w: number; h: number } {
+function supportSize(
+  kind: 'power' | 'battery' | 'ac' | 'feeder',
+): { w: number; h: number; rotation: number } {
+  const placement = placementFor(`place-${kind}` as ToolMode)
+  if (placement) return { w: placement.w, h: placement.h, rotation: placement.rotation }
   const rules = doc.value.rules
-  if (kind === 'power') return { w: rules.powerD, h: rules.powerW }
-  if (kind === 'battery') return { w: rules.batteryD, h: rules.batteryW }
-  if (kind === 'ac') return { w: rules.acW, h: rules.acD }
-  return { w: 300, h: 300 }
+  if (kind === 'power') return { w: rules.powerD, h: rules.powerW, rotation: 0 }
+  if (kind === 'battery') return { w: rules.batteryD, h: rules.batteryW, rotation: 0 }
+  if (kind === 'ac') return { w: rules.acW, h: rules.acD, rotation: 0 }
+  return { w: 300, h: 300, rotation: 0 }
 }
 
-function placeSupport(kind: 'power' | 'battery' | 'ac' | 'feeder', point: Point): void {
-  const { w, h } = supportSize(kind)
+function placeSupport(
+  kind: 'power' | 'battery' | 'ac' | 'feeder',
+  point: Point,
+  rectOverride?: Rect,
+): void {
+  const size = supportSize(kind)
+  const { w, h } = rectOverride ?? { w: size.w, h: size.h }
   const prefix = kind === 'power' ? 'P' : kind === 'battery' ? 'B' : kind === 'ac' ? 'AC' : '馈线窗'
   const label = nextManualLabel(prefix, allLabels())
   const id = makeId(`man-${kind}`)
   const item: EquipmentItem = {
     id,
     kind,
-    rect: {
-      x: Math.round((point.x - w / 2) / 100) * 100,
-      y: Math.round((point.y - h / 2) / 100) * 100,
-      w,
-      h,
-    },
+    rect: rectOverride ?? centeredRect(point, w, h),
     label,
+    rotation: rectOverride ? 0 : size.rotation,
     locked: true,
   }
   update((draft) => {
@@ -1073,26 +2099,29 @@ function placeSupport(kind: 'power' | 'battery' | 'ac' | 'feeder', point: Point)
   selection.value = id
 }
 
-function placeStructure(kind: 'column' | 'keepout', point: Point): void {
-  const w = kind === 'column' ? 400 : 1000
-  const h = kind === 'column' ? 400 : 1000
+function placeStructure(
+  kind: 'column' | 'keepout',
+  point: Point,
+  rectOverride?: Rect,
+): void {
+  const placement = placementFor(kind === 'column' ? 'place-column' : 'place-keepout')
+  const w = rectOverride?.w ?? placement?.w ?? (kind === 'column' ? 400 : 1000)
+  const h = rectOverride?.h ?? placement?.h ?? (kind === 'column' ? 400 : 1000)
   const label = nextManualLabel(kind === 'column' ? 'C' : '禁布', allLabels())
   const id = makeId(`man-${kind}`)
   const item: ColumnItem | KeepoutItem = {
     id,
     kind,
-    rect: {
-      x: Math.round((point.x - w / 2) / 100) * 100,
-      y: Math.round((point.y - h / 2) / 100) * 100,
-      w,
-      h,
-    },
+    rect: rectOverride ?? centeredRect(point, w, h),
     label,
     locked: true,
   }
-  update((draft) => {
-    draft.items.push(item)
-  }, kind === 'column' ? '加柱' : '加禁布')
+  update(
+    (draft) => {
+      draft.items.push(item)
+    },
+    kind === 'column' ? '加柱' : '加禁布',
+  )
   selection.value = id
 }
 
@@ -1238,9 +2267,112 @@ function updateSelectedTrayWidth(event: Event): void {
   }, '改走线架宽度')
 }
 
+function patchStair(
+  mutator: (stair: NonNullable<LayoutDoc['stairs'][number]>) => void,
+  label: string,
+): void {
+  const id = selection.value
+  if (!id) return
+  update((draft) => {
+    const target = draft.stairs.find((item) => item.id === id)
+    if (target) mutator(target)
+  }, label)
+}
+
+function patchOpening(mutator: (opening: OpeningItem) => void, label: string): void {
+  const id = selection.value
+  if (!id) return
+  update((draft) => {
+    const target = draft.openings.find((item) => item.id === id)
+    if (target) mutator(target)
+  }, label)
+}
+
+function updateStairLevel(field: 'fromLevelId' | 'toLevelId', event: Event): void {
+  const value = (event.target as HTMLSelectElement).value
+  patchStair((stair) => {
+    stair[field] = value
+  }, '改楼梯楼层')
+}
+
+function updateStairDirection(event: Event): void {
+  const value = (event.target as HTMLSelectElement).value as StairDirection
+  patchStair((stair) => {
+    stair.direction = value
+  }, '改楼梯方向')
+}
+
+function updateStairNumber(
+  field: 'width' | 'x' | 'y' | 'w' | 'h',
+  event: Event,
+): void {
+  const value = eventNumber(event)
+  if (!Number.isFinite(value)) return
+  patchStair((stair) => {
+    if (field === 'width') {
+      stair.width = Math.max(100, value)
+      return
+    }
+    if (field === 'w') stair.rect.w = Math.max(100, value)
+    else if (field === 'h') stair.rect.h = Math.max(100, value)
+    else if (field === 'x') stair.rect.x = value
+    else stair.rect.y = value
+  }, '改楼梯')
+}
+
+function updateOpeningKind(event: Event): void {
+  const kind = (event.target as HTMLSelectElement).value as OpeningKind
+  patchOpening((opening) => {
+    opening.openingKind = kind
+    if (!opening.label.startsWith(OPENING_LABELS[kind])) {
+      opening.label = `${OPENING_LABELS[kind]}${opening.label.replace(/^[^\d]*/, '')}`
+    }
+  }, '改门窗类型')
+}
+
+function updateOpeningNumber(field: 'x' | 'y' | 'width' | 'angle', event: Event): void {
+  const value = eventNumber(event)
+  if (!Number.isFinite(value)) return
+  patchOpening((opening) => {
+    if (field === 'width') opening.width = Math.max(100, value)
+    else if (field === 'angle') opening.angle = value
+    else opening.point[field] = value
+  }, '改门窗')
+}
+
+function snapOpeningToWall(): void {
+  const entity = selectedEntity.value
+  if (!entity || entity.type !== 'opening') return
+  const edge = nearestWallEdge(activeLevel.value.outline, entity.item.point)
+  if (!edge) return
+  commitOpening(entity.item.id, edge.point, edge.angle, edge.index)
+  notify('已贴到最近的墙边')
+}
+
 function deleteSelection(): void {
   const id = selection.value
   if (!id) return
+  if ((doc.value.guides ?? []).some((item) => item.id === id)) {
+    update((draft) => {
+      draft.guides = (draft.guides ?? []).filter((item) => item.id !== id)
+    }, '删除辅助线')
+    selection.value = null
+    return
+  }
+  if (doc.value.stairs.some((item) => item.id === id)) {
+    update((draft) => {
+      draft.stairs = draft.stairs.filter((item) => item.id !== id)
+    }, '删除楼梯')
+    selection.value = null
+    return
+  }
+  if (doc.value.openings.some((item) => item.id === id)) {
+    update((draft) => {
+      draft.openings = draft.openings.filter((item) => item.id !== id)
+    }, '删除门窗')
+    selection.value = null
+    return
+  }
   const manual = findManualItem(doc.value, id)
   if (manual) {
     update((draft) => {
@@ -1369,6 +2501,21 @@ function clearStageManual(): void {
   selection.value = null
 }
 
+/** 清空当前层的门窗与楼梯（柱/禁布由「清空柱/禁布」处理）。 */
+function clearRoomExtras(): void {
+  const count = activeOpenings.value.length + doc.value.stairs.length
+  if (count === 0) {
+    notify('当前没有门窗/楼梯')
+    return
+  }
+  if (!window.confirm(`清空当前层的 ${count} 个门窗/楼梯？`)) return
+  update((draft) => {
+    draft.openings = draft.openings.filter((item) => item.levelId !== draft.activeLevelId)
+    draft.stairs = draft.stairs.filter((item) => item.levelId !== draft.activeLevelId)
+  }, '清空门窗/楼梯')
+  selection.value = null
+}
+
 function autoRows(): void {
   update((draft) => {
     draft.auto.perRow = 0
@@ -1389,6 +2536,9 @@ function locate(ids: string[]): void {
       scene.value.equipment.some((item) => item.id === candidate) ||
       scene.value.rows.some((item) => item.id === candidate) ||
       scene.value.trays.some((item) => item.id === candidate) ||
+      scene.value.stairs.some((item) => item.id === candidate) ||
+      doc.value.openings.some((item) => item.id === candidate) ||
+      (doc.value.guides ?? []).some((item) => item.id === candidate) ||
       doc.value.items.some((item) => item.id === candidate)
     )
   })
@@ -1454,7 +2604,7 @@ async function exportPng(): Promise<void> {
 
 function exportJson(): void {
   const payload = {
-    schema: 2,
+    schema: 3,
     exportedAt: new Date().toISOString(),
     doc: exportDoc(),
     scene: scene.value,
@@ -1484,7 +2634,6 @@ async function onFileChange(event: Event): Promise<void> {
     input.value = ''
   }
 }
-
 </script>
 
 <style scoped>
@@ -1638,6 +2787,66 @@ async function onFileChange(event: Event): Promise<void> {
   gap: 0.22rem;
 }
 
+.current-tool {
+  margin-left: 0.4rem;
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  opacity: 0.6;
+}
+
+.stage-actions .btn.is-active {
+  color: var(--color-primary-content);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.place-panel .field-grid {
+  margin-bottom: 0.25rem;
+}
+
+.level-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.22rem;
+  margin-bottom: 0.3rem;
+}
+
+.level-tab {
+  padding: 0.16rem 0.45rem;
+  font-size: 0.66rem;
+  color: var(--color-base-content);
+  background: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.2rem;
+  cursor: pointer;
+}
+
+.level-tab.is-active {
+  color: var(--color-primary-content);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.level-fields {
+  margin-bottom: 0.25rem;
+}
+
+.step-finish .finish-list {
+  margin: 0.2rem 0 0;
+  padding-left: 0.9rem;
+  font-size: 0.66rem;
+  line-height: 1.55;
+}
+
+.finish-item.is-blocker {
+  color: var(--color-error);
+}
+
+.finish-item.is-warning {
+  color: var(--color-warning);
+}
+
 .rl-hint {
   margin: 0.4rem 0 0;
   font-size: 0.64rem;
@@ -1679,8 +2888,19 @@ async function onFileChange(event: Event): Promise<void> {
 }
 
 .rl-canvas-wrap {
-  height: auto;
+  height: clamp(300px, calc(100vh - 380px), 900px);
   min-height: 0;
+}
+
+.rl-hintbar {
+  padding: 0.28rem 0.5rem;
+  font-size: 0.64rem;
+  line-height: 1.4;
+  color: var(--color-base-content);
+  background: color-mix(in oklab, var(--color-info) 7%, var(--color-base-100));
+  border: 1px solid var(--color-base-300);
+  border-bottom: 0;
+  opacity: 0.8;
 }
 
 .rl-status {

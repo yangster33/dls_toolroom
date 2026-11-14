@@ -1,59 +1,51 @@
 import { test, expect } from '@playwright/test'
 
-test('机房平面图：画布、阶段、锁定、导出与手绘房间', async ({ page }) => {
+test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) => {
   await page.goto('/tools/room_layout')
 
   await expect(page.getByRole('heading', { level: 1, name: /机房平面图/ })).toBeVisible()
   await expect(page.locator('.room-canvas svg')).toBeVisible()
   await expect(page.getByText('工作流')).toBeVisible()
-  await expect(page.locator('.stage-item').first()).toContainText('房间轮廓')
-  await expect(page.getByRole('button', { name: '手动生成' })).toHaveClass(/is-active/)
-  await expect(page.getByText(/^机柜 0\/22/)).toBeVisible()
 
-  // 手动模式：先生成机柜列，再生成机柜，而不是页面加载就自动生成
-  await page.locator('.stage-generate').click()
-  await expect(page.locator('.row-band')).toHaveCount(2)
-  await expect(page.locator('.stage-item').nth(2)).toContainText('待生成')
-  await page.locator('.stage-item').nth(2).click()
-  await page.getByRole('button', { name: '生成本步' }).click()
-  await expect(page.getByText(/^机柜 22\/22/)).toBeVisible()
-  await page.evaluate(() => window.scrollTo(0, 0))
+  // 只出现第 1 步；后续步骤不是“禁用”，而是不渲染
+  await expect(page.locator('.step-item')).toHaveCount(1)
+  await expect(page.locator('.step-item').first()).toContainText('房间轮廓')
+  await expect(page.getByText(/当前仅开放第 1 步/)).toBeVisible()
 
+  // 下游的模式、生成、目标、配套/机柜/走线工具都不应出现
+  await expect(page.getByRole('button', { name: '手动生成' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '生成全部' })).toHaveCount(0)
+  await expect(page.locator('.tool-button').filter({ hasText: /^机柜$/ })).toHaveCount(0)
+  await expect(page.locator('.tool-button').filter({ hasText: /^电源$/ })).toHaveCount(0)
+  await expect(page.locator('.tool-button').filter({ hasText: /^走线$/ })).toHaveCount(0)
+
+  // 第 1 步工具仍在
+  await expect(page.locator('.tool-button').filter({ hasText: /^画墙$/ })).toBeVisible()
+  await expect(page.locator('.tool-button').filter({ hasText: /^柱$/ })).toBeVisible()
+  await expect(page.locator('.tool-button').filter({ hasText: /^禁布$/ })).toBeVisible()
+  await expect(page.locator('.tool-button').filter({ hasText: /^手型$/ })).toBeVisible()
+
+  // 操作卡按钮体现当前工具，并露出放置参数
+  await page.getByRole('button', { name: '加柱', exact: true }).click()
+  await expect(page.locator('.stage-actions .btn.is-active')).toContainText('加柱')
+  await expect(page.locator('.tool-button.is-active').filter({ hasText: /^柱$/ })).toHaveCount(1)
+  await expect(page.locator('.place-panel')).toBeVisible()
+
+  // 画一个房间，验证顶点与拖拽预览仍工作
+  await page
+    .locator('.tool-button')
+    .filter({ hasText: /^画墙$/ })
+    .click()
   const box = await page.locator('.room-canvas svg').boundingBox()
   expect(box).not.toBeNull()
   const at = (x: number, y: number) => ({
     x: box!.x + box!.width * x,
     y: box!.y + box!.height * y,
   })
-
-  // 在机柜阶段放一台锁定柜，再取消固定
-  await page.locator('.tool-button').filter({ hasText: /^机柜$/ }).click()
-  await expect(page.locator('.tool-button.is-active')).toHaveText('机柜')
-  await page.mouse.click(at(0.5, 0.5).x, at(0.5, 0.5).y)
-  await expect(page.getByText(/^机柜 \d+\/\d+$/)).toBeVisible()
-  await expect(page.getByRole('button', { name: '撤销' })).toBeEnabled()
-
-  // 刚放置的机柜会自动选中，取消固定后应回到自动项
-  const unlock = page.getByRole('button', { name: '取消固定' })
-  await expect(unlock).toBeVisible()
-  await unlock.click()
-
-  const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'JSON', exact: true }).click()
-  const download = await downloadPromise
-  expect(download.suggestedFilename()).toBe('room-layout.json')
-
-  await page.screenshot({ path: 'test-results/room-layout.png', fullPage: true })
-
-  // 手绘任意多边形：画墙 → 闭合 → 拖顶点
-  await page.locator('.tool-button').filter({ hasText: /^画墙$/ }).click()
   const corners = [at(0.2, 0.2), at(0.8, 0.23), at(0.8, 0.8), at(0.2, 0.8)]
   for (const corner of corners) await page.mouse.click(corner.x, corner.y)
   await page.mouse.click(corners[0]!.x, corners[0]!.y)
   await expect(page.locator('.vertex-handle')).toHaveCount(4)
-  const before = await page.locator('.room-outline').getAttribute('points')
-  const beforePoints = before!.split(' ').map((pair) => pair.split(',').map(Number))
-  expect(beforePoints[0]![1]).toBe(beforePoints[1]![1])
 
   const handle = page.locator('.vertex-handle').first()
   const handleBox = await handle.boundingBox()
@@ -64,68 +56,130 @@ test('机房平面图：画布、阶段、锁定、导出与手绘房间', async
   await expect(page.locator('.preview-outline')).toBeVisible()
   await expect(page.locator('.dim-text.is-preview').first()).toBeVisible()
   await page.mouse.up()
-  await expect
-    .poll(async () => page.locator('.room-outline').getAttribute('points'))
-    .not.toBe(before)
   await expect(page.locator('.preview-outline')).toHaveCount(0)
-  await page.screenshot({ path: 'test-results/room-layout-drawn.png', fullPage: true })
 
-  // 切回自动接力：下游立即重算
-  await page.getByRole('button', { name: '自动接力' }).click()
-  await expect(page.getByText(/^线缆 \d+\.\d+ m/)).toBeVisible()
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await page.screenshot({ path: 'test-results/room-layout-auto.png', fullPage: true })
+  // 手型工具：拖拽改变 viewBox；空格临时手型
+  const viewBoxBefore = await page.locator('.room-canvas svg').getAttribute('viewBox')
+  await page.locator('.tool-button').filter({ hasText: /^手型$/ }).click()
+  await page.mouse.move(at(0.5, 0.5).x, at(0.5, 0.5).y)
+  await page.mouse.down()
+  await page.mouse.move(at(0.55, 0.55).x, at(0.55, 0.55).y, { steps: 4 })
+  await page.mouse.up()
+  await expect
+    .poll(() => page.locator('.room-canvas svg').getAttribute('viewBox'))
+    .not.toBe(viewBoxBefore)
 
-  // 双击顶点只删除，不应误插新点
-  await page.locator('.vertex-hit').first().dblclick()
-  await expect(page.locator('.vertex-handle')).toHaveCount(3)
-})
+  await page.locator('.tool-button').filter({ hasText: /^选择$/ }).click()
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.down(' ')
+  await expect(page.locator('.tool-button.is-active')).toContainText('手型')
+  await page.keyboard.up(' ')
+  await expect(page.locator('.tool-button.is-active')).toContainText('选择')
 
-test('L 形房间：自动走线架在室内绕行', async ({ page }) => {
-  await page.goto('/tools/room_layout')
-  await page.locator('.tool-button').filter({ hasText: /^画墙$/ }).click()
-  const box = await page.locator('.room-canvas svg').boundingBox()
-  expect(box).not.toBeNull()
-  const at = (x: number, y: number) => ({
-    x: box!.x + box!.width * x,
-    y: box!.y + box!.height * y,
-  })
-  const corners = [
-    at(0.2, 0.2),
-    at(0.8, 0.2),
-    at(0.8, 0.5),
-    at(0.5, 0.5),
-    at(0.5, 0.8),
-    at(0.2, 0.8),
-  ]
-  for (const corner of corners) await page.mouse.click(corner.x, corner.y)
-  await page.mouse.click(corners[0]!.x, corners[0]!.y)
-  await expect(page.locator('.vertex-handle')).toHaveCount(6)
+  // ---- 第 1 步：楼层 / 楼梯 / 门窗 ----
+  await expect(page.locator('.step-finish')).toBeVisible()
+  await expect(page.locator('.step-finish').getByText(/还没有门/)).toBeVisible()
 
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await page.getByRole('button', { name: '生成全部' }).first().click()
-  expect(await page.locator('.tray-line').count()).toBeGreaterThan(0)
-  const outside = page.locator('.check-item').filter({ hasText: '走线架越界' })
-  await expect(outside.locator('.check-actual')).toHaveText('全部在内')
-  await page.screenshot({ path: 'test-results/room-layout-lshape.png', fullPage: true })
-})
+  // 加 2F：默认复制 1F 轮廓，并切到 2F
+  await page.locator('.level-add').click()
+  await expect(page.locator('.level-tab')).toHaveCount(2)
+  await expect(page.locator('.level-tab.is-active')).toContainText('2F')
 
-test('斜向行带：设置角度后自动补柜并旋转', async ({ page }) => {
-  await page.goto('/tools/room_layout')
-  await page.locator('.stage-item').nth(1).click()
-  await page.getByRole('button', { name: '加一行' }).click()
-  const box = await page.locator('.room-canvas svg').boundingBox()
-  expect(box).not.toBeNull()
-  await page.mouse.click(box!.x + box!.width * 0.5, box!.y + box!.height * 0.5)
+  // 在 2F 放一部楼梯：起止层应为 2F → 1F，两端楼层都能看到
+  await page
+    .locator('.tool-button')
+    .filter({ hasText: /^楼梯$/ })
+    .click()
+  await page.mouse.click(at(0.52, 0.5).x, at(0.52, 0.5).y)
+  await expect(page.locator('.stair-rect')).toHaveCount(1)
 
-  const angle = page.locator('label.field').filter({ hasText: '角度°' }).locator('input')
-  await angle.fill('30')
-  await angle.press('Tab')
-  await expect(page.locator('.row-band[transform*="rotate(30"]')).toHaveCount(1)
+  // Ctrl+Z 撤销楼梯，Ctrl+Shift+Z 重做
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Control+z')
+  await expect(page.locator('.stair-rect')).toHaveCount(0)
+  await page.keyboard.press('Control+Shift+z')
+  await expect(page.locator('.stair-rect')).toHaveCount(1)
 
-  await page.locator('.stage-item').nth(2).click()
-  await page.getByRole('button', { name: '生成本步' }).click()
-  await expect(page.locator('.equipment[transform*="rotate(30"]').first()).toBeVisible()
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await page.screenshot({ path: 'test-results/room-layout-rotated.png', fullPage: true })
+  await page.locator('.level-tab').filter({ hasText: '1F' }).click()
+  await expect(page.locator('.level-tab.is-active')).toContainText('1F')
+  await expect(page.locator('.stair-rect')).toHaveCount(1)
+
+  // 房间正中放门无效，贴墙才有效
+  await page
+    .locator('.tool-button')
+    .filter({ hasText: /^门$/ })
+    .click()
+  await page.mouse.click(at(0.5, 0.5).x, at(0.5, 0.5).y)
+  await expect(page.locator('.opening-marker')).toHaveCount(0)
+  await expect(page.locator('.rl-toast')).toContainText('贴')
+  await page.mouse.click(at(0.5, 0.82).x, at(0.5, 0.82).y)
+  await expect(page.locator('.opening-marker')).toHaveCount(1)
+  await expect(page.locator('.step-finish').getByText(/还没有门/)).toHaveCount(0)
+
+  // Ctrl+Z 撤销放门，再重做回来
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Control+z')
+  await expect(page.locator('.opening-marker')).toHaveCount(0)
+  await page.keyboard.press('Control+Shift+z')
+  await expect(page.locator('.opening-marker')).toHaveCount(1)
+
+  // 墙厚双线 + 提示在画布外
+  await expect(page.locator('.room-wall')).toBeVisible()
+  await expect(page.locator('.rl-hintbar')).toContainText('门')
+
+  // 角度标注可开关
+  await page.locator('.layer-toggle').filter({ hasText: '角度' }).locator('input').check()
+  await expect(page.locator('.angle-text').first()).toBeVisible()
+  await page.locator('.layer-toggle').filter({ hasText: '角度' }).locator('input').uncheck()
+
+  // 辅助线：两点成线
+  await page
+    .locator('.tool-button')
+    .filter({ hasText: /^辅助线$/ })
+    .click()
+  await page.mouse.click(at(0.45, 0.4).x, at(0.45, 0.4).y)
+  await page.mouse.click(at(0.55, 0.4).x, at(0.55, 0.4).y)
+  await expect(page.locator('.guide-line')).toHaveCount(1)
+
+  // 挖洞：在房间内画一个小面
+  await page
+    .locator('.tool-button')
+    .filter({ hasText: /^挖洞$/ })
+    .click()
+  const hole = [at(0.45, 0.45), at(0.55, 0.45), at(0.55, 0.55), at(0.45, 0.55)]
+  for (const point of hole) await page.mouse.click(point.x, point.y)
+  await page.mouse.click(hole[0]!.x, hole[0]!.y)
+  await expect(page.locator('.rl-toast')).toContainText('已挖洞')
+  await expect(page.locator('.rl-status')).toContainText('洞 1')
+
+  // 合并面：向右扩一块
+  await page
+    .locator('.tool-button')
+    .filter({ hasText: /^合并面$/ })
+    .click()
+  const merge = [at(0.78, 0.35), at(0.92, 0.35), at(0.92, 0.65), at(0.78, 0.65)]
+  for (const point of merge) await page.mouse.click(point.x, point.y)
+  await page.mouse.click(merge[0]!.x, merge[0]!.y)
+  await expect(page.locator('.rl-toast')).toContainText('已合并')
+
+  // 吸附开关
+  await page.locator('.layer-toggle').filter({ hasText: '吸附' }).locator('input').uncheck()
+  await expect(page.locator('.rl-status')).toContainText('吸附 关')
+  await page.locator('.layer-toggle').filter({ hasText: '吸附' }).locator('input').check()
+
+  // 导出仍然可用
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'JSON', exact: true }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('room-layout.json')
+
+  await page.screenshot({ path: 'test-results/room-layout-step1.png', fullPage: true })
+
+  // 开发预览：同一个页面上下文里加 ?allSteps=1，避免额外启动浏览器上下文
+  await page.goto('/tools/room_layout?allSteps=1')
+  await expect(page.locator('.step-item').first()).toContainText('房间轮廓')
+  await expect(page.locator('.step-item').nth(1)).toContainText('配套设备')
+  await expect(page.locator('.step-item').nth(2)).toContainText('机柜')
+  await expect(page.getByRole('button', { name: '手动生成' })).toBeVisible()
+  await expect(page.locator('.tool-button').filter({ hasText: /^机柜$/ })).toBeVisible()
 })

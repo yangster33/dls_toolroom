@@ -80,6 +80,45 @@ export function sceneToSvg(
   )
   parts.push(`</g>`)
 
+  parts.push(`<g id="layer-stairs">`)
+  for (const stair of scene.stairs) {
+    const visible =
+      stair.levelId === scene.activeLevelId ||
+      stair.fromLevelId === scene.activeLevelId ||
+      stair.toLevelId === scene.activeLevelId
+    if (!visible) continue
+    parts.push(
+      `<rect x="${stair.rect.x}" y="${stair.rect.y}" width="${stair.rect.w}" height="${stair.rect.h}" fill="#eef2ff" stroke="#4f46e5" stroke-width="18"/>`,
+    )
+    parts.push(
+      `<line x1="${stair.rect.x}" y1="${stair.rect.y}" x2="${stair.rect.x + stair.rect.w}" y2="${stair.rect.y + stair.rect.h}" stroke="#4f46e5" stroke-width="10"/>`,
+    )
+    if (opts.labels) {
+      parts.push(
+        `<text x="${stair.rect.x + stair.rect.w / 2}" y="${stair.rect.y + stair.rect.h / 2}" text-anchor="middle" dominant-baseline="middle" font-size="150" fill="#3730a3">${escapeXml(stair.label)}</text>`,
+      )
+    }
+  }
+  parts.push(`</g>`)
+
+  parts.push(`<g id="layer-openings">`)
+  for (const opening of scene.openings) {
+    if (opening.levelId !== scene.activeLevelId) continue
+    parts.push(
+      `<g transform="rotate(${opening.angle} ${opening.point.x} ${opening.point.y})">`,
+    )
+    parts.push(
+      `<rect x="${opening.point.x - opening.width / 2}" y="${opening.point.y - 60}" width="${opening.width}" height="120" fill="#ffffff" stroke="#b45309" stroke-width="16"/>`,
+    )
+    if (opts.labels) {
+      parts.push(
+        `<text x="${opening.point.x}" y="${opening.point.y - 120}" text-anchor="middle" font-size="130" fill="#92400e">${escapeXml(opening.label)}</text>`,
+      )
+    }
+    parts.push(`</g>`)
+  }
+  parts.push(`</g>`)
+
   parts.push(`<g id="layer-grid" opacity="0.3">`)
   for (let x = Math.ceil(bbox.minX / 6000) * 6000; x < bbox.maxX; x += 6000) {
     parts.push(

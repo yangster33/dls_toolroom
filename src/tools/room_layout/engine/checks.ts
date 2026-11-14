@@ -4,13 +4,14 @@
 import type { LayoutDoc, SceneCheck, SceneEquipment, SceneRow, SceneTray } from '../model/types'
 import {
   equipmentPolygon,
-  orientedRectInsidePolygon,
   pointInPolygon,
   polygonArea,
   polygonsOverlap,
   rowPolygon,
 } from '../model/geom'
 import type { RoomModel } from './room'
+import { rectInRoom } from './room'
+import { activeLevel } from '../model/levels'
 
 export interface CheckInput {
   doc: LayoutDoc
@@ -44,9 +45,7 @@ export function runChecks(input: CheckInput): SceneCheck[] {
   const checks: SceneCheck[] = []
   const cabinets = equipment.filter((item) => item.kind === 'cabinet')
   const outside = equipment.filter(
-    (item) =>
-      item.kind !== 'column' &&
-      !orientedRectInsidePolygon(item.rect, item.rotation, room.outline),
+    (item) => item.kind !== 'column' && !rectInRoom(item.rect, item.rotation, room),
   )
   const outsideIds = outside.map((item) => item.id)
 
@@ -54,10 +53,13 @@ export function runChecks(input: CheckInput): SceneCheck[] {
     key: 'room-area',
     label: '房间面积',
     required: '> 0',
-    actual: `${(room.area / 1e6).toFixed(1)} m²`,
+    actual: `${(room.area / 1e6).toFixed(1)} m²（净 ${(room.netArea / 1e6).toFixed(1)} m²）`,
     pass: room.area > 0,
     severity: 'error',
-    message: room.area > 0 ? '房间轮廓有效。' : '房间轮廓面积为 0。',
+    message:
+      room.area > 0
+        ? '房间轮廓有效，括号内为扣除墙厚后的净使用面积。'
+        : '房间轮廓面积为 0。',
     elementIds: [],
   })
 
@@ -239,5 +241,5 @@ export function runChecks(input: CheckInput): SceneCheck[] {
 }
 
 export function checkArea(doc: LayoutDoc): number {
-  return polygonArea(doc.room.outline)
+  return polygonArea(activeLevel(doc).outline)
 }

@@ -6,6 +6,7 @@ import { createRng } from '../rng'
 import { compute } from './compute'
 import type { LayoutDoc, LayoutScene } from '../model/types'
 import { cloneDoc } from '../model/doc'
+import { activeLevel } from '../model/levels'
 
 function score(scene: LayoutScene): number {
   const errors = scene.issues.filter((issue) => issue.severity === 'error').length
@@ -14,7 +15,7 @@ function score(scene: LayoutScene): number {
 }
 
 function maxPerRow(doc: LayoutDoc): number {
-  const width = Math.max(0, doc.room.outline.reduce((max, point) => Math.max(max, point.x), 0))
+  const width = Math.max(0, activeLevel(doc).outline.reduce((max, point) => Math.max(max, point.x), 0))
   return Math.max(1, Math.floor(width / doc.rules.cabinetW))
 }
 

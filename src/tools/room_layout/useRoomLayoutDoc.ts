@@ -9,7 +9,14 @@
  * 自动模式：保持旧的“编辑即全量重算”。
  */
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
-import { STORAGE_KEY, cloneDoc, createDefaultDoc, normalizeDoc } from './model/doc'
+import {
+  LEGACY_STORAGE_KEYS,
+  STORAGE_KEY,
+  cloneDoc,
+  createDefaultDoc,
+  normalizeDoc,
+} from './model/doc'
+import { activeLevel } from './model/levels'
 import { diffScene } from './model/diff'
 import { compute } from './engine/compute'
 import { mergeScenes } from './engine/view'
@@ -56,14 +63,31 @@ function loadUi(): UiState {
   }
 }
 
+function readStoredDoc(): unknown {
+  if (typeof localStorage === 'undefined') return null
+  const primary = localStorage.getItem(STORAGE_KEY)
+  if (primary) return JSON.parse(primary) as unknown
+  for (const key of LEGACY_STORAGE_KEYS) {
+    const legacy = localStorage.getItem(key)
+    if (legacy) return JSON.parse(legacy) as unknown
+  }
+  return null
+}
+
 function loadDoc(): LayoutDoc {
   try {
-    if (typeof localStorage === 'undefined') return createDefaultDoc()
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return createDefaultDoc()
-    const parsed = JSON.parse(raw) as Partial<LayoutDoc>
-    if (parsed.schema !== 2) return createDefaultDoc()
-    return normalizeDoc(parsed as LayoutDoc)
+    const parsed = readStoredDoc()
+    if (!parsed || typeof parsed !== 'object') return createDefaultDoc()
+    const schema = (parsed as { schema?: unknown }).schema
+    // schema 2 是旧单层文档，交给 normalizeDoc 生成 L1。
+    if (schema !== 2 && schema !== 3) return createDefaultDoc()
+    const normalized = normalizeDoc(parsed as LayoutDoc)
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
+    } catch {
+      // 存储不可用时只保留内存
+    }
+    return normalized
   } catch {
     return createDefaultDoc()
   }
@@ -73,10 +97,20 @@ function safeScene(doc: LayoutDoc): LayoutScene {
   try {
     return compute(doc)
   } catch {
+    const level = activeLevel(doc)
     return {
-      outline: doc.room.outline,
+      outline: level.outline,
+      holes: [],
+      innerOutline: level.outline,
+      innerHoles: [],
       area: 0,
+      netArea: 0,
       bbox: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
+      levels: [],
+      activeLevelId: level.id,
+      stairs: [],
+      openings: [],
+      guides: [],
       rows: [],
       equipment: [],
       trays: [],
@@ -108,6 +142,14 @@ function safeScene(doc: LayoutDoc): LayoutScene {
   }
 }
 
+export interface HistoryEntry {
+  label: string
+  doc: LayoutDoc
+  generatedDoc: LayoutDoc
+  through: number
+  mode: GenerationMode
+}
+
 export function useRoomLayoutDoc() {
   const initialDoc = loadDoc()
   const initialUi = loadUi()
@@ -115,12 +157,16 @@ export function useRoomLayoutDoc() {
   const generatedDoc = ref<LayoutDoc>(cloneDoc(initialDoc))
   const mode = ref<GenerationMode>(initialUi.mode)
   const through = ref(initialUi.through)
-  const past = shallowRef<LayoutDoc[]>([])
-  const future = shallowRef<LayoutDoc[]>([])
+  const past = shallowRef<HistoryEntry[]>([])
+  const future = shallowRef<HistoryEntry[]>([])
   const changedIds = ref<string[]>([])
   const lastChange = ref<ChangeSummary | null>(null)
+  /** 撤销/重做后自增：页面据此清空选中项。 */
+  const historyVersion = ref(0)
   const canUndo = computed(() => past.value.length > 0)
   const canRedo = computed(() => future.value.length > 0)
+  const undoLabel = computed(() => past.value[past.value.length - 1]?.label ?? '')
+  const redoLabel = computed(() => future.value[future.value.length - 1]?.label ?? '')
 
   const generatedScene = computed(() => safeScene(generatedDoc.value))
   const draftScene = computed(() => safeScene(doc.value))
@@ -166,12 +212,40 @@ export function useRoomLayoutDoc() {
     return JSON.stringify(rest)
   }
 
-  function commit(next: LayoutDoc, label = '编辑'): void {
+  function snapshot(label: string): HistoryEntry {
+    return {
+      label,
+      doc: cloneDoc(doc.value),
+      generatedDoc: cloneDoc(generatedDoc.value),
+      through: through.value,
+      mode: mode.value,
+    }
+  }
+
+  function pushHistory(label: string): void {
+    past.value = [...past.value.slice(-99), snapshot(label)]
+    future.value = []
+  }
+
+  function applyEntry(entry: HistoryEntry): void {
+    doc.value = entry.doc
+    generatedDoc.value = entry.generatedDoc
+    through.value = entry.through
+    mode.value = entry.mode
+    save(doc.value)
+    saveUi()
+    historyVersion.value += 1
+  }
+
+  function commit(
+    next: LayoutDoc,
+    label = '编辑',
+    options: { record?: boolean } = {},
+  ): void {
     const normalized = normalizeDoc(next)
     if (contentKey(normalized) === contentKey(doc.value)) return
     const before = scene.value
-    past.value = [...past.value.slice(-99), cloneDoc(doc.value)]
-    future.value = []
+    if (options.record !== false) pushHistory(label)
     doc.value = normalized
     save(normalized)
     flashDiff(label, before, scene.value)
@@ -183,8 +257,21 @@ export function useRoomLayoutDoc() {
     commit(draft, label)
   }
 
+  /** 切换楼层：只换当前层，不进撤销栈。 */
+  function setActiveLevel(levelId: string): void {
+    if (doc.value.activeLevelId === levelId) return
+    const draft = cloneDoc(doc.value)
+    draft.activeLevelId = levelId
+    const generated = cloneDoc(generatedDoc.value)
+    generated.activeLevelId = levelId
+    doc.value = normalizeDoc(draft)
+    generatedDoc.value = normalizeDoc(generated)
+    save(doc.value)
+  }
+
   function generateTo(stage: StageKey): void {
     const before = scene.value
+    pushHistory(`生成${STAGE_LABELS[stage]}`)
     generatedDoc.value = cloneDoc(doc.value)
     through.value = generatedThrough(stage)
     saveUi()
@@ -193,6 +280,7 @@ export function useRoomLayoutDoc() {
 
   function generateAll(): void {
     const before = scene.value
+    pushHistory('生成全部')
     generatedDoc.value = cloneDoc(doc.value)
     through.value = STAGE_ORDER.length
     saveUi()
@@ -202,6 +290,7 @@ export function useRoomLayoutDoc() {
   function setMode(next: GenerationMode): void {
     if (next === mode.value) return
     const before = scene.value
+    pushHistory(next === 'auto' ? '切换自动接力' : '切换手动生成')
     mode.value = next
     if (next === 'manual') generatedDoc.value = cloneDoc(doc.value)
     through.value = STAGE_ORDER.length
@@ -210,32 +299,31 @@ export function useRoomLayoutDoc() {
   }
 
   function undo(): void {
-    const previous = past.value[past.value.length - 1]
-    if (!previous) return
+    const entry = past.value[past.value.length - 1]
+    if (!entry) return
     const before = scene.value
+    const current = snapshot(entry.label)
     past.value = past.value.slice(0, -1)
-    future.value = [cloneDoc(doc.value), ...future.value].slice(0, 100)
-    doc.value = previous
-    save(previous)
-    flashDiff('撤销', before, scene.value)
+    future.value = [...future.value, current].slice(-100)
+    applyEntry(entry)
+    flashDiff(`撤销：${entry.label}`, before, scene.value)
   }
 
   function redo(): void {
-    const next = future.value[0]
-    if (!next) return
+    const entry = future.value[future.value.length - 1]
+    if (!entry) return
     const before = scene.value
-    future.value = future.value.slice(1)
-    past.value = [...past.value, cloneDoc(doc.value)].slice(-100)
-    doc.value = next
-    save(next)
-    flashDiff('重做', before, scene.value)
+    const current = snapshot(entry.label)
+    future.value = future.value.slice(0, -1)
+    past.value = [...past.value, current].slice(-100)
+    applyEntry(entry)
+    flashDiff(`重做：${entry.label}`, before, scene.value)
   }
 
   function reset(): void {
     const next = createDefaultDoc()
     const before = scene.value
-    past.value = [...past.value.slice(-99), cloneDoc(doc.value)]
-    future.value = []
+    pushHistory('重置')
     doc.value = next
     generatedDoc.value = cloneDoc(next)
     through.value = mode.value === 'auto' ? STAGE_ORDER.length : 1
@@ -255,8 +343,7 @@ export function useRoomLayoutDoc() {
       if (!Array.isArray(candidate.room?.outline)) return false
       const normalized = normalizeDoc(candidate as LayoutDoc)
       const before = scene.value
-      past.value = [...past.value.slice(-99), cloneDoc(doc.value)]
-      future.value = []
+      pushHistory('导入')
       doc.value = normalized
       generatedDoc.value = cloneDoc(normalized)
       through.value = STAGE_ORDER.length
@@ -285,6 +372,9 @@ export function useRoomLayoutDoc() {
     dirty,
     canUndo,
     canRedo,
+    undoLabel,
+    redoLabel,
+    historyVersion,
     changedIds,
     lastChange,
     commit,
@@ -294,6 +384,7 @@ export function useRoomLayoutDoc() {
     reset,
     generateTo,
     generateAll,
+    setActiveLevel,
     setMode,
     importDoc,
     exportDoc,

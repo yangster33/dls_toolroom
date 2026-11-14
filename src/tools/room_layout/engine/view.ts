@@ -20,7 +20,6 @@ import {
   bboxOfPoints,
   equipmentPolygon,
   overlapsAny,
-  polygonArea,
   rowAABB,
 } from '../model/geom'
 import { stageIndex, targetCabinetCount } from '../model/stage'
@@ -107,7 +106,7 @@ export function mergeScenes(
     : []
 
   const outline = draft.outline
-  const area = polygonArea(outline)
+  const area = draft.area
   const bbox = bboxOfPoints(outline)
   const room = buildRoom(doc)
   const target = targetCabinetCount(doc)
@@ -155,8 +154,17 @@ export function mergeScenes(
 
   return {
     outline,
-    area,
+    holes: draft.holes,
+    innerOutline: draft.innerOutline,
+    innerHoles: draft.innerHoles,
+    area: draft.area,
+    netArea: draft.netArea,
     bbox,
+    levels: draft.levels,
+    activeLevelId: draft.activeLevelId,
+    stairs: draft.stairs,
+    openings: draft.openings,
+    guides: draft.guides,
     rows,
     equipment,
     trays,

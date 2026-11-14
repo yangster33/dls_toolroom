@@ -16,17 +16,24 @@
 
     <div class="toolbar-options">
       <div class="tool-group">
-        <label class="toggle"><input v-model="grid" type="checkbox" />网格</label>
-        <label class="toggle"><input v-model="labels" type="checkbox" />标签</label>
-        <label class="toggle"><input v-model="trays" type="checkbox" />走线架</label>
-        <label class="toggle"><input v-model="cables" type="checkbox" />线缆</label>
-        <label class="toggle"><input v-model="dimensions" type="checkbox" />尺寸</label>
+        <label class="layer-toggle"><input v-model="grid" type="checkbox" />网格</label>
+        <label class="layer-toggle"><input v-model="labels" type="checkbox" />标签</label>
+        <label class="layer-toggle"><input v-model="snap" type="checkbox" />吸附</label>
+        <label class="layer-toggle"><input v-model="angles" type="checkbox" />角度</label>
+        <label class="layer-toggle"><input v-model="guides" type="checkbox" />辅助线</label>
+        <template v-if="showAdvancedLayers">
+          <label class="layer-toggle"><input v-model="trays" type="checkbox" />走线架</label>
+          <label class="layer-toggle"><input v-model="cables" type="checkbox" />线缆</label>
+        </template>
+        <label class="layer-toggle"><input v-model="dimensions" type="checkbox" />尺寸</label>
       </div>
 
       <div class="tool-group">
         <button type="button" class="tool-button" title="缩小" @click="emit('zoom-out')">−</button>
         <button type="button" class="tool-button" title="放大" @click="emit('zoom-in')">+</button>
-        <button type="button" class="tool-button" title="适应窗口" @click="emit('fit')">适应</button>
+        <button type="button" class="tool-button" title="适应窗口" @click="emit('fit')">
+          适应
+        </button>
       </div>
     </div>
   </div>
@@ -35,6 +42,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ToolMode } from '../model/types'
+import { TOOL_ORDER, toolsFor } from './toolSpecs'
 
 const props = defineProps<{
   tool: ToolMode
@@ -43,6 +51,13 @@ const props = defineProps<{
   showTrays: boolean
   showCables: boolean
   showDimensions: boolean
+  snapEnabled: boolean
+  showAngles: boolean
+  showGuides: boolean
+  /** 只显示当前步骤允许的工具；不传则显示全部。 */
+  tools?: ToolMode[]
+  /** 是否显示走线架/线缆图层开关；房间步骤不需要。 */
+  showAdvancedLayers?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -52,25 +67,15 @@ const emit = defineEmits<{
   'update:showTrays': [value: boolean]
   'update:showCables': [value: boolean]
   'update:showDimensions': [value: boolean]
+  'update:snapEnabled': [value: boolean]
+  'update:showAngles': [value: boolean]
+  'update:showGuides': [value: boolean]
   fit: []
   'zoom-in': []
   'zoom-out': []
 }>()
 
-const tools: Array<{ key: ToolMode; label: string; hint: string }> = [
-  { key: 'select', label: '选择', hint: '选择并拖动设备/行带；拖动顶点修改房间' },
-  { key: 'draw-room', label: '画墙', hint: '绘制任意多边形房间' },
-  { key: 'place-row', label: '行带', hint: '手工放置一条机柜行带' },
-  { key: 'place-cabinet', label: '机柜', hint: '在行带槽位放置并锁定机柜' },
-  { key: 'place-power', label: '电源', hint: '放置电源柜' },
-  { key: 'place-battery', label: '电池', hint: '放置电池架' },
-  { key: 'place-ac', label: '空调', hint: '放置空调' },
-  { key: 'place-feeder', label: '馈线窗', hint: '放置馈线窗' },
-  { key: 'place-column', label: '柱', hint: '放置结构柱' },
-  { key: 'place-keepout', label: '禁布', hint: '放置禁布/预留区' },
-  { key: 'draw-tray', label: '走线', hint: '手工绘制主干走线架' },
-  { key: 'pan', label: '平移', hint: '拖动画布' },
-]
+const tools = computed(() => toolsFor(props.tools ?? TOOL_ORDER))
 
 const grid = computed({
   get: () => props.showGrid,
@@ -91,6 +96,18 @@ const cables = computed({
 const dimensions = computed({
   get: () => props.showDimensions,
   set: (value: boolean) => emit('update:showDimensions', value),
+})
+const snap = computed({
+  get: () => props.snapEnabled,
+  set: (value: boolean) => emit('update:snapEnabled', value),
+})
+const angles = computed({
+  get: () => props.showAngles,
+  set: (value: boolean) => emit('update:showAngles', value),
+})
+const guides = computed({
+  get: () => props.showGuides,
+  set: (value: boolean) => emit('update:showGuides', value),
 })
 </script>
 
@@ -148,7 +165,7 @@ const dimensions = computed({
   border-color: var(--color-primary);
 }
 
-.toggle {
+.layer-toggle {
   display: flex;
   gap: 0.2rem;
   align-items: center;
@@ -159,7 +176,7 @@ const dimensions = computed({
   cursor: pointer;
 }
 
-.toggle input {
+.layer-toggle input {
   width: 0.8rem;
   height: 0.8rem;
 }

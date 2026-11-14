@@ -14,6 +14,9 @@ export type Origin = 'manual' | 'auto'
 export type ToolMode =
   | 'select'
   | 'draw-room'
+  | 'draw-room-merge'
+  | 'draw-room-cut'
+  | 'draw-guide'
   | 'place-row'
   | 'place-cabinet'
   | 'place-power'
@@ -22,6 +25,10 @@ export type ToolMode =
   | 'place-feeder'
   | 'place-column'
   | 'place-keepout'
+  | 'place-stair'
+  | 'place-door'
+  | 'place-window'
+  | 'place-feeder-window'
   | 'draw-tray'
   | 'pan'
 
@@ -47,6 +54,8 @@ export interface RowItem {
   label: string
   /** 绕 (x,y) 旋转的角度；默认 0 */
   angle?: number
+  /** 所属楼层；缺省为第一层 */
+  levelId?: string
   locked: true
 }
 
@@ -58,6 +67,8 @@ export interface EquipmentItem {
   rowId?: string
   /** 绕矩形中心旋转的角度；默认 0 */
   rotation?: number
+  /** 所属楼层；缺省为第一层 */
+  levelId?: string
   locked: boolean
 }
 
@@ -66,6 +77,8 @@ export interface ColumnItem {
   kind: 'column'
   rect: Rect
   label: string
+  /** 所属楼层；缺省为第一层 */
+  levelId?: string
   locked: true
 }
 
@@ -74,6 +87,8 @@ export interface KeepoutItem {
   kind: 'keepout'
   rect: Rect
   label: string
+  /** 所属楼层；缺省为第一层 */
+  levelId?: string
   locked: true
 }
 
@@ -84,15 +99,125 @@ export interface TrayItem {
   width: number
   role: 'main' | 'branch'
   rowId?: string
+  /** 所属楼层；缺省为第一层 */
+  levelId?: string
   locked: true
 }
 
 export type LayoutItem = RowItem | EquipmentItem | ColumnItem | KeepoutItem | TrayItem
 
+/** 楼层（首版 1~2 层）。 */
+export interface Level {
+  id: string
+  name: string
+  /** 楼面标高 mm；L1 默认 0 */
+  elevation: number
+  /** 层高 mm，默认 4000 */
+  height: number
+  /** 本层轮廓，不含重复闭合点 */
+  outline: Point[]
+  /** 墙厚 mm，默认 240；外轮廓内偏 / 洞外扩得到净空 */
+  wallThickness: number
+  /** 房间洞环（楼板洞/井道/永久障碍）：面积扣减、设备禁入 */
+  voids?: Point[][]
+}
+
+/** 辅助线：仅两点线段，按层归属；只作吸附目标，不参与正交。 */
+export interface GuideItem {
+  id: string
+  kind: 'guide'
+  levelId: string
+  points: [Point, Point]
+  label: string
+  locked: true
+}
+
+export type StairDirection = 'up' | 'down' | 'both'
+
+/** 楼梯：矩形占位 + 起止楼层；首版只做符号，不做详图。 */
+export interface StairItem {
+  id: string
+  kind: 'stair'
+  levelId: string
+  rect: Rect
+  fromLevelId: string
+  toLevelId: string
+  direction: StairDirection
+  width: number
+  label: string
+  locked: true
+}
+
+export type OpeningKind = 'door' | 'window' | 'feeder-window'
+
+/** 门窗/外墙洞：点位 + 沿墙方向 + 洞宽。 */
+export interface OpeningItem {
+  id: string
+  kind: 'opening'
+  levelId: string
+  openingKind: OpeningKind
+  point: Point
+  /** 沿墙方向，度 */
+  angle: number
+  width: number
+  wallEdgeIndex?: number
+  label: string
+  locked: true
+}
+
+export interface SceneLevel {
+  id: string
+  name: string
+  elevation: number
+  height: number
+  wallThickness: number
+  outline: Point[]
+  holes: Point[][]
+  /** 净空外环（外轮廓内偏墙厚） */
+  innerOutline: Point[]
+  /** 净空洞环（洞外扩墙厚） */
+  innerHoles: Point[][]
+  /** 建筑口径面积（外轮廓 − 洞） */
+  area: number
+  /** 净使用面积（扣墙厚） */
+  netArea: number
+  bbox: BBox
+}
+
+export interface SceneGuide extends GuideItem {
+  origin: Origin
+}
+
+export interface SceneStair extends StairItem {
+  origin: Origin
+}
+
+export interface SceneOpening extends OpeningItem {
+  origin: Origin
+}
+
+/** RESERVE(step7): 轴网；首版只落字段，不参与计算与渲染。 */
+export interface AxisGrid {
+  spacingX: number
+  spacingY: number
+  origin?: Point
+}
+
 export interface LayoutDoc {
-  schema: 2
+  schema: 3
   name: string
   updatedAt: string
+  /** 楼层；至少 1 层，第一层轮廓与 room.outline 互为别名 */
+  levels: Level[]
+  /** 当前计算/编辑的楼层 */
+  activeLevelId: string
+  stairs: StairItem[]
+  openings: OpeningItem[]
+  /** 辅助线（两点线段） */
+  guides?: GuideItem[]
+  /** RESERVE(step7): 轴网 */
+  axisGrid?: AxisGrid
+  /** 兼容别名：恒等于 levels[0].outline */
   room: { outline: Point[] }
   goals: {
     cabinetCount: number
@@ -206,9 +331,24 @@ export interface Metrics {
 }
 
 export interface LayoutScene {
+  /** 当前层外轮廓（结构边线） */
   outline: Point[]
+  /** 当前层洞环 */
+  holes: Point[][]
+  /** 当前层净空外环 */
+  innerOutline: Point[]
+  /** 当前层净空洞环 */
+  innerHoles: Point[][]
+  /** 建筑口径面积（外轮廓 − 洞） */
   area: number
+  /** 净使用面积（扣墙厚） */
+  netArea: number
   bbox: BBox
+  levels: SceneLevel[]
+  activeLevelId: string
+  stairs: SceneStair[]
+  openings: SceneOpening[]
+  guides: SceneGuide[]
   rows: SceneRow[]
   equipment: SceneEquipment[]
   trays: SceneTray[]

@@ -8,12 +8,16 @@ import type {
   Issue,
   LayoutDoc,
   LayoutScene,
+  Level,
   SceneCheck,
   SceneEquipment,
+  SceneLevel,
   StageKey,
 } from '../model/types'
 import type { Point, Rect } from '../types'
 import { normalizeDoc } from '../model/doc'
+import { activeLevel, levelHoles } from '../model/levels'
+import { grossArea, usableRings } from '../model/polygons'
 import { bboxOfPoints, polygonArea } from '../model/geom'
 import { buildRoom, type RoomModel } from './room'
 import { buildRows } from './rows'
@@ -42,17 +46,44 @@ function guard<T>(stage: StageKey, issues: Issue[], action: () => T, fallback: T
   }
 }
 
-function fallbackRoom(doc: LayoutDoc): RoomModel {
-  const outline = doc.room.outline
-  const bbox = bboxOfPoints(outline)
+function fallbackRoom(level: Level): RoomModel {
+  const holes = levelHoles(level)
+  const usable = usableRings(level.outline, holes, level.wallThickness)
+  const bbox = bboxOfPoints(level.outline)
   return {
-    outline,
-    area: polygonArea(outline),
+    levelId: level.id,
+    outline: usable.innerOutline,
+    outerOutline: level.outline,
+    holes: usable.innerHoles,
+    outerHoles: holes,
+    area: grossArea(level.outline, holes),
+    netArea: grossArea(usable.innerOutline, usable.innerHoles),
     bbox,
     columns: [],
     keepouts: [],
     obstacles: [],
     issues: [],
+  }
+}
+
+/** 楼层 → 场景楼层（含面积/包围盒/净空环），供楼层切换与自检读取。 */
+export function toSceneLevel(level: Level): SceneLevel {
+  const bbox = bboxOfPoints(level.outline)
+  const holes = levelHoles(level)
+  const usable = usableRings(level.outline, holes, level.wallThickness)
+  return {
+    id: level.id,
+    name: level.name,
+    elevation: level.elevation,
+    height: level.height,
+    wallThickness: level.wallThickness,
+    outline: level.outline.map((point) => ({ ...point })),
+    holes: holes.map((hole) => hole.map((point) => ({ ...point }))),
+    innerOutline: usable.innerOutline.map((point) => ({ ...point })),
+    innerHoles: usable.innerHoles.map((hole) => hole.map((point) => ({ ...point }))),
+    area: grossArea(level.outline, holes),
+    netArea: grossArea(usable.innerOutline, usable.innerHoles),
+    bbox,
   }
 }
 
@@ -99,8 +130,9 @@ export function checksToIssues(checks: SceneCheck[]): Issue[] {
 export function compute(input: LayoutDoc): LayoutScene {
   const doc = normalizeDoc(input)
   const issues: Issue[] = []
+  const level = activeLevel(doc)
 
-  const room = guard('room', issues, () => buildRoom(doc), fallbackRoom(doc))
+  const room = guard('room', issues, () => buildRoom(doc, level.id), fallbackRoom(level))
   const rowBuild = guard('rows', issues, () => buildRows(doc, room), { rows: [], issues: [] })
   const cabinetBuild = guard('cabinets', issues, () => placeCabinets(doc, room, rowBuild.rows), {
     rows: [],
@@ -173,9 +205,33 @@ export function compute(input: LayoutDoc): LayoutScene {
   }
 
   return {
-    outline: room.outline,
+    outline: room.outerOutline,
+    holes: room.outerHoles,
+    innerOutline: room.outline,
+    innerHoles: room.holes,
     area: room.area,
+    netArea: room.netArea,
     bbox: room.bbox,
+    levels: doc.levels.map(toSceneLevel),
+    activeLevelId: room.levelId,
+    stairs: doc.stairs.map((stair) => ({
+      ...stair,
+      rect: { ...stair.rect },
+      origin: 'manual' as const,
+    })),
+    openings: doc.openings.map((opening) => ({
+      ...opening,
+      point: { ...opening.point },
+      origin: 'manual' as const,
+    })),
+    guides: (doc.guides ?? []).map((guide) => ({
+      ...guide,
+      points: [
+        { ...guide.points[0] },
+        { ...guide.points[1] },
+      ] as [Point, Point],
+      origin: 'manual' as const,
+    })),
     rows: cabinetBuild.rows,
     equipment,
     trays: trayBuild.trays,
@@ -203,8 +259,17 @@ export function emptyScene(points: Point[] = []): LayoutScene {
   const bbox = bboxOfPoints(outline)
   return {
     outline,
+    holes: [],
+    innerOutline: outline,
+    innerHoles: [],
     area: polygonArea(outline),
+    netArea: polygonArea(outline),
     bbox,
+    levels: [],
+    activeLevelId: '',
+    stairs: [],
+    openings: [],
+    guides: [],
     rows: [],
     equipment: [],
     trays: [],

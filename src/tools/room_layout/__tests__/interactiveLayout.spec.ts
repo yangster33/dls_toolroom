@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDefaultDoc, cloneDoc } from '../model/doc'
+import { setLevelOutline } from '../model/levels'
 import { compute } from '../engine/compute'
 import { mergeScenes } from '../engine/view'
 import { diffScene } from '../model/diff'
@@ -39,13 +40,13 @@ describe('交互式机房布局引擎', () => {
 
   it('任意多边形房间内设备不越界、不重叠', () => {
     const doc = createDefaultDoc()
-    doc.room.outline = [
+    setLevelOutline(doc, [
       { x: 0, y: 0 },
       { x: 12000, y: 0 },
       { x: 12000, y: 5000 },
       { x: 9000, y: 8000 },
       { x: 0, y: 8000 },
-    ]
+    ])
     doc.goals.cabinetCount = 10
     expect(polygonSelfIntersects(doc.room.outline)).toBe(false)
     const scene = compute(doc)
@@ -109,12 +110,12 @@ describe('交互式机房布局引擎', () => {
 
   it('自交轮廓不抛异常，返回可定位的 issue', () => {
     const doc = createDefaultDoc()
-    doc.room.outline = [
+    setLevelOutline(doc, [
       { x: 0, y: 0 },
       { x: 12000, y: 8000 },
       { x: 12000, y: 0 },
       { x: 0, y: 8000 },
-    ]
+    ])
     expect(polygonSelfIntersects(doc.room.outline)).toBe(true)
     const scene = compute(doc)
     expect(scene.issues.some((issue) => issue.id === 'room-self-intersect')).toBe(true)
@@ -180,12 +181,12 @@ describe('交互式机房布局引擎', () => {
     const doc = createDefaultDoc()
     const generated = compute(doc)
     const draftDoc = cloneDoc(doc)
-    draftDoc.room.outline = [
+    setLevelOutline(draftDoc, [
       { x: 0, y: 0 },
       { x: 9000, y: 0 },
       { x: 9000, y: 7000 },
       { x: 0, y: 7000 },
-    ]
+    ])
     const draft = compute(draftDoc)
     const merged = mergeScenes(draftDoc, generated, draft, 6)
     expect(merged.outline).toEqual(draftDoc.room.outline)

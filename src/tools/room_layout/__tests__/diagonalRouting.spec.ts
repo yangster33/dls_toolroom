@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDefaultDoc } from '../model/doc'
+import { setLevelOutline } from '../model/levels'
 import { compute } from '../engine/compute'
 import type { RowItem } from '../model/types'
 import { equipmentPolygon, pointInPolygon, polygonsOverlap } from '../model/geom'
@@ -64,14 +65,14 @@ describe('斜向行带与异形走线', () => {
 
   it('L 形房间的自动走线架全部在轮廓内，且主干存在', () => {
     const doc = createDefaultDoc()
-    doc.room.outline = [
+    setLevelOutline(doc, [
       { x: 0, y: 0 },
       { x: 8000, y: 0 },
       { x: 8000, y: 4000 },
       { x: 4000, y: 4000 },
       { x: 4000, y: 8000 },
       { x: 0, y: 8000 },
-    ]
+    ])
     const scene = compute(doc)
     expect(scene.trays.length).toBeGreaterThan(0)
     for (const tray of scene.trays) {
@@ -85,14 +86,14 @@ describe('斜向行带与异形走线', () => {
 
   it('凹口另一侧的机柜列也能绕回馈线窗', () => {
     const doc = createDefaultDoc()
-    doc.room.outline = [
+    setLevelOutline(doc, [
       { x: 0, y: 0 },
       { x: 8000, y: 0 },
       { x: 8000, y: 4000 },
       { x: 4000, y: 4000 },
       { x: 4000, y: 8000 },
       { x: 0, y: 8000 },
-    ]
+    ])
     doc.items.push({
       id: 'man-row-lower',
       kind: 'row',

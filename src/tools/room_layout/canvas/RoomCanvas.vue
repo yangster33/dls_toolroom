@@ -1,8 +1,11 @@
 <template>
   <div
+    ref="rootRef"
     class="room-canvas"
-    :class="[`tool-${tool}`, { 'is-drawing': isDrawing }]"
-    :style="{ aspectRatio: `${baseView.w} / ${baseView.h}` }"
+    :class="[
+      `tool-${tool}`,
+      { 'is-drawing': isDrawing, 'is-panning': drag?.type === 'pan' },
+    ]"
   >
     <svg
       ref="svgRef"
@@ -52,11 +55,135 @@
         />
       </g>
 
-      <polygon
-        :points="outlinePoints"
-        class="room-outline"
-        vector-effect="non-scaling-stroke"
-      />
+      <g id="layer-room">
+        <polygon :points="outlinePoints" class="room-fill" pointer-events="none" />
+        <path
+          v-if="wallBandVisible"
+          :d="wallBandPath"
+          class="room-wall"
+          fill-rule="evenodd"
+          pointer-events="none"
+        />
+        <polygon
+          v-else
+          :points="outlinePoints"
+          class="room-wall-thin"
+          :style="{ strokeWidth: levelWallThickness }"
+          fill="none"
+          pointer-events="none"
+        />
+        <polygon
+          v-for="(hole, index) in scene.holes"
+          :key="`hole-fill-${index}`"
+          :points="pointsAttr(hole)"
+          class="room-hole-fill"
+          pointer-events="none"
+        />
+        <polygon
+          :points="innerOutlinePoints"
+          class="room-inner-line"
+          fill="none"
+          pointer-events="none"
+        />
+        <polygon
+          v-for="(hole, index) in scene.innerHoles"
+          :key="`hole-inner-${index}`"
+          :points="pointsAttr(hole)"
+          class="room-inner-line"
+          fill="none"
+          pointer-events="none"
+        />
+      </g>
+
+      <g v-if="showGuides" id="layer-guides">
+        <line
+          v-for="guide in guides"
+          :key="guide.id"
+          :data-guide="guide.id"
+          :data-id="guide.id"
+          :x1="guide.points[0].x"
+          :y1="guide.points[0].y"
+          :x2="guide.points[1].x"
+          :y2="guide.points[1].y"
+          :class="['guide-line', { 'is-selected': guide.id === selection }]"
+          vector-effect="non-scaling-stroke"
+        />
+      </g>
+
+      <g id="layer-stairs">
+        <g
+          v-for="stair in stairs"
+          :key="stair.id"
+          :data-id="stair.id"
+          :class="['stair', { 'is-selected': stair.id === selection }]"
+        >
+          <rect
+            :x="stair.rect.x"
+            :y="stair.rect.y"
+            :width="stair.rect.w"
+            :height="stair.rect.h"
+            class="stair-rect"
+            vector-effect="non-scaling-stroke"
+          />
+          <line
+            :x1="stair.rect.x"
+            :y1="stair.rect.y"
+            :x2="stair.rect.x + stair.rect.w"
+            :y2="stair.rect.y + stair.rect.h"
+            class="stair-line"
+            vector-effect="non-scaling-stroke"
+          />
+          <text
+            v-if="showLabels"
+            :x="stair.rect.x + stair.rect.w / 2"
+            :y="stair.rect.y + stair.rect.h / 2"
+            class="stair-label"
+            text-anchor="middle"
+            dominant-baseline="middle"
+          >
+            {{ stairLabel(stair) }}
+          </text>
+        </g>
+      </g>
+
+      <g id="layer-openings">
+        <g
+          v-for="opening in openings"
+          :key="opening.id"
+          :data-opening="opening.id"
+          :data-id="opening.id"
+          :class="[
+            'opening',
+            `opening-${opening.openingKind}`,
+            { 'is-selected': opening.id === selection },
+          ]"
+          :transform="`rotate(${opening.angle} ${opening.point.x} ${opening.point.y})`"
+        >
+          <rect
+            :x="opening.point.x - opening.width / 2"
+            :y="opening.point.y - 60"
+            :width="opening.width"
+            :height="120"
+            class="opening-marker"
+            :style="
+              opening.openingKind === 'feeder-window'
+                ? { strokeDasharray: dash(8, 4) }
+                : undefined
+            "
+            vector-effect="non-scaling-stroke"
+          />
+          <circle :cx="opening.point.x" :cy="opening.point.y" r="160" class="opening-hit" />
+          <text
+            v-if="showLabels"
+            :x="opening.point.x"
+            :y="opening.point.y - 200"
+            class="opening-label"
+            text-anchor="middle"
+          >
+            {{ opening.label }}
+          </text>
+        </g>
+      </g>
 
       <g v-if="showDimensions" id="layer-dimensions" pointer-events="none">
         <g v-for="edge in wallDimensions" :key="edge.key">
@@ -157,14 +284,58 @@
             class="scale-line"
             vector-effect="non-scaling-stroke"
           />
-          <text
-            :x="scaleBar.x1"
-            :y="scaleBar.y1 - 130"
-            class="dim-text is-scale"
-          >
+          <text :x="scaleBar.x1" :y="scaleBar.y1 - 130" class="dim-text is-scale">
             {{ scaleBar.label }}
           </text>
         </g>
+      </g>
+
+      <g v-if="showAngles" id="layer-angles" pointer-events="none">
+        <text
+          v-for="item in angleLabels"
+          :key="item.key"
+          :x="item.text.x"
+          :y="item.text.y"
+          :transform="item.transform"
+          class="angle-text"
+          text-anchor="middle"
+          dominant-baseline="middle"
+        >
+          {{ item.label }}
+        </text>
+      </g>
+
+      <g v-if="distanceLabels.length" id="layer-distances" pointer-events="none">
+        <text
+          v-for="item in distanceLabels"
+          :key="item.key"
+          :x="item.text.x"
+          :y="item.text.y"
+          class="distance-text"
+          text-anchor="middle"
+          dominant-baseline="middle"
+        >
+          {{ item.label }}
+        </text>
+      </g>
+
+      <g v-if="snapMarker" id="layer-snap" pointer-events="none">
+        <rect
+          :x="snapMarker.x - 60"
+          :y="snapMarker.y - 60"
+          width="120"
+          height="120"
+          class="snap-box"
+          vector-effect="non-scaling-stroke"
+        />
+        <text
+          :x="snapMarker.x + 90"
+          :y="snapMarker.y - 90"
+          class="snap-label"
+          dominant-baseline="middle"
+        >
+          {{ snapKindLabel }}
+        </text>
       </g>
 
       <g id="layer-keepouts">
@@ -180,6 +351,7 @@
             :width="item.rect.w"
             :height="item.rect.h"
             class="keepout-rect"
+            :style="{ strokeDasharray: dash(6, 4) }"
             vector-effect="non-scaling-stroke"
           />
           <text
@@ -195,7 +367,7 @@
         </g>
       </g>
 
-      <g id="layer-rows">
+      <g v-if="showRows" id="layer-rows">
         <g
           v-for="row in scene.rows"
           :key="row.id"
@@ -216,6 +388,7 @@
             :width="row.length"
             :height="row.depth"
             class="row-rect"
+            :style="{ strokeDasharray: dash(5, 4) }"
             vector-effect="non-scaling-stroke"
           />
           <rect
@@ -228,12 +401,7 @@
             :class="['slot', `slot-${slot.state}`]"
             vector-effect="non-scaling-stroke"
           />
-          <text
-            v-if="showLabels"
-            :x="row.x + 30"
-            :y="row.y - 90"
-            class="row-label"
-          >
+          <text v-if="showLabels" :x="row.x + 30" :y="row.y - 90" class="row-label">
             {{ row.label }}
           </text>
         </g>
@@ -253,7 +421,7 @@
         />
       </g>
 
-      <g id="layer-equipment">
+      <g v-if="showEquipment" id="layer-equipment">
         <g
           v-for="item in scene.equipment"
           :key="item.id"
@@ -365,6 +533,7 @@
         <polygon
           :points="pointsAttr(previewOutline)"
           class="preview-outline"
+          :style="{ strokeDasharray: dash(8, 5) }"
           vector-effect="non-scaling-stroke"
         />
         <g v-for="edge in previewDims" :key="`preview-${edge.key}`">
@@ -374,6 +543,7 @@
             :x2="edge.end.x"
             :y2="edge.end.y"
             class="dim-line is-preview"
+            :style="{ strokeDasharray: dash(7, 5) }"
             vector-effect="non-scaling-stroke"
           />
           <text
@@ -397,6 +567,28 @@
         />
       </g>
 
+      <g v-if="ghostRect" id="layer-ghost-rect" pointer-events="none">
+        <g :transform="ghostRectTransform">
+          <rect
+            :x="ghostRect.rect.x"
+            :y="ghostRect.rect.y"
+            :width="ghostRect.rect.w"
+            :height="ghostRect.rect.h"
+            class="preview-rect"
+            :style="{ strokeDasharray: dash(8, 5) }"
+            vector-effect="non-scaling-stroke"
+          />
+          <text
+            :x="ghostRect.rect.x + ghostRect.rect.w / 2"
+            :y="ghostRect.rect.y - 120"
+            class="preview-label"
+            text-anchor="middle"
+          >
+            {{ formatLength(ghostRect.rect.w) }} × {{ formatLength(ghostRect.rect.h) }}
+          </text>
+        </g>
+      </g>
+
       <g
         v-if="previewRect"
         id="layer-preview-item"
@@ -409,6 +601,7 @@
           :width="previewRect.rect.w"
           :height="previewRect.rect.h"
           class="preview-rect"
+          :style="{ strokeDasharray: dash(8, 5) }"
           vector-effect="non-scaling-stroke"
         />
         <text
@@ -421,11 +614,35 @@
         </text>
       </g>
 
+      <g v-if="openingPreview" id="layer-preview-opening" pointer-events="none">
+        <g
+          :transform="`rotate(${openingPreview.angle} ${openingPreview.point.x} ${openingPreview.point.y})`"
+        >
+          <rect
+            :x="openingPreview.point.x - openingPreview.width / 2"
+            :y="openingPreview.point.y - 60"
+            :width="openingPreview.width"
+            :height="120"
+            :class="['preview-opening', { 'is-invalid': !openingPreview.valid }]"
+            vector-effect="non-scaling-stroke"
+          />
+          <text
+            :x="openingPreview.point.x"
+            :y="openingPreview.point.y - 200"
+            :class="['preview-label', { 'is-invalid': !openingPreview.valid }]"
+            text-anchor="middle"
+          >
+            {{ formatLength(openingPreview.width) }}{{ openingPreview.valid ? '' : ' · 不可放' }}
+          </text>
+        </g>
+      </g>
+
       <g v-if="previewTrayPoints" id="layer-preview-tray" pointer-events="none">
         <polyline
           :points="pointsAttr(previewTrayPoints)"
           fill="none"
           class="preview-tray-line"
+          :style="{ strokeDasharray: dash(10, 6) }"
         />
         <text
           :x="previewTrayPoints[previewTrayPoints.length - 1]!.x"
@@ -436,18 +653,15 @@
           {{ formatLength(previewTrayLength) }}
         </text>
       </g>
-
       <g id="layer-selection" pointer-events="none">
-        <g
-          v-if="selectedPose"
-          :transform="poseTransform(selectedPose.angle, selectedPose.origin)"
-        >
+        <g v-if="selectedPose" :transform="poseTransform(selectedPose.angle, selectedPose.origin)">
           <rect
             :x="selectedPose.rect.x - 30"
             :y="selectedPose.rect.y - 30"
             :width="selectedPose.rect.w + 60"
             :height="selectedPose.rect.h + 60"
             class="selection-rect"
+            :style="{ strokeDasharray: dash(8, 5) }"
             vector-effect="non-scaling-stroke"
           />
         </g>
@@ -455,7 +669,7 @@
 
       <g v-if="stage === 'room'" id="layer-room-handles">
         <circle
-          v-for="(point, index) in doc.room.outline"
+          v-for="(point, index) in activeOutline"
           :key="`vertex-hit-${index}`"
           :data-vertex="index"
           :cx="point.x"
@@ -464,7 +678,7 @@
           class="vertex-hit"
         />
         <circle
-          v-for="(point, index) in doc.room.outline"
+          v-for="(point, index) in activeOutline"
           :key="`vertex-${index}`"
           :cx="point.x"
           :cy="point.y"
@@ -481,6 +695,7 @@
           :points="pointsAttr(draftLinePoints)"
           class="draft-line"
           fill="none"
+          :style="{ strokeDasharray: dash(6, 4) }"
           vector-effect="non-scaling-stroke"
         />
         <text
@@ -505,45 +720,80 @@
         />
       </g>
     </svg>
-
-    <div class="canvas-hint">
-      <span v-if="tool === 'draw-room'">
-        单击加点，默认正交；按住 Shift 画任意角度；点回起点 / 双击 / Enter 闭合；Backspace 退一点
-      </span>
-      <span v-else-if="tool === 'draw-tray'">单击画主干，双击 / Enter 结束，Esc 取消</span>
-      <span v-else-if="tool.startsWith('place-')">在画布上单击放置；选择工具可拖动已放置项</span>
-      <span v-else-if="stage === 'room'">拖动顶点改轮廓；双击顶点删除，双击墙边插点；滚轮缩放</span>
-      <span v-else>拖动设备/行带调整位置；滚轮缩放，中键或平移工具拖动画布</span>
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
   ColumnItem,
   KeepoutItem,
   LayoutDoc,
   LayoutScene,
+  OpeningKind,
   StageKey,
   ToolMode,
 } from '../model/types'
 import type { Point, Rect } from '../types'
+import {
+  activeLevel,
+  clampOpeningOnWall,
+  MAX_OPENING_WALL_DISTANCE,
+  nearestWallEdge,
+  openingFromSpan,
+  openingsOnLevel,
+  projectOnEdge,
+  stairsVisibleOn,
+  type OpeningPlacement,
+  type WallEdge,
+} from '../model/levels'
+import { snapPoint, type SnapContext, type SnapKind } from '../model/snap'
+import type { PlacementSize } from '../ui/usePlacementPrefs'
+import { useViewport } from './useViewport'
 
-const props = defineProps<{
-  doc: LayoutDoc
-  scene: LayoutScene
-  stage: StageKey
-  tool: ToolMode
-  selection: string | null
-  changedIds: string[]
-  showGrid: boolean
-  showLabels: boolean
-  showTrays: boolean
-  showCables: boolean
-  showDimensions: boolean
-  stale: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    doc: LayoutDoc
+    scene: LayoutScene
+    stage: StageKey
+    tool: ToolMode
+    selection: string | null
+    changedIds: string[]
+    showGrid: boolean
+    showLabels: boolean
+    showRows: boolean
+    showEquipment: boolean
+    showTrays: boolean
+    showCables: boolean
+    showDimensions: boolean
+    stale: boolean
+    /** 当前编辑楼层 */
+    levelId?: string
+    /** 当前工具的放置参数（尺寸/角度/洞宽） */
+    placement?: PlacementSize | null
+    /** 吸附开关 */
+    snap?: boolean
+    /** 角度标注开关 */
+    showAngles?: boolean
+    /** 辅助线图层开关 */
+    showGuides?: boolean
+  }>(),
+  {
+    showRows: true,
+    showEquipment: true,
+    snap: true,
+    showAngles: false,
+    showGuides: true,
+  },
+)
+
+interface OpeningPlacementPayload {
+  kind: OpeningKind
+  point: Point
+  angle: number
+  wallEdgeIndex: number
+  width: number
+}
 
 const emit = defineEmits<{
   select: [id: string | null]
@@ -554,7 +804,14 @@ const emit = defineEmits<{
   'commit-move': [id: string, rect: Rect]
   'commit-tray-point': [id: string, index: number, point: Point]
   'commit-tray': [points: Point[]]
+  'place-opening': [payload: OpeningPlacementPayload]
+  'commit-opening': [id: string, point: Point, angle: number, wallEdgeIndex: number]
   place: [tool: ToolMode, point: Point]
+  'place-rect': [tool: ToolMode, rect: Rect]
+  'place-rejected': [message: string]
+  'commit-merge': [points: Point[]]
+  'commit-cut': [points: Point[]]
+  'commit-guide': [points: Point[]]
   cursor: [point: Point]
   'delete-selection': []
 }>()
@@ -564,13 +821,37 @@ type DragState =
   | { type: 'item'; id: string; startWorld: Point; original: Rect; current: Rect }
   | { type: 'vertex'; index: number; current: Point }
   | { type: 'tray-point'; id: string; index: number; current: Point }
+  | { type: 'opening'; id: string; current: Point; angle: number; wallEdgeIndex: number }
+  | { type: 'draw-item'; tool: ToolMode; start: Point; current: Point }
+  | {
+      type: 'draw-opening'
+      kind: OpeningKind
+      edge: WallEdge
+      startT: number
+      currentT: number
+      placement: OpeningPlacement
+    }
 
 const svgRef = ref<SVGSVGElement | null>(null)
+const rootRef = ref<HTMLElement | null>(null)
 const drag = ref<DragState | null>(null)
 const draftOutline = ref<Point[]>([])
 const draftTray = ref<Point[]>([])
 const hoverPoint = ref<Point | null>(null)
-const view = reactive({ zoom: 1, panX: 0, panY: 0 })
+const canvasSize = ref({ w: 0, h: 0 })
+const snapMarker = ref<Point | null>(null)
+const snapKind = ref<SnapKind | null>(null)
+const snapKindLabel = computed(() => {
+  const labels: Record<SnapKind, string> = {
+    'guide-end': '辅助线',
+    vertex: '顶点',
+    'item-corner': '角点',
+    midpoint: '中点',
+    edge: '边',
+    grid: '网格',
+  }
+  return snapKind.value ? labels[snapKind.value] : ''
+})
 
 const EQUIPMENT_COLORS: Record<string, string> = {
   cabinet: '#dbe7f3',
@@ -588,12 +869,91 @@ const CABLE_COLORS: Record<string, string> = {
   signal: '#8e44ad',
 }
 
+const OPENING_TOOLS: ToolMode[] = ['place-door', 'place-window', 'place-feeder-window']
+const OPENING_TOOL_KINDS: Partial<Record<ToolMode, OpeningKind>> = {
+  'place-door': 'door',
+  'place-window': 'window',
+  'place-feeder-window': 'feeder-window',
+}
+
 const keepouts = computed(() =>
   props.doc.items.filter((item): item is KeepoutItem => item.kind === 'keepout'),
 )
 const columns = computed(() =>
   props.doc.items.filter((item): item is ColumnItem => item.kind === 'column'),
 )
+const activeLevelId = computed(() => activeLevel(props.doc, props.levelId).id)
+const activeOutline = computed(() => activeLevel(props.doc, props.levelId).outline)
+const stairs = computed(() => stairsVisibleOn(props.doc, activeLevelId.value))
+const openings = computed(() => openingsOnLevel(props.doc, activeLevelId.value))
+const guides = computed(() =>
+  (props.doc.guides ?? []).filter((guide) => guide.levelId === activeLevelId.value),
+)
+const isOpeningTool = computed(() => OPENING_TOOLS.includes(props.tool))
+const isPolygonTool = computed(() =>
+  ['draw-room', 'draw-room-merge', 'draw-room-cut'].includes(props.tool),
+)
+
+const levelWallThickness = computed(() => activeLevel(props.doc, props.levelId).wallThickness)
+const innerOutlinePoints = computed(() => pointsAttr(props.scene.innerOutline))
+const wallBandPath = computed(() =>
+  polygonPath([
+    props.scene.outline,
+    props.scene.innerOutline,
+    ...props.scene.holes,
+    ...props.scene.innerHoles,
+  ]),
+)
+
+function polygonPath(rings: Point[][]): string {
+  return rings
+    .filter((ring) => ring.length >= 3)
+    .map(
+      (ring) =>
+        `M${ring.map((point) => `${point.x} ${point.y}`).join(' L')} Z`,
+    )
+    .join(' ')
+}
+
+const angleLabels = computed(() => {
+  const outline = props.scene.outline
+  if (outline.length < 2) return []
+  const centroid = {
+    x: outline.reduce((sum, point) => sum + point.x, 0) / outline.length,
+    y: outline.reduce((sum, point) => sum + point.y, 0) / outline.length,
+  }
+  return outline
+    .map((start, index) => {
+      const end = outline[(index + 1) % outline.length]!
+      const dx = end.x - start.x
+      const dy = end.y - start.y
+      const length = Math.hypot(dx, dy)
+      if (length < 1) return null
+      let normalX = dy / length
+      let normalY = -dx / length
+      const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
+      if ((mid.x - centroid.x) * normalX + (mid.y - centroid.y) * normalY < 0) {
+        normalX = -normalX
+        normalY = -normalY
+      }
+      const text = { x: mid.x + normalX * 260, y: mid.y + normalY * 260 }
+      const raw = (Math.atan2(dy, dx) * 180) / Math.PI
+      const angle = (raw + 360) % 360
+      return {
+        key: `angle-${index}`,
+        text,
+        transform: `rotate(${raw.toFixed(1)} ${text.x} ${text.y})`,
+        label: `${angle.toFixed(1)}°`,
+      }
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+})
+
+function stairLabel(stair: { label: string; fromLevelId: string; toLevelId: string }): string {
+  const from = props.doc.levels.find((level) => level.id === stair.fromLevelId)
+  const to = props.doc.levels.find((level) => level.id === stair.toLevelId)
+  return `${stair.label} ${from?.name ?? ''}→${to?.name ?? ''}`.trim()
+}
 const outsideIds = computed(() => {
   const ids = new Set<string>()
   for (const issue of props.scene.issues) {
@@ -622,24 +982,24 @@ const baseView = computed(() => {
   }
 })
 
-const viewRect = computed(() => {
-  const base = baseView.value
-  const w = base.w / view.zoom
-  const h = base.h / view.zoom
-  return {
-    x: base.x + (base.w - w) / 2 + view.panX,
-    y: base.y + (base.h - h) / 2 + view.panY,
-    w,
-    h,
-  }
-})
+const viewport = useViewport(() => baseView.value)
+const { panX, panY } = viewport
+const viewRect = viewport.viewRect
+
+const scale = computed(() => viewRect.value.w / Math.max(1, canvasSize.value.w))
+const wallBandVisible = computed(
+  () =>
+    levelWallThickness.value * scale.value >= 2 &&
+    props.scene.innerOutline.length >= 3 &&
+    props.scene.innerOutline.length === props.scene.outline.length,
+)
 
 const viewBox = computed(() => {
   const rect = viewRect.value
   return `${rect.x.toFixed(1)} ${rect.y.toFixed(1)} ${rect.w.toFixed(1)} ${rect.h.toFixed(1)}`
 })
 
-const outlinePoints = computed(() => pointsAttr(props.doc.room.outline))
+const outlinePoints = computed(() => pointsAttr(activeOutline.value))
 const isDrawing = computed(() => draftOutline.value.length > 0 || draftTray.value.length > 0)
 const draftLinePoints = computed(() => {
   const points = draftOutline.value.length ? draftOutline.value : draftTray.value
@@ -673,9 +1033,7 @@ const gridYs = computed(() => {
   return result
 })
 
-const activeVertexIndex = computed(() =>
-  drag.value?.type === 'vertex' ? drag.value.index : -1,
-)
+const activeVertexIndex = computed(() => (drag.value?.type === 'vertex' ? drag.value.index : -1))
 
 function formatLength(value: number): string {
   if (value >= 1000) return `${(value / 1000).toFixed(2)} m`
@@ -683,7 +1041,7 @@ function formatLength(value: number): string {
 }
 
 const isRectangle = computed(() => {
-  const outline = props.doc.room.outline
+  const outline = activeOutline.value
   if (outline.length !== 4) return false
   return outline.every((point, index) => {
     const next = outline[(index + 1) % outline.length]!
@@ -691,7 +1049,7 @@ const isRectangle = computed(() => {
   })
 })
 
-const wallDimensions = computed(() => buildWallDimensions(props.doc.room.outline))
+const wallDimensions = computed(() => buildWallDimensions(activeOutline.value))
 
 const overall = computed(() => {
   const bbox = props.scene.bbox
@@ -769,6 +1127,10 @@ function findPose(id: string): Pose | null {
       origin: { x: row.x, y: row.y },
     }
   }
+  const stair = props.scene.stairs.find((item) => item.id === id)
+  if (stair) {
+    return { rect: stair.rect, angle: 0, origin: centerOf(stair.rect) }
+  }
   const manual = props.doc.items.find((item) => item.id === id)
   if (manual && (manual.kind === 'column' || manual.kind === 'keepout')) {
     return { rect: manual.rect, angle: 0, origin: centerOf(manual.rect) }
@@ -807,7 +1169,7 @@ const vertexHitRadius = computed(() => Math.max(120, viewRect.value.w / 60))
 
 const previewOutline = computed<Point[] | null>(() => {
   if (drag.value?.type !== 'vertex') return null
-  const outline = props.doc.room.outline.map((point) => ({ ...point }))
+  const outline = activeOutline.value.map((point) => ({ ...point }))
   outline[drag.value.index] = { ...drag.value.current }
   return outline
 })
@@ -845,6 +1207,146 @@ const previewVertex = computed<Point | null>(() =>
   drag.value?.type === 'vertex' ? drag.value.current : null,
 )
 
+const openingPreview = computed<{
+  point: Point
+  angle: number
+  width: number
+  valid: boolean
+} | null>(() => {
+  const state = drag.value
+  if (state?.type === 'opening') {
+    const opening = props.doc.openings.find((item) => item.id === state.id)
+    if (!opening) return null
+    return { point: state.current, angle: state.angle, width: opening.width, valid: true }
+  }
+  if (state?.type === 'draw-opening') {
+    const placement = state.placement
+    return {
+      point: placement.point,
+      angle: placement.angle,
+      width: placement.width,
+      valid: placement.valid,
+    }
+  }
+  if (!isOpeningTool.value || !hoverPoint.value || !props.placement) return null
+  const edge = nearestWallEdge(activeOutline.value, snapAt(hoverPoint.value))
+  if (!edge) return null
+  const placement = clampOpeningOnWall(activeOutline.value, edge, props.placement.width)
+  return {
+    point: placement.point,
+    angle: placement.angle,
+    width: placement.width,
+    valid: placement.valid && edge.distance <= MAX_OPENING_WALL_DISTANCE,
+  }
+})
+
+const RECT_TOOLS: ToolMode[] = [
+  'place-column',
+  'place-keepout',
+  'place-stair',
+  'place-power',
+  'place-battery',
+  'place-ac',
+  'place-feeder',
+]
+const isRectTool = computed(() => RECT_TOOLS.includes(props.tool))
+
+function normalizeRect(start: Point, end: Point): Rect {
+  return {
+    x: Math.round(Math.min(start.x, end.x)),
+    y: Math.round(Math.min(start.y, end.y)),
+    w: Math.round(Math.abs(end.x - start.x)),
+    h: Math.round(Math.abs(end.y - start.y)),
+  }
+}
+
+const ghostRect = computed<{ rect: Rect; rotation: number } | null>(() => {
+  const state = drag.value
+  if (state?.type === 'draw-item') {
+    return { rect: normalizeRect(state.start, state.current), rotation: 0 }
+  }
+  if (!isRectTool.value || !hoverPoint.value || !props.placement) return null
+  const point = snapAt(hoverPoint.value)
+  const size = props.placement
+  return {
+    rect: {
+      x: Math.round((point.x - size.w / 2) / 100) * 100,
+      y: Math.round((point.y - size.h / 2) / 100) * 100,
+      w: size.w,
+      h: size.h,
+    },
+    rotation: size.rotation,
+  }
+})
+
+const ghostRectTransform = computed(() => {
+  const ghost = ghostRect.value
+  if (!ghost || Math.abs(ghost.rotation) < 1e-6) return undefined
+  const cx = ghost.rect.x + ghost.rect.w / 2
+  const cy = ghost.rect.y + ghost.rect.h / 2
+  return `rotate(${ghost.rotation} ${cx} ${cy})`
+})
+
+function dash(visible: number, gap: number): string {
+  const factor = Math.max(1e-6, scale.value)
+  return `${visible * factor} ${gap * factor}`
+}
+
+function formatMm(value: number): string {
+  return `${Math.round(value)} mm`
+}
+
+const distanceLabels = computed(() => {
+  const labels: Array<{ key: string; text: Point; label: string }> = []
+  const preview = openingPreview.value
+  if (preview) {
+    const edge = nearestWallEdge(props.scene.outline, preview.point)
+    if (edge) {
+      const half = preview.width / 2
+      const left = edge.t * edge.length - half
+      const right = (1 - edge.t) * edge.length - half
+      const anchor = { x: preview.point.x, y: preview.point.y + 300 }
+      labels.push({ key: 'open-left', text: anchor, label: `距左角 ${formatMm(left)}` })
+      labels.push({
+        key: 'open-right',
+        text: { x: anchor.x, y: anchor.y + 220 },
+        label: `距右角 ${formatMm(right)}`,
+      })
+      let nearest: number | null = null
+      for (const other of props.scene.openings) {
+        const otherEdge = nearestWallEdge(props.scene.outline, other.point)
+        if (!otherEdge || otherEdge.index !== edge.index) continue
+        const gap =
+          Math.abs(otherEdge.t - edge.t) * edge.length - (other.width + preview.width) / 2
+        if (nearest === null || gap < nearest) nearest = gap
+      }
+      if (nearest !== null) {
+        labels.push({
+          key: 'open-near',
+          text: { x: anchor.x, y: anchor.y + 440 },
+          label: `距洞口 ${formatMm(nearest)}`,
+        })
+      }
+    }
+  }
+  const ghost = ghostRect.value
+  if (ghost) {
+    const center = {
+      x: ghost.rect.x + ghost.rect.w / 2,
+      y: ghost.rect.y + ghost.rect.h / 2,
+    }
+    const edge = nearestWallEdge(props.scene.innerOutline, center)
+    if (edge) {
+      labels.push({
+        key: 'ghost-wall',
+        text: { x: center.x, y: ghost.rect.y - 320 },
+        label: `距墙 ${formatMm(edge.distance)}`,
+      })
+    }
+  }
+  return labels
+})
+
 const previewTrayLength = computed(() => {
   const points = previewTrayPoints.value
   if (!points) return 0
@@ -860,7 +1362,7 @@ const previewTrayLength = computed(() => {
 
 function nearestVertex(point: Point): { index: number; distance: number } | null {
   let best: { index: number; distance: number } | null = null
-  props.doc.room.outline.forEach((vertex, index) => {
+  activeOutline.value.forEach((vertex, index) => {
     const distance = Math.hypot(vertex.x - point.x, vertex.y - point.y)
     if (!best || distance < best.distance) best = { index, distance }
   })
@@ -924,6 +1426,8 @@ function findRect(id: string): Rect | null {
   if (equipment) return equipment.rect
   const row = props.scene.rows.find((item) => item.id === id)
   if (row) return { x: row.x, y: row.y, w: row.length, h: row.depth }
+  const stair = props.scene.stairs.find((item) => item.id === id)
+  if (stair) return stair.rect
   const manual = props.doc.items.find((item) => item.id === id)
   if (manual && (manual.kind === 'column' || manual.kind === 'keepout')) return manual.rect
   return null
@@ -960,21 +1464,56 @@ function worldFromEvent(event: PointerEvent | WheelEvent | MouseEvent): Point {
   }
 }
 
-function snap(point: Point, event?: PointerEvent | MouseEvent): Point {
-  if (event?.shiftKey) {
-    return { x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 }
-  }
-  const threshold = viewRect.value.w / 200
-  for (const vertex of props.doc.room.outline) {
-    if (Math.hypot(vertex.x - point.x, vertex.y - point.y) <= threshold) {
-      return { x: vertex.x, y: vertex.y }
+function snapContext(): SnapContext {
+  const rects: Array<{ rect: Rect; rotation?: number }> = []
+  for (const item of props.doc.items) {
+    if (item.kind === 'column' || item.kind === 'keepout') {
+      rects.push({ rect: item.rect })
+    } else if (item.kind !== 'row' && item.kind !== 'tray') {
+      rects.push({ rect: item.rect, rotation: item.rotation ?? 0 })
     }
   }
-  return { x: Math.round(point.x / 100) * 100, y: Math.round(point.y / 100) * 100 }
+  for (const stair of props.scene.stairs) rects.push({ rect: stair.rect })
+  const points = props.doc.openings
+    .filter((opening) => opening.levelId === activeLevelId.value)
+    .map((opening) => ({ ...opening.point }))
+  return {
+    outline: props.scene.outline,
+    holes: props.scene.holes,
+    rects,
+    points,
+    guides: guides.value,
+  }
+}
+
+function snapAt(
+  point: Point,
+  event?: { shiftKey?: boolean; altKey?: boolean },
+): Point {
+  if (event?.shiftKey) {
+    snapMarker.value = null
+    snapKind.value = null
+    return { x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 }
+  }
+  const enabled = props.snap !== false && !event?.altKey
+  if (!enabled) {
+    snapMarker.value = null
+    snapKind.value = null
+    return { x: Math.round(point.x), y: Math.round(point.y) }
+  }
+  const radius = Math.max(60, 10 * scale.value)
+  const result = snapPoint(snapContext(), point, {
+    enabled: true,
+    radius,
+    gridStep: gridStep.value,
+  })
+  snapMarker.value = result.snapped ? result.point : null
+  snapKind.value = result.snapped ? result.kind : null
+  return result.point
 }
 
 function nearestEdge(point: Point): { index: number; point: Point; distance: number } | null {
-  const outline = props.doc.room.outline
+  const outline = activeOutline.value
   let best: { index: number; point: Point; distance: number } | null = null
   for (let index = 0; index < outline.length; index += 1) {
     const start = outline[index]!
@@ -1010,14 +1549,20 @@ function isNearFirst(point: Point): boolean {
 
 function closeOutline(): void {
   if (draftOutline.value.length >= 3) {
-    emit('commit-outline', draftOutline.value.map((point) => ({ ...point })))
+    const points = draftOutline.value.map((point) => ({ ...point }))
+    if (props.tool === 'draw-room-merge') emit('commit-merge', points)
+    else if (props.tool === 'draw-room-cut') emit('commit-cut', points)
+    else emit('commit-outline', points)
   }
   draftOutline.value = []
 }
 
 function closeTray(): void {
   if (draftTray.value.length >= 2) {
-    emit('commit-tray', draftTray.value.map((point) => ({ ...point })))
+    emit(
+      'commit-tray',
+      draftTray.value.map((point) => ({ ...point })),
+    )
   }
   draftTray.value = []
 }
@@ -1032,7 +1577,7 @@ function onPointerDown(event: PointerEvent): void {
     drag.value = {
       type: 'pan',
       startClient: { x: event.clientX, y: event.clientY },
-      startView: { x: view.panX, y: view.panY },
+      startView: { x: panX.value, y: panY.value },
     }
     svgRef.value?.setPointerCapture(event.pointerId)
     event.preventDefault()
@@ -1053,9 +1598,34 @@ function onPointerDown(event: PointerEvent): void {
 
   if (vertex && props.tool === 'select' && props.stage === 'room') {
     const index = Number(vertex.getAttribute('data-vertex'))
-    const point = props.doc.room.outline[index]
+    const point = activeOutline.value[index]
     if (point) {
       drag.value = { type: 'vertex', index, current: { ...point } }
+      svgRef.value?.setPointerCapture(event.pointerId)
+      event.preventDefault()
+      return
+    }
+  }
+
+  const guideElement = element?.closest('[data-guide]')
+  if (guideElement && props.tool === 'select') {
+    const id = guideElement.getAttribute('data-guide')
+    if (id) emit('select', id)
+    return
+  }
+
+  const openingElement = element?.closest('[data-opening]')
+  if (openingElement && props.tool === 'select') {    const id = openingElement.getAttribute('data-opening')
+    const opening = id ? props.doc.openings.find((item) => item.id === id) : undefined
+    if (id && opening) {
+      emit('select', id)
+      drag.value = {
+        type: 'opening',
+        id,
+        current: { ...opening.point },
+        angle: opening.angle,
+        wallEdgeIndex: opening.wallEdgeIndex ?? 0,
+      }
       svgRef.value?.setPointerCapture(event.pointerId)
       event.preventDefault()
       return
@@ -1081,15 +1651,51 @@ function onPointerDown(event: PointerEvent): void {
     return
   }
 
-  const rawPoint = snap(worldFromEvent(event), event)
-  const point =
-    props.tool === 'draw-room' ? constrainDraftPoint(rawPoint, event.shiftKey) : rawPoint
-  if (props.tool === 'draw-room') {
+  const rawPoint = snapAt(worldFromEvent(event), event)
+  const point = isPolygonTool.value
+    ? constrainDraftPoint(rawPoint, event.shiftKey)
+    : rawPoint
+  if (isPolygonTool.value) {
     if (draftOutline.value.length >= 3 && isNearFirst(rawPoint)) {
       closeOutline()
       return
     }
     draftOutline.value = [...draftOutline.value, point]
+    return
+  }
+  if (props.tool === 'draw-guide') {
+    const start = draftTray.value[0]
+    if (!start) {
+      draftTray.value = [point]
+      return
+    }
+    draftTray.value = []
+    emit('commit-guide', [start, point])
+    return
+  }
+  if (isRectTool.value) {
+    drag.value = { type: 'draw-item', tool: props.tool, start: point, current: point }
+    svgRef.value?.setPointerCapture(event.pointerId)
+    event.preventDefault()
+    return
+  }
+  if (isOpeningTool.value) {
+    const edge = nearestWallEdge(activeOutline.value, rawPoint)
+    if (!edge || edge.distance > MAX_OPENING_WALL_DISTANCE) {
+      emit('place-rejected', '门窗要贴在墙上（离墙 600 mm 内）')
+      return
+    }
+    const startT = projectOnEdge(activeOutline.value, edge.index, rawPoint).t
+    drag.value = {
+      type: 'draw-opening',
+      kind: OPENING_TOOL_KINDS[props.tool] ?? 'door',
+      edge,
+      startT,
+      currentT: startT,
+      placement: clampOpeningOnWall(activeOutline.value, edge, props.placement?.width ?? 900),
+    }
+    svgRef.value?.setPointerCapture(event.pointerId)
+    event.preventDefault()
     return
   }
   if (props.tool === 'draw-tray') {
@@ -1106,8 +1712,8 @@ function onPointerDown(event: PointerEvent): void {
 function onPointerMove(event: PointerEvent): void {
   const world = worldFromEvent(event)
   const preview =
-    props.tool === 'draw-room' && draftOutline.value.length
-      ? constrainDraftPoint(snap(world, event), event.shiftKey)
+    isPolygonTool.value && draftOutline.value.length
+      ? constrainDraftPoint(snapAt(world, event), event.shiftKey)
       : world
   emit('cursor', preview)
   hoverPoint.value = preview
@@ -1116,23 +1722,42 @@ function onPointerMove(event: PointerEvent): void {
 
   if (state.type === 'pan') {
     const scale = viewRect.value.w / Math.max(1, svgRef.value?.getBoundingClientRect().width ?? 1)
-    view.panX = state.startView.x + (event.clientX - state.startClient.x) * scale
-    view.panY = state.startView.y + (event.clientY - state.startClient.y) * scale
+    panX.value = state.startView.x + (event.clientX - state.startClient.x) * scale
+    panY.value = state.startView.y + (event.clientY - state.startClient.y) * scale
     return
   }
   if (state.type === 'item') {
-    const point = snap(world, event)
+    const point = snapAt(world, event)
     const dx = point.x - state.startWorld.x
     const dy = point.y - state.startWorld.y
     state.current = { ...state.original, x: state.original.x + dx, y: state.original.y + dy }
     return
   }
   if (state.type === 'vertex') {
-    state.current = snap(world, event)
+    state.current = snapAt(world, event)
     return
   }
   if (state.type === 'tray-point') {
-    state.current = snap(world, event)
+    state.current = snapAt(world, event)
+    return
+  }
+  if (state.type === 'draw-item') {
+    state.current = snapAt(world, event)
+    return
+  }
+  if (state.type === 'draw-opening') {
+    const t = projectOnEdge(activeOutline.value, state.edge.index, world).t
+    state.currentT = t
+    state.placement = openingFromSpan(activeOutline.value, state.edge, state.startT, t)
+    return
+  }
+  if (state.type === 'opening') {
+    const edge = nearestWallEdge(activeOutline.value, world)
+    if (edge) {
+      state.current = { x: edge.point.x, y: edge.point.y }
+      state.angle = edge.angle
+      state.wallEdgeIndex = edge.index
+    }
   }
 }
 
@@ -1148,7 +1773,7 @@ function onPointerUp(event: PointerEvent): void {
   if (state.type === 'item') {
     if (!sameRect(state.original, state.current)) emit('commit-move', state.id, state.current)
   } else if (state.type === 'vertex') {
-    const original = props.doc.room.outline[state.index]
+    const original = activeOutline.value[state.index]
     if (original && !samePoint(original, state.current)) {
       emit('commit-vertex', state.index, state.current)
     }
@@ -1158,6 +1783,39 @@ function onPointerUp(event: PointerEvent): void {
     if (original && !samePoint(original, state.current)) {
       emit('commit-tray-point', state.id, state.index, state.current)
     }
+  } else if (state.type === 'opening') {
+    const opening = props.doc.openings.find((item) => item.id === state.id)
+    if (
+      opening &&
+      (!samePoint(opening.point, state.current) ||
+        Math.abs(opening.angle - state.angle) > 1e-6)
+    ) {
+      emit('commit-opening', state.id, state.current, state.angle, state.wallEdgeIndex)
+    }
+  } else if (state.type === 'draw-item') {
+    const rect = normalizeRect(state.start, state.current)
+    if (rect.w < 100 || rect.h < 100) {
+      emit('place', state.tool, state.start)
+    } else {
+      emit('place-rect', state.tool, rect)
+    }
+  } else if (state.type === 'draw-opening') {
+    const span = Math.abs(state.currentT - state.startT) * state.edge.length
+    const payload =
+      span >= 100
+        ? state.placement
+        : clampOpeningOnWall(activeOutline.value, state.edge, props.placement?.width ?? 900)
+    if (!payload.valid) {
+      emit('place-rejected', '洞宽不足或墙段太短，换个位置')
+      return
+    }
+    emit('place-opening', {
+      kind: state.kind,
+      point: payload.point,
+      angle: payload.angle,
+      wallEdgeIndex: payload.wallEdgeIndex,
+      width: payload.width,
+    })
   }
 }
 
@@ -1166,7 +1824,7 @@ function onPointerLeave(): void {
 }
 
 function onDoubleClick(event: MouseEvent): void {
-  if (props.tool === 'draw-room') {
+  if (isPolygonTool.value) {
     closeOutline()
     return
   }
@@ -1184,28 +1842,31 @@ function onDoubleClick(event: MouseEvent): void {
   const edge = nearestEdge(world)
   if (!edge || edge.distance > viewRect.value.w / 100) return
   const endpoints = [
-    props.doc.room.outline[edge.index]!,
-    props.doc.room.outline[(edge.index + 1) % props.doc.room.outline.length]!,
+    activeOutline.value[edge.index]!,
+    activeOutline.value[(edge.index + 1) % activeOutline.value.length]!,
   ]
-  if (endpoints.some((endpoint) => Math.hypot(endpoint.x - edge.point.x, endpoint.y - edge.point.y) < 300)) {
+  if (
+    endpoints.some(
+      (endpoint) => Math.hypot(endpoint.x - edge.point.x, endpoint.y - edge.point.y) < 300,
+    )
+  ) {
     return
   }
-  emit('insert-vertex', edge.index, snap(edge.point, event))
+  emit('insert-vertex', edge.index, snapAt(edge.point, event))
 }
 
 function onWheel(event: WheelEvent): void {
+  const world = worldFromEvent(event)
   const factor = Math.exp(-event.deltaY * 0.0012)
-  view.zoom = Math.min(8, Math.max(0.15, view.zoom * factor))
+  viewport.zoomAtWorld(world, factor)
 }
 
 function fit(): void {
-  view.zoom = 1
-  view.panX = 0
-  view.panY = 0
+  viewport.reset()
 }
 
 function zoomBy(factor: number): void {
-  view.zoom = Math.min(8, Math.max(0.15, view.zoom * factor))
+  viewport.zoomBy(factor)
 }
 
 function onKeyDown(event: KeyboardEvent): void {
@@ -1215,14 +1876,15 @@ function onKeyDown(event: KeyboardEvent): void {
     draftOutline.value = []
     draftTray.value = []
     drag.value = null
+    snapMarker.value = null
     return
   }
   if (event.key === 'Enter') {
-    if (props.tool === 'draw-room') closeOutline()
+    if (isPolygonTool.value) closeOutline()
     if (props.tool === 'draw-tray') closeTray()
     return
   }
-  if (event.key === 'Backspace' && props.tool === 'draw-room' && draftOutline.value.length) {
+  if (event.key === 'Backspace' && isPolygonTool.value && draftOutline.value.length) {
     draftOutline.value = draftOutline.value.slice(0, -1)
     event.preventDefault()
     return
@@ -1241,8 +1903,31 @@ watch(
   },
 )
 
-onMounted(() => window.addEventListener('keydown', onKeyDown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown))
+let resizeObserver: ResizeObserver | null = null
+
+function measureCanvas(): void {
+  const element = rootRef.value
+  if (!element) return
+  canvasSize.value = {
+    w: element.clientWidth,
+    h: element.clientHeight,
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKeyDown)
+  measureCanvas()
+  if (typeof ResizeObserver !== 'undefined' && rootRef.value) {
+    resizeObserver = new ResizeObserver(() => measureCanvas())
+    resizeObserver.observe(rootRef.value)
+  }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeyDown)
+  resizeObserver?.disconnect()
+  resizeObserver = null
+})
 
 defineExpose({ fit, zoomBy })
 </script>
@@ -1253,9 +1938,8 @@ defineExpose({ fit, zoomBy })
   display: flex;
   flex-direction: column;
   width: 100%;
-  height: auto;
+  height: 100%;
   min-height: 360px;
-  max-height: 760px;
   overflow: hidden;
   border: 1px solid var(--color-base-300);
   border-radius: 0.35rem;
@@ -1274,8 +1958,87 @@ defineExpose({ fit, zoomBy })
   cursor: default;
 }
 
+.room-fill {
+  fill: #fbfaf6;
+  stroke: none;
+}
+
+.room-hole-fill {
+  fill: #ffffff;
+  stroke: none;
+}
+
+.room-wall {
+  fill: #d7d2c8;
+  stroke: #374151;
+  stroke-width: 0.8;
+}
+
+.room-wall-thin {
+  stroke: #374151;
+}
+
+.room-inner-line {
+  stroke: #374151;
+  stroke-width: 0.9;
+  opacity: 0.9;
+}
+
+.guide-line {
+  stroke: #22a06b;
+  stroke-width: 1;
+  stroke-dasharray: 6 4;
+  opacity: 0.75;
+}
+
+.guide-line.is-selected {
+  stroke: #2563eb;
+  stroke-width: 2;
+}
+
+.angle-text {
+  font-size: 190px;
+  font-weight: 600;
+  fill: #0f766e;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 50px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.distance-text {
+  font-size: 170px;
+  font-weight: 600;
+  fill: #b45309;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 46px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.snap-box {
+  fill: rgba(37, 99, 235, 0.15);
+  stroke: #2563eb;
+  stroke-width: 1.4;
+}
+
+.snap-label {
+  font-size: 140px;
+  fill: #1d4ed8;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 40px;
+  pointer-events: none;
+}
+
 .tool-pan .room-svg {
   cursor: grab;
+}
+
+.is-panning .room-svg {
+  cursor: grabbing;
 }
 
 .tool-draw-room .room-svg,
@@ -1287,7 +2050,11 @@ defineExpose({ fit, zoomBy })
 .tool-place-ac .room-svg,
 .tool-place-feeder .room-svg,
 .tool-place-column .room-svg,
-.tool-place-keepout .room-svg {
+.tool-place-keepout .room-svg,
+.tool-place-stair .room-svg,
+.tool-place-door .room-svg,
+.tool-place-window .room-svg,
+.tool-place-feeder-window .room-svg {
   cursor: crosshair;
 }
 
@@ -1405,6 +2172,78 @@ defineExpose({ fit, zoomBy })
 
 .column-rect.is-selected {
   stroke: #2563eb;
+}
+
+.stair-rect {
+  fill: #eef2ff;
+  stroke: #4f46e5;
+  stroke-width: 1.4;
+}
+
+.stair.is-selected .stair-rect {
+  stroke: #2563eb;
+  stroke-width: 2.4;
+}
+
+.stair-line {
+  stroke: #6366f1;
+  stroke-width: 0.8;
+  opacity: 0.7;
+}
+
+.stair-label {
+  font-size: 150px;
+  fill: #3730a3;
+  pointer-events: none;
+}
+
+.opening-marker {
+  fill: #ffffff;
+  stroke: #b45309;
+  stroke-width: 1.6;
+}
+
+.opening-window .opening-marker {
+  stroke: #0369a1;
+}
+
+.opening-feeder-window .opening-marker {
+  stroke: #b91c1c;
+  stroke-dasharray: 60 40;
+}
+
+.opening.is-selected .opening-marker {
+  fill: #fef3c7;
+  stroke-width: 2.6;
+}
+
+.opening-hit {
+  fill: transparent;
+  pointer-events: all;
+  cursor: grab;
+}
+
+.opening-label {
+  font-size: 130px;
+  fill: #92400e;
+  pointer-events: none;
+}
+
+.preview-opening {
+  fill: rgba(37, 99, 235, 0.12);
+  stroke: #2563eb;
+  stroke-width: 1.8;
+  stroke-dasharray: 8 5;
+}
+
+.preview-opening.is-invalid {
+  fill: rgba(220, 38, 38, 0.1);
+  stroke: #dc2626;
+  stroke-dasharray: 6 4;
+}
+
+.preview-label.is-invalid {
+  fill: #dc2626;
 }
 
 .equipment-rect {
