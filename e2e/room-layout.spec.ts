@@ -36,18 +36,23 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
     .locator('.tool-button')
     .filter({ hasText: /^画墙$/ })
     .click()
-  const box = await page.locator('.room-canvas svg').boundingBox()
-  expect(box).not.toBeNull()
-  const at = (x: number, y: number) => ({
-    x: box!.x + box!.width * x,
-    y: box!.y + box!.height * y,
-  })
-  const corners = [at(0.2, 0.2), at(0.8, 0.23), at(0.8, 0.8), at(0.2, 0.8)]
+  const pinPreview = async () => {
+    await page.evaluate(() => window.scrollTo(0, 320))
+    await page.waitForFunction(() => Math.round(window.scrollY) >= 300)
+  }
+  const at = async (x: number, y: number) => {
+    await pinPreview()
+    const box = await page.locator('.room-canvas svg').boundingBox()
+    expect(box).not.toBeNull()
+    return { x: box!.x + box!.width * x, y: box!.y + box!.height * y }
+  }
+  const corners = [await at(0.2, 0.2), await at(0.8, 0.23), await at(0.8, 0.8), await at(0.2, 0.8)]
   for (const corner of corners) await page.mouse.click(corner.x, corner.y)
   await page.mouse.click(corners[0]!.x, corners[0]!.y)
   await expect(page.locator('.vertex-handle')).toHaveCount(4)
 
   const handle = page.locator('.vertex-handle').first()
+  await pinPreview()
   const handleBox = await handle.boundingBox()
   expect(handleBox).not.toBeNull()
   await page.mouse.move(handleBox!.x + handleBox!.width / 2, handleBox!.y + handleBox!.height / 2)
@@ -61,9 +66,11 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
   // 手型工具：拖拽改变 viewBox；空格临时手型
   const viewBoxBefore = await page.locator('.room-canvas svg').getAttribute('viewBox')
   await page.locator('.tool-button').filter({ hasText: /^手型$/ }).click()
-  await page.mouse.move(at(0.5, 0.5).x, at(0.5, 0.5).y)
+  const panStart = await at(0.5, 0.5)
+  const panEnd = await at(0.55, 0.55)
+  await page.mouse.move(panStart.x, panStart.y)
   await page.mouse.down()
-  await page.mouse.move(at(0.55, 0.55).x, at(0.55, 0.55).y, { steps: 4 })
+  await page.mouse.move(panEnd.x, panEnd.y, { steps: 4 })
   await page.mouse.up()
   await expect
     .poll(() => page.locator('.room-canvas svg').getAttribute('viewBox'))
@@ -90,7 +97,8 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
     .locator('.tool-button')
     .filter({ hasText: /^楼梯$/ })
     .click()
-  await page.mouse.click(at(0.52, 0.5).x, at(0.52, 0.5).y)
+  const stairPoint = await at(0.52, 0.5)
+  await page.mouse.click(stairPoint.x, stairPoint.y)
   await expect(page.locator('.stair-rect')).toHaveCount(1)
 
   // Ctrl+Z 撤销楼梯，Ctrl+Shift+Z 重做
@@ -109,12 +117,14 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
     .locator('.tool-button')
     .filter({ hasText: /^门$/ })
     .click()
-  await page.mouse.click(at(0.5, 0.5).x, at(0.5, 0.5).y)
+  const centerPoint = await at(0.5, 0.5)
+  await page.mouse.click(centerPoint.x, centerPoint.y)
   await expect(page.locator('.opening-marker')).toHaveCount(0)
   await expect(page.locator('.rl-toast')).toContainText('贴')
 
   // 点到底边中点（用顶点手柄算，避免依赖画布比例）
   const handleOf = async (index: number) => {
+    await pinPreview()
     const box = await page.locator('.vertex-handle').nth(index).boundingBox()
     expect(box).not.toBeNull()
     return { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 }
@@ -146,8 +156,10 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
     .locator('.tool-button')
     .filter({ hasText: /^辅助线$/ })
     .click()
-  await page.mouse.click(at(0.45, 0.4).x, at(0.45, 0.4).y)
-  await page.mouse.click(at(0.55, 0.4).x, at(0.55, 0.4).y)
+  const cutStart = await at(0.45, 0.4)
+  const cutEnd = await at(0.55, 0.4)
+  await page.mouse.click(cutStart.x, cutStart.y)
+  await page.mouse.click(cutEnd.x, cutEnd.y)
   await expect(page.locator('.guide-line')).toHaveCount(1)
 
   // 挖洞：在房间内画一个小面
@@ -155,7 +167,12 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
     .locator('.tool-button')
     .filter({ hasText: /^挖洞$/ })
     .click()
-  const hole = [at(0.45, 0.45), at(0.55, 0.45), at(0.55, 0.55), at(0.45, 0.55)]
+  const hole = [
+    await at(0.45, 0.45),
+    await at(0.55, 0.45),
+    await at(0.55, 0.55),
+    await at(0.45, 0.55),
+  ]
   for (const point of hole) await page.mouse.click(point.x, point.y)
   await page.mouse.click(hole[0]!.x, hole[0]!.y)
   await expect(page.locator('.rl-toast')).toContainText('已挖洞')
@@ -166,7 +183,12 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
     .locator('.tool-button')
     .filter({ hasText: /^合并面$/ })
     .click()
-  const merge = [at(0.78, 0.35), at(0.92, 0.35), at(0.92, 0.65), at(0.78, 0.65)]
+  const merge = [
+    await at(0.78, 0.35),
+    await at(0.92, 0.35),
+    await at(0.92, 0.65),
+    await at(0.78, 0.65),
+  ]
   for (const point of merge) await page.mouse.click(point.x, point.y)
   await page.mouse.click(merge[0]!.x, merge[0]!.y)
   await expect(page.locator('.rl-toast')).toContainText('已合并')

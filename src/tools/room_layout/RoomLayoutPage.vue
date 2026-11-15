@@ -2816,7 +2816,7 @@ async function onFileChange(event: Event): Promise<void> {
   position: sticky;
   top: 4.5rem;
   align-self: start;
-  height: calc(100dvh - 13rem);
+  height: calc(100dvh - 5.25rem);
   min-height: 360px;
 }
 
