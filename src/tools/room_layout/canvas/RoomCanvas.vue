@@ -56,7 +56,15 @@
       </g>
 
       <defs>
-        <mask id="room-wall-mask" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse">
+        <mask
+          id="room-wall-mask"
+          maskUnits="userSpaceOnUse"
+          maskContentUnits="userSpaceOnUse"
+          :x="maskRect.x"
+          :y="maskRect.y"
+          :width="maskRect.w"
+          :height="maskRect.h"
+        >
           <rect
             :x="maskRect.x"
             :y="maskRect.y"
@@ -1121,11 +1129,22 @@ const baseView = computed(() => {
   const width = Math.max(2000, bbox.width || 12000)
   const height = Math.max(2000, bbox.height || 8000)
   const margin = Math.max(600, Math.min(width, height) * 0.08)
+  const centerX = (bbox.width ? bbox.minX : 0) + width / 2
+  const centerY = (bbox.height ? bbox.minY : 0) + height / 2
+  let viewW = width + margin * 2
+  let viewH = height + margin * 2
+  // 让 viewBox 与画布同宽高比，避免 letterbox 造成“网格/墙体缺一块”
+  const canvas = canvasSize.value
+  if (canvas.w > 0 && canvas.h > 0) {
+    const aspect = canvas.w / canvas.h
+    if (viewW / viewH < aspect) viewW = viewH * aspect
+    else viewH = viewW / aspect
+  }
   return {
-    x: (bbox.width ? bbox.minX : 0) - margin,
-    y: (bbox.height ? bbox.minY : 0) - margin,
-    w: width + margin * 2,
-    h: height + margin * 2,
+    x: centerX - viewW / 2,
+    y: centerY - viewH / 2,
+    w: viewW,
+    h: viewH,
   }
 })
 
