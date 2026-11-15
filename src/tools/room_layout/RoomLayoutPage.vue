@@ -1243,13 +1243,14 @@ const HEADER_OFFSET = 72
 const mainSlotRef = ref<HTMLElement | null>(null)
 const previewFloating = ref(false)
 const previewHeight = ref(0)
+const previewTop = ref(72)
 const previewAnchor = reactive({ top: 0, left: 0, width: 0, height: 0 })
 
 const mainStyle = computed<Record<string, string>>(() => {
   const style: Record<string, string> = {}
   if (previewHeight.value > 0) style.height = `${previewHeight.value}px`
   if (previewFloating.value) {
-    style.top = `${HEADER_OFFSET}px`
+    style.top = `${previewTop.value}px`
     style.left = `${previewAnchor.left}px`
     style.width = `${previewAnchor.width}px`
   }
@@ -1268,10 +1269,19 @@ function measurePreviewSlot(): void {
   }
 }
 
-/** 预览高度：静态时按首屏可用高度，浮动时按顶部固定后的可用高度。 */
-function applyPreviewHeight(): void {
-  const top = previewFloating.value ? HEADER_OFFSET : Math.max(0, previewAnchor.top)
-  previewHeight.value = Math.max(360, window.innerHeight - top - 12)
+/** 预览高度：静态按首屏可用高度；浮动时按图签条上方剩余空间收缩，保证不盖住图签。 */
+function applyPreviewHeight(stopTop: number): void {
+  if (previewFloating.value) {
+    const available = stopTop - HEADER_OFFSET
+    const height = Math.max(
+      360,
+      Math.min(window.innerHeight - HEADER_OFFSET - 12, available),
+    )
+    previewHeight.value = height
+    previewTop.value = available >= 360 ? HEADER_OFFSET : stopTop - height
+    return
+  }
+  previewHeight.value = Math.max(360, window.innerHeight - Math.max(0, previewAnchor.top) - 12)
 }
 
 function updatePreviewFloat(): void {
@@ -1283,19 +1293,19 @@ function updatePreviewFloat(): void {
       slot.style.minHeight = ''
     }
     measurePreviewSlot()
-    applyPreviewHeight()
+    applyPreviewHeight(window.innerHeight)
     return
   }
   if (!previewFloating.value) measurePreviewSlot()
-  const doc = document.documentElement
-  const atBottom = window.scrollY + window.innerHeight >= doc.scrollHeight - 8
-  const shouldFloat = !atBottom && window.scrollY + HEADER_OFFSET >= previewAnchor.top
+  const titleBlock = document.querySelector<HTMLElement>('.sheet-title-block')
+  const stopTop = titleBlock ? titleBlock.getBoundingClientRect().top : window.innerHeight
+  const shouldFloat = window.scrollY + HEADER_OFFSET >= previewAnchor.top
   if (shouldFloat !== previewFloating.value) {
     previewFloating.value = shouldFloat
     slot.style.minHeight = shouldFloat ? `${previewAnchor.height}px` : ''
     measurePreviewSlot()
   }
-  applyPreviewHeight()
+  applyPreviewHeight(stopTop)
   if (previewFloating.value) {
     const rect = slot.getBoundingClientRect()
     previewAnchor.left = rect.left
@@ -2885,6 +2895,7 @@ async function onFileChange(event: Event): Promise<void> {
   z-index: 30;
   margin: 0;
   box-shadow: 0 6px 24px color-mix(in oklab, #000 18%, transparent);
+  transition: top 120ms ease-out;
 }
 
 .preview-actions {
