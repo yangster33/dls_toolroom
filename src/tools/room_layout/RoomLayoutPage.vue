@@ -1263,28 +1263,18 @@ function measurePreviewSlot(): void {
   const rect = slot.getBoundingClientRect()
   previewAnchor.left = rect.left
   previewAnchor.width = rect.width
-  if (!previewFloating.value) {
-    previewAnchor.top = rect.top + window.scrollY
-    previewAnchor.height = rect.height
-  }
+  previewAnchor.top = rect.top + window.scrollY
+  previewAnchor.height = rect.height
 }
 
-/** 预览高度：静态按首屏可用高度；浮动时按图签条上方剩余空间收缩，保证不盖住图签。 */
-function applyPreviewHeight(stopTop: number): void {
-  if (previewFloating.value) {
-    const available = stopTop - HEADER_OFFSET
-    const height = Math.max(
-      360,
-      Math.min(window.innerHeight - HEADER_OFFSET - 12, available),
-    )
-    previewHeight.value = height
-    previewTop.value = available >= 360 ? HEADER_OFFSET : stopTop - height
-    return
-  }
-  previewHeight.value = Math.max(360, window.innerHeight - Math.max(0, previewAnchor.top) - 12)
+/** 预览高度只在初始化/窗口尺寸变化时算一次，滚动过程中保持不变。 */
+function applyPreviewHeight(): void {
+  const firstScreen = window.innerHeight - Math.max(0, previewAnchor.top) - 12
+  const floatingMax = window.innerHeight - HEADER_OFFSET - 12
+  previewHeight.value = Math.max(360, Math.min(firstScreen, floatingMax))
 }
 
-function updatePreviewFloat(): void {
+function updatePreviewFloat(recalcHeight = false): void {
   const slot = mainSlotRef.value
   if (!slot) return
   if (window.innerWidth <= 1050) {
@@ -1293,30 +1283,33 @@ function updatePreviewFloat(): void {
       slot.style.minHeight = ''
     }
     measurePreviewSlot()
-    applyPreviewHeight(window.innerHeight)
+    if (recalcHeight) applyPreviewHeight()
     return
   }
-  if (!previewFloating.value) measurePreviewSlot()
+  measurePreviewSlot()
+  if (recalcHeight) applyPreviewHeight()
   const titleBlock = document.querySelector<HTMLElement>('.sheet-title-block')
   const stopTop = titleBlock ? titleBlock.getBoundingClientRect().top : window.innerHeight
   const shouldFloat = window.scrollY + HEADER_OFFSET >= previewAnchor.top
   if (shouldFloat !== previewFloating.value) {
     previewFloating.value = shouldFloat
-    slot.style.minHeight = shouldFloat ? `${previewAnchor.height}px` : ''
+    slot.style.minHeight = shouldFloat ? `${previewHeight.value}px` : ''
     measurePreviewSlot()
   }
-  applyPreviewHeight(stopTop)
   if (previewFloating.value) {
     const rect = slot.getBoundingClientRect()
     previewAnchor.left = rect.left
     previewAnchor.width = rect.width
+    // 只上移，不改尺寸：底边贴住图签条顶部，保证不遮挡
+    previewTop.value = Math.min(HEADER_OFFSET, stopTop - previewHeight.value)
   }
 }
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const toast = ref('')
 let toastTimer: ReturnType<typeof setTimeout> | null = null
-/** 空格临时手型：记住按下前的工具。 */const spacePrevTool = ref<ToolMode | null>(null)
+/** 空格临时手型：记住按下前的工具。 */
+const spacePrevTool = ref<ToolMode | null>(null)
 
 const roomActionTools = computed(() => actionToolsFor(stepSpec('room').tools))
 const activeToolLabel = computed(() => toolSpecOf(tool.value).label)
@@ -1509,12 +1502,15 @@ watch(
   { deep: false },
 )
 
+const onPreviewScroll = (): void => updatePreviewFloat()
+const onPreviewResize = (): void => updatePreviewFloat(true)
+
 onBeforeUnmount(() => {
   if (toastTimer) clearTimeout(toastTimer)
   window.removeEventListener('keydown', onGlobalKeyDown)
   window.removeEventListener('keyup', onGlobalKeyUp)
-  window.removeEventListener('scroll', updatePreviewFloat)
-  window.removeEventListener('resize', updatePreviewFloat)
+  window.removeEventListener('scroll', onPreviewScroll)
+  window.removeEventListener('resize', onPreviewResize)
 })
 
 watch(historyVersion, () => {
@@ -1561,9 +1557,9 @@ function onGlobalKeyUp(event: KeyboardEvent): void {
 onMounted(() => {
   window.addEventListener('keydown', onGlobalKeyDown)
   window.addEventListener('keyup', onGlobalKeyUp)
-  window.addEventListener('scroll', updatePreviewFloat, { passive: true })
-  window.addEventListener('resize', updatePreviewFloat)
-  requestAnimationFrame(updatePreviewFloat)
+  window.addEventListener('scroll', onPreviewScroll, { passive: true })
+  window.addEventListener('resize', onPreviewResize)
+  requestAnimationFrame(onPreviewResize)
 })
 
 function doUndo(): void {
