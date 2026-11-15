@@ -532,12 +532,7 @@
         </details>
       </aside>
 
-      <div ref="mainSlotRef" class="rl-main-slot">
-        <main
-          class="rl-main"
-          :class="{ 'is-floating': previewFloating }"
-          :style="mainStyle"
-        >
+      <main class="rl-main">
         <div v-if="activeStep === 'room'" class="preview-actions" @mousedown.prevent>
           <button class="btn btn-xs" type="button" :disabled="!canUndo" @click="doUndo">
             撤销
@@ -654,8 +649,7 @@
             {{ Math.round(cursorWorld.x) }}, {{ Math.round(cursorWorld.y) }}
           </span>
         </div>
-        </main>
-      </div>
+      </main>
 
       <aside class="rl-right">
         <section class="rl-card selection-card">
@@ -1239,72 +1233,6 @@ const orthoEnabled = ref(false)
 const canvasRef = ref<{ fit: () => void; zoomBy: (factor: number) => void } | null>(null)
 
 /* 预览跟随：页面正常滚动，滚过网格顶部后把预览固定到头部下方（占位不塌陷） */
-const HEADER_OFFSET = 72
-const mainSlotRef = ref<HTMLElement | null>(null)
-const previewFloating = ref(false)
-const previewHeight = ref(0)
-const previewTop = ref(72)
-const previewAnchor = reactive({ top: 0, left: 0, width: 0, height: 0 })
-
-const mainStyle = computed<Record<string, string>>(() => {
-  const style: Record<string, string> = {}
-  if (previewHeight.value > 0) style.height = `${previewHeight.value}px`
-  if (previewFloating.value) {
-    style.top = `${previewTop.value}px`
-    style.left = `${previewAnchor.left}px`
-    style.width = `${previewAnchor.width}px`
-  }
-  return style
-})
-
-function measurePreviewSlot(): void {
-  const slot = mainSlotRef.value
-  if (!slot) return
-  const rect = slot.getBoundingClientRect()
-  previewAnchor.left = rect.left
-  previewAnchor.width = rect.width
-  previewAnchor.top = rect.top + window.scrollY
-  previewAnchor.height = rect.height
-}
-
-/** 预览高度只在初始化/窗口尺寸变化时算一次，滚动过程中保持不变。 */
-function applyPreviewHeight(): void {
-  const firstScreen = window.innerHeight - Math.max(0, previewAnchor.top) - 12
-  const floatingMax = window.innerHeight - HEADER_OFFSET - 12
-  previewHeight.value = Math.max(360, Math.min(firstScreen, floatingMax))
-}
-
-function updatePreviewFloat(recalcHeight = false): void {
-  const slot = mainSlotRef.value
-  if (!slot) return
-  if (window.innerWidth <= 1050) {
-    if (previewFloating.value) {
-      previewFloating.value = false
-      slot.style.minHeight = ''
-    }
-    measurePreviewSlot()
-    if (recalcHeight) applyPreviewHeight()
-    return
-  }
-  measurePreviewSlot()
-  if (recalcHeight) applyPreviewHeight()
-  const titleBlock = document.querySelector<HTMLElement>('.sheet-title-block')
-  const stopTop = titleBlock ? titleBlock.getBoundingClientRect().top : window.innerHeight
-  const shouldFloat = window.scrollY + HEADER_OFFSET >= previewAnchor.top
-  if (shouldFloat !== previewFloating.value) {
-    previewFloating.value = shouldFloat
-    slot.style.minHeight = shouldFloat ? `${previewHeight.value}px` : ''
-    measurePreviewSlot()
-  }
-  if (previewFloating.value) {
-    const rect = slot.getBoundingClientRect()
-    previewAnchor.left = rect.left
-    previewAnchor.width = rect.width
-    // 只上移，不改尺寸：底边贴住图签条顶部，保证不遮挡
-    previewTop.value = Math.min(HEADER_OFFSET, stopTop - previewHeight.value)
-  }
-}
-
 const fileInput = ref<HTMLInputElement | null>(null)
 const toast = ref('')
 let toastTimer: ReturnType<typeof setTimeout> | null = null
@@ -1502,15 +1430,10 @@ watch(
   { deep: false },
 )
 
-const onPreviewScroll = (): void => updatePreviewFloat()
-const onPreviewResize = (): void => updatePreviewFloat(true)
-
 onBeforeUnmount(() => {
   if (toastTimer) clearTimeout(toastTimer)
   window.removeEventListener('keydown', onGlobalKeyDown)
   window.removeEventListener('keyup', onGlobalKeyUp)
-  window.removeEventListener('scroll', onPreviewScroll)
-  window.removeEventListener('resize', onPreviewResize)
 })
 
 watch(historyVersion, () => {
@@ -1557,9 +1480,6 @@ function onGlobalKeyUp(event: KeyboardEvent): void {
 onMounted(() => {
   window.addEventListener('keydown', onGlobalKeyDown)
   window.addEventListener('keyup', onGlobalKeyUp)
-  window.addEventListener('scroll', onPreviewScroll, { passive: true })
-  window.addEventListener('resize', onPreviewResize)
-  requestAnimationFrame(onPreviewResize)
 })
 
 function doUndo(): void {
@@ -2865,10 +2785,7 @@ async function onFileChange(event: Event): Promise<void> {
   grid-template-columns: 220px minmax(0, 1fr) 280px;
   gap: 0.55rem;
   align-items: start;
-}
-
-.rl-main-slot {
-  min-width: 0;
+  min-height: calc(100dvh + 6rem);
 }
 
 .rl-left,
@@ -2880,18 +2797,14 @@ async function onFileChange(event: Event): Promise<void> {
   min-width: 0;
 }
 
-/* 预览面板：页面正常滚动，滚动到顶部后浮动跟随（吸附期间不遮挡左右栏） */
+/* 方案 A：workbench 内 sticky。网格加最小高度给粘附行程，sticky 在网格底部停住，
+   网格之后才是公共图签条，因此不会被遮挡 */
 .rl-main {
-  height: calc(100dvh - 5.25rem);
+  position: sticky;
+  top: 4.5rem;
+  align-self: start;
+  height: calc(100dvh - 15rem);
   min-height: 360px;
-}
-
-.rl-main.is-floating {
-  position: fixed;
-  z-index: 30;
-  margin: 0;
-  box-shadow: 0 6px 24px color-mix(in oklab, #000 18%, transparent);
-  transition: top 120ms ease-out;
 }
 
 .preview-actions {
@@ -3175,13 +3088,13 @@ async function onFileChange(event: Event): Promise<void> {
 @media (max-width: 1050px) {
   .rl-grid {
     grid-template-columns: 1fr;
+    min-height: 0;
   }
 
   .rl-main {
     position: static;
     height: auto;
     min-height: 0;
-    box-shadow: none;
   }
 
   .rl-canvas-wrap {
