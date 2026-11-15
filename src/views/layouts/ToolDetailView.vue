@@ -170,6 +170,13 @@ const toolNav = computed(() => {
   overflow-y: visible;
 }
 
+/* 机房平面图：整页固定高度、左右列内部滚动，预览始终可见 */
+.tool-detail-room_layout {
+  height: calc(100dvh - 3.875rem);
+  max-height: calc(100dvh - 3.875rem);
+  overflow: hidden;
+}
+
 .tool-content {
   display: flex;
   flex-direction: column;

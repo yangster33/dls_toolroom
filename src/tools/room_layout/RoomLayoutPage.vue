@@ -533,6 +533,38 @@
       </aside>
 
       <main class="rl-main">
+        <div v-if="activeStep === 'room'" class="preview-actions" @mousedown.prevent>
+          <button class="btn btn-xs" type="button" :disabled="!canUndo" @click="doUndo">
+            撤销
+          </button>
+          <button class="btn btn-xs" type="button" :disabled="!canRedo" @click="doRedo">
+            重做
+          </button>
+          <span class="preview-actions-sep"></span>
+          <button
+            class="btn btn-xs"
+            type="button"
+            :disabled="doc.levels.length >= 2"
+            @click="addLevel"
+          >
+            + 加层
+          </button>
+          <button
+            v-if="doc.levels.length >= 2"
+            class="btn btn-xs"
+            type="button"
+            @click="copyLevelOutline"
+          >
+            复制 1F 轮廓
+          </button>
+          <button class="btn btn-xs" type="button" @click="setRectPreset">矩形预设</button>
+          <button class="btn btn-xs btn-ghost" type="button" @click="clearRoomExtras">
+            清空门窗/楼梯
+          </button>
+          <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
+            清空柱/禁布
+          </button>
+        </div>
         <CanvasToolbar
           v-model:tool="tool"
           v-model:show-grid="show.grid"
@@ -620,7 +652,7 @@
       </main>
 
       <aside class="rl-right">
-        <section class="rl-card">
+        <section class="rl-card selection-card">
           <h2 class="rl-card-title">选中项</h2>
           <template v-if="selectedEntity">
             <div class="selection-head">
@@ -1400,6 +1432,8 @@ onBeforeUnmount(() => {
   if (toastTimer) clearTimeout(toastTimer)
   window.removeEventListener('keydown', onGlobalKeyDown)
   window.removeEventListener('keyup', onGlobalKeyUp)
+  document.body.classList.remove('room-layout-fullscreen')
+  document.documentElement.classList.remove('room-layout-fullscreen-bg')
 })
 
 watch(historyVersion, () => {
@@ -1446,6 +1480,8 @@ function onGlobalKeyUp(event: KeyboardEvent): void {
 onMounted(() => {
   window.addEventListener('keydown', onGlobalKeyDown)
   window.addEventListener('keyup', onGlobalKeyUp)
+  document.body.classList.add('room-layout-fullscreen')
+  document.documentElement.classList.add('room-layout-fullscreen-bg')
 })
 
 function doUndo(): void {
@@ -2646,9 +2682,10 @@ async function onFileChange(event: Event): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  padding: 0.9rem 1rem 1.2rem;
+  padding: 0.9rem 1rem 0.8rem;
+  height: calc(100dvh - 6rem);
+  min-height: 0;
 }
-
 .rl-head {
   display: flex;
   flex-wrap: wrap;
@@ -2749,9 +2786,11 @@ async function onFileChange(event: Event): Promise<void> {
 
 .rl-grid {
   display: grid;
-  grid-template-columns: 236px minmax(0, 1fr) 330px;
-  gap: 0.6rem;
-  align-items: start;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: 220px minmax(0, 1fr) 280px;
+  gap: 0.55rem;
+  align-items: stretch;
 }
 
 .rl-left,
@@ -2761,15 +2800,48 @@ async function onFileChange(event: Event): Promise<void> {
   flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
+  min-height: 0;
 }
 
-/* 预览面板吸附在视口内，滚动时跟随窗口（与工具 27 一致） */
+/* 左右操作列各自滚动，预览面板始终固定在视口内 */
+.rl-left,
+.rl-right {
+  overflow-y: auto;
+  padding-right: 0.15rem;
+}
+
 .rl-main {
+  height: 100%;
+  min-height: 0;
+}
+
+.preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.22rem;
+  align-items: center;
+  padding: 0.25rem 0.3rem;
+  background: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.35rem;
+}
+
+.preview-actions .btn {
+  padding: 0.12rem 0.4rem;
+  font-size: 0.64rem;
+}
+
+.preview-actions-sep {
+  width: 1px;
+  height: 1rem;
+  margin: 0 0.15rem;
+  background: var(--color-base-300);
+}
+
+.selection-card {
   position: sticky;
-  top: 0.5rem;
-  align-self: start;
-  height: calc(100dvh - 300px);
-  min-height: 380px;
+  top: 0;
+  z-index: 4;
 }
 
 .rl-card {
@@ -3017,7 +3089,7 @@ async function onFileChange(event: Event): Promise<void> {
 
 @media (max-width: 1250px) {
   .rl-grid {
-    grid-template-columns: 210px minmax(0, 1fr) 300px;
+    grid-template-columns: 196px minmax(0, 1fr) 250px;
   }
 }
 
@@ -3026,8 +3098,17 @@ async function onFileChange(event: Event): Promise<void> {
     grid-template-columns: 1fr;
   }
 
+  .room-layout-page {
+    height: auto;
+    min-height: 0;
+  }
+
+  .rl-left,
+  .rl-right {
+    overflow: visible;
+  }
+
   .rl-main {
-    position: static;
     height: auto;
     min-height: 0;
   }
@@ -3035,6 +3116,31 @@ async function onFileChange(event: Event): Promise<void> {
   .rl-canvas-wrap {
     flex: none;
     height: 460px;
+  }
+}
+</style>
+
+<style>
+/* 全屏工作区：禁止整页滚动、隐藏全局页脚 */
+html.room-layout-fullscreen-bg,
+body.room-layout-fullscreen {
+  overflow: hidden;
+}
+
+body.room-layout-fullscreen footer,
+body.room-layout-fullscreen .sheet-title-block {
+  display: none;
+}
+
+@media (max-width: 1050px) {
+  html.room-layout-fullscreen-bg,
+  body.room-layout-fullscreen {
+    overflow: auto;
+  }
+
+  body.room-layout-fullscreen footer,
+  body.room-layout-fullscreen .sheet-title-block {
+    display: revert;
   }
 }
 </style>
