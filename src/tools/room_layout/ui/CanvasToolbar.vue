@@ -15,7 +15,7 @@
     </div>
 
     <div class="toolbar-options">
-      <div class="tool-group">
+      <div class="tool-group tool-group-options">
         <label class="layer-toggle"><input v-model="grid" type="checkbox" />网格</label>
         <label class="layer-toggle"><input v-model="labels" type="checkbox" />标签</label>
         <label class="layer-toggle"><input v-model="snap" type="checkbox" />吸附</label>
@@ -28,6 +28,8 @@
         </template>
         <label class="layer-toggle"><input v-model="dimensions" type="checkbox" />尺寸</label>
       </div>
+
+      <slot name="actions" />
 
       <div class="tool-group">
         <button type="button" class="tool-button" title="缩小" @click="emit('zoom-out')">−</button>
@@ -122,9 +124,9 @@ const guides = computed({
 .canvas-toolbar {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: 0.15rem;
   align-items: stretch;
-  padding: 0.35rem 0.45rem;
+  padding: 0.25rem 0.35rem;
   background: var(--color-base-200);
   border: 1px solid var(--color-base-300);
   border-bottom: 0;
@@ -133,19 +135,32 @@ const guides = computed({
 
 .tool-group {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 2px;
   align-items: center;
+  min-width: 0;
+}
+
+.tool-group-tools,
+.tool-group-options,
+.toolbar-options {
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .tool-group-tools {
   gap: 3px;
+  padding-bottom: 1px;
+}
+
+.tool-group-options {
+  flex: 0 0 auto;
 }
 
 .toolbar-options {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+  flex-wrap: nowrap;
+  gap: 0.3rem;
   align-items: center;
   justify-content: space-between;
   padding-top: 0.1rem;
@@ -153,13 +168,15 @@ const guides = computed({
 }
 
 .tool-button {
-  padding: 0.2rem 0.45rem;
-  font-size: 0.7rem;
+  flex: 0 0 auto;
+  padding: 0.12rem 0.4rem;
+  font-size: 0.66rem;
   color: var(--color-base-content);
   background: var(--color-base-100);
   border: 1px solid var(--color-base-300);
   border-radius: 0.2rem;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .tool-button:hover {
@@ -174,10 +191,12 @@ const guides = computed({
 
 .layer-toggle {
   display: flex;
+  flex: 0 0 auto;
   gap: 0.2rem;
   align-items: center;
   padding: 0 0.2rem;
   font-size: 0.66rem;
+  white-space: nowrap;
   color: var(--color-base-content);
   opacity: 0.75;
   cursor: pointer;

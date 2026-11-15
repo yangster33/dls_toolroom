@@ -134,7 +134,7 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
 
   // 墙厚双线 + 提示在画布外
   await expect(page.locator('.room-wall')).toBeVisible()
-  await expect(page.locator('.rl-hintbar')).toContainText('门')
+  await expect(page.locator('.rl-status-hint')).toContainText('门')
 
   // 角度标注可开关
   await page.locator('.layer-toggle').filter({ hasText: '角度' }).locator('input').check()

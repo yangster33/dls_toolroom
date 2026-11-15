@@ -533,38 +533,6 @@
       </aside>
 
       <main class="rl-main">
-        <div v-if="activeStep === 'room'" class="preview-actions" @mousedown.prevent>
-          <button class="btn btn-xs" type="button" :disabled="!canUndo" @click="doUndo">
-            撤销
-          </button>
-          <button class="btn btn-xs" type="button" :disabled="!canRedo" @click="doRedo">
-            重做
-          </button>
-          <span class="preview-actions-sep"></span>
-          <button
-            class="btn btn-xs"
-            type="button"
-            :disabled="doc.levels.length >= 2"
-            @click="addLevel"
-          >
-            + 加层
-          </button>
-          <button
-            v-if="doc.levels.length >= 2"
-            class="btn btn-xs"
-            type="button"
-            @click="copyLevelOutline"
-          >
-            复制 1F 轮廓
-          </button>
-          <button class="btn btn-xs" type="button" @click="setRectPreset">矩形预设</button>
-          <button class="btn btn-xs btn-ghost" type="button" @click="clearRoomExtras">
-            清空门窗/楼梯
-          </button>
-          <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
-            清空柱/禁布
-          </button>
-        </div>
         <CanvasToolbar
           v-model:tool="tool"
           v-model:show-grid="show.grid"
@@ -581,7 +549,46 @@
           @fit="canvasRef?.fit()"
           @zoom-in="canvasRef?.zoomBy(1.25)"
           @zoom-out="canvasRef?.zoomBy(0.8)"
-        />
+        >
+          <template v-if="activeStep === 'room'" #actions>
+            <details ref="previewMenuRef" class="preview-menu">
+              <summary class="tool-button">操作 ▾</summary>
+              <div class="preview-menu-list" @mousedown.prevent @click="closePreviewMenu">
+                <button class="btn btn-xs" type="button" :disabled="!canUndo" @click="doUndo">
+                  撤销
+                </button>
+                <button class="btn btn-xs" type="button" :disabled="!canRedo" @click="doRedo">
+                  重做
+                </button>
+                <button
+                  class="btn btn-xs"
+                  type="button"
+                  :disabled="doc.levels.length >= 2"
+                  @click="addLevel"
+                >
+                  + 加层
+                </button>
+                <button
+                  v-if="doc.levels.length >= 2"
+                  class="btn btn-xs"
+                  type="button"
+                  @click="copyLevelOutline"
+                >
+                  复制 1F 轮廓
+                </button>
+                <button class="btn btn-xs" type="button" @click="setRectPreset">
+                  矩形预设
+                </button>
+                <button class="btn btn-xs btn-ghost" type="button" @click="clearRoomExtras">
+                  清空门窗/楼梯
+                </button>
+                <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
+                  清空柱/禁布
+                </button>
+              </div>
+            </details>
+          </template>
+        </CanvasToolbar>
         <div class="rl-canvas-wrap">
           <RoomCanvas
             ref="canvasRef"
@@ -625,8 +632,8 @@
             @delete-selection="deleteSelection"
           />
         </div>
-        <div class="rl-hintbar">{{ activeToolHint }}</div>
-        <div class="rl-status">
+        <div class="rl-status" :title="activeToolHint">
+          <span class="rl-status-hint">{{ activeToolHint }}</span>
           <span>工具 {{ activeToolLabel }}</span>
           <span>吸附 {{ snapEnabled ? '开' : '关' }}</span>
           <span>正交 {{ orthoEnabled ? '开' : '关' }}</span>
@@ -1231,6 +1238,11 @@ const snapEnabled = ref(true)
 /** 正交绘制：默认关；开着时按住 Shift 临时自由角度。 */
 const orthoEnabled = ref(false)
 const canvasRef = ref<{ fit: () => void; zoomBy: (factor: number) => void } | null>(null)
+const previewMenuRef = ref<HTMLDetailsElement | null>(null)
+
+function closePreviewMenu(): void {
+  if (previewMenuRef.value) previewMenuRef.value.open = false
+}
 
 /* 预览跟随：页面正常滚动，滚过网格顶部后把预览固定到头部下方（占位不塌陷） */
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -2679,37 +2691,37 @@ async function onFileChange(event: Event): Promise<void> {
 .room-layout-page {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  padding: 0.9rem 1rem 1.2rem;
+  gap: 0.45rem;
+  padding: 0.6rem 1rem 0.9rem;
 }
 .rl-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.8rem;
-  align-items: flex-start;
+  gap: 0.5rem;
+  align-items: center;
   justify-content: space-between;
 }
 
 .rl-eyebrow {
-  margin: 0 0 0.1rem;
+  margin: 0 0 0.05rem;
   font-family: var(--font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.18em;
+  font-size: 0.58rem;
+  letter-spacing: 0.16em;
   color: var(--color-base-content);
   opacity: 0.5;
 }
 
 .rl-title {
   margin: 0;
-  font-size: 1.45rem;
+  font-size: 1.2rem;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
 .rl-subtitle {
   max-width: 54rem;
-  margin: 0.15rem 0 0;
-  font-size: 0.76rem;
+  margin: 0.1rem 0 0;
+  font-size: 0.7rem;
   color: var(--color-base-content);
   opacity: 0.65;
 }
@@ -2775,8 +2787,9 @@ async function onFileChange(event: Event): Promise<void> {
 }
 
 .rl-alert {
-  padding: 0.4rem 0.6rem;
-  font-size: 0.7rem;
+  padding: 0.22rem 0.5rem;
+  font-size: 0.66rem;
+  line-height: 1.35;
   border-radius: 0.3rem;
 }
 
@@ -2803,31 +2816,45 @@ async function onFileChange(event: Event): Promise<void> {
   position: sticky;
   top: 4.5rem;
   align-self: start;
-  height: calc(100dvh - 15rem);
+  height: calc(100dvh - 13rem);
   min-height: 360px;
 }
 
-.preview-actions {
+.preview-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.preview-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.preview-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.preview-menu-list {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 40;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.22rem;
-  align-items: center;
-  padding: 0.25rem 0.3rem;
-  background: var(--color-base-200);
+  flex-direction: column;
+  gap: 2px;
+  min-width: 130px;
+  padding: 0.3rem;
+  background: var(--color-base-100);
   border: 1px solid var(--color-base-300);
-  border-radius: 0.35rem;
+  border-radius: 0.3rem;
+  box-shadow: 0 8px 20px color-mix(in oklab, #000 16%, transparent);
 }
 
-.preview-actions .btn {
-  padding: 0.12rem 0.4rem;
+.preview-menu-list .btn {
+  justify-content: flex-start;
+  padding: 0.14rem 0.4rem;
   font-size: 0.64rem;
-}
-
-.preview-actions-sep {
-  width: 1px;
-  height: 1rem;
-  margin: 0 0.15rem;
-  background: var(--color-base-300);
+  text-align: left;
 }
 
 .selection-card {
@@ -2971,31 +2998,31 @@ async function onFileChange(event: Event): Promise<void> {
   height: auto;
 }
 
-.rl-hintbar {
-  padding: 0.28rem 0.5rem;
-  font-size: 0.64rem;
-  line-height: 1.4;
-  color: var(--color-base-content);
-  background: color-mix(in oklab, var(--color-info) 7%, var(--color-base-100));
-  border: 1px solid var(--color-base-300);
-  border-bottom: 0;
-  opacity: 0.8;
-}
-
 .rl-status {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
+  flex-wrap: nowrap;
+  gap: 0.55rem;
   align-items: center;
-  padding: 0.28rem 0.45rem;
+  padding: 0.2rem 0.45rem;
+  overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.6rem;
+  white-space: nowrap;
   color: var(--color-base-content);
   background: var(--color-base-200);
   border: 1px solid var(--color-base-300);
   border-top: 0;
   border-radius: 0 0 0.35rem 0.35rem;
-  opacity: 0.75;
+  opacity: 0.8;
+}
+
+.rl-status-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-primary);
 }
 
 .rl-change {
