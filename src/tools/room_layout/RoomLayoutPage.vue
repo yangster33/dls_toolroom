@@ -532,7 +532,12 @@
         </details>
       </aside>
 
-      <main class="rl-main">
+      <div ref="mainSlotRef" class="rl-main-slot">
+        <main
+          class="rl-main"
+          :class="{ 'is-floating': previewFloating }"
+          :style="mainStyle"
+        >
         <div v-if="activeStep === 'room'" class="preview-actions" @mousedown.prevent>
           <button class="btn btn-xs" type="button" :disabled="!canUndo" @click="doUndo">
             撤销
@@ -649,7 +654,8 @@
             {{ Math.round(cursorWorld.x) }}, {{ Math.round(cursorWorld.y) }}
           </span>
         </div>
-      </main>
+        </main>
+      </div>
 
       <aside class="rl-right">
         <section class="rl-card selection-card">
@@ -1231,11 +1237,76 @@ const snapEnabled = ref(true)
 /** 正交绘制：默认关；开着时按住 Shift 临时自由角度。 */
 const orthoEnabled = ref(false)
 const canvasRef = ref<{ fit: () => void; zoomBy: (factor: number) => void } | null>(null)
+
+/* 预览跟随：页面正常滚动，滚过网格顶部后把预览固定到头部下方（占位不塌陷） */
+const HEADER_OFFSET = 72
+const mainSlotRef = ref<HTMLElement | null>(null)
+const previewFloating = ref(false)
+const previewHeight = ref(0)
+const previewAnchor = reactive({ top: 0, left: 0, width: 0, height: 0 })
+
+const mainStyle = computed<Record<string, string>>(() => {
+  const style: Record<string, string> = {}
+  if (previewHeight.value > 0) style.height = `${previewHeight.value}px`
+  if (previewFloating.value) {
+    style.top = `${HEADER_OFFSET}px`
+    style.left = `${previewAnchor.left}px`
+    style.width = `${previewAnchor.width}px`
+  }
+  return style
+})
+
+function measurePreviewSlot(): void {
+  const slot = mainSlotRef.value
+  if (!slot) return
+  const rect = slot.getBoundingClientRect()
+  previewAnchor.left = rect.left
+  previewAnchor.width = rect.width
+  if (!previewFloating.value) {
+    previewAnchor.top = rect.top + window.scrollY
+    previewAnchor.height = rect.height
+  }
+}
+
+/** 预览高度：静态时按首屏可用高度，浮动时按顶部固定后的可用高度。 */
+function applyPreviewHeight(): void {
+  const top = previewFloating.value ? HEADER_OFFSET : Math.max(0, previewAnchor.top)
+  previewHeight.value = Math.max(360, window.innerHeight - top - 12)
+}
+
+function updatePreviewFloat(): void {
+  const slot = mainSlotRef.value
+  if (!slot) return
+  if (window.innerWidth <= 1050) {
+    if (previewFloating.value) {
+      previewFloating.value = false
+      slot.style.minHeight = ''
+    }
+    measurePreviewSlot()
+    applyPreviewHeight()
+    return
+  }
+  if (!previewFloating.value) measurePreviewSlot()
+  const doc = document.documentElement
+  const atBottom = window.scrollY + window.innerHeight >= doc.scrollHeight - 8
+  const shouldFloat = !atBottom && window.scrollY + HEADER_OFFSET >= previewAnchor.top
+  if (shouldFloat !== previewFloating.value) {
+    previewFloating.value = shouldFloat
+    slot.style.minHeight = shouldFloat ? `${previewAnchor.height}px` : ''
+    measurePreviewSlot()
+  }
+  applyPreviewHeight()
+  if (previewFloating.value) {
+    const rect = slot.getBoundingClientRect()
+    previewAnchor.left = rect.left
+    previewAnchor.width = rect.width
+  }
+}
+
 const fileInput = ref<HTMLInputElement | null>(null)
 const toast = ref('')
 let toastTimer: ReturnType<typeof setTimeout> | null = null
-/** 空格临时手型：记住按下前的工具。 */
-const spacePrevTool = ref<ToolMode | null>(null)
+/** 空格临时手型：记住按下前的工具。 */const spacePrevTool = ref<ToolMode | null>(null)
 
 const roomActionTools = computed(() => actionToolsFor(stepSpec('room').tools))
 const activeToolLabel = computed(() => toolSpecOf(tool.value).label)
@@ -1432,8 +1503,8 @@ onBeforeUnmount(() => {
   if (toastTimer) clearTimeout(toastTimer)
   window.removeEventListener('keydown', onGlobalKeyDown)
   window.removeEventListener('keyup', onGlobalKeyUp)
-  document.body.classList.remove('room-layout-fullscreen')
-  document.documentElement.classList.remove('room-layout-fullscreen-bg')
+  window.removeEventListener('scroll', updatePreviewFloat)
+  window.removeEventListener('resize', updatePreviewFloat)
 })
 
 watch(historyVersion, () => {
@@ -1480,8 +1551,9 @@ function onGlobalKeyUp(event: KeyboardEvent): void {
 onMounted(() => {
   window.addEventListener('keydown', onGlobalKeyDown)
   window.addEventListener('keyup', onGlobalKeyUp)
-  document.body.classList.add('room-layout-fullscreen')
-  document.documentElement.classList.add('room-layout-fullscreen-bg')
+  window.addEventListener('scroll', updatePreviewFloat, { passive: true })
+  window.addEventListener('resize', updatePreviewFloat)
+  requestAnimationFrame(updatePreviewFloat)
 })
 
 function doUndo(): void {
@@ -2682,9 +2754,7 @@ async function onFileChange(event: Event): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
-  padding: 0.9rem 1rem 0.8rem;
-  height: calc(100dvh - 6rem);
-  min-height: 0;
+  padding: 0.9rem 1rem 1.2rem;
 }
 .rl-head {
   display: flex;
@@ -2786,11 +2856,13 @@ async function onFileChange(event: Event): Promise<void> {
 
 .rl-grid {
   display: grid;
-  flex: 1;
-  min-height: 0;
   grid-template-columns: 220px minmax(0, 1fr) 280px;
   gap: 0.55rem;
-  align-items: stretch;
+  align-items: start;
+}
+
+.rl-main-slot {
+  min-width: 0;
 }
 
 .rl-left,
@@ -2800,19 +2872,19 @@ async function onFileChange(event: Event): Promise<void> {
   flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
-  min-height: 0;
 }
 
-/* 左右操作列各自滚动，预览面板始终固定在视口内 */
-.rl-left,
-.rl-right {
-  overflow-y: auto;
-  padding-right: 0.15rem;
-}
-
+/* 预览面板：页面正常滚动，滚动到顶部后浮动跟随（吸附期间不遮挡左右栏） */
 .rl-main {
-  height: 100%;
-  min-height: 0;
+  height: calc(100dvh - 5.25rem);
+  min-height: 360px;
+}
+
+.rl-main.is-floating {
+  position: fixed;
+  z-index: 30;
+  margin: 0;
+  box-shadow: 0 6px 24px color-mix(in oklab, #000 18%, transparent);
 }
 
 .preview-actions {
@@ -2840,7 +2912,7 @@ async function onFileChange(event: Event): Promise<void> {
 
 .selection-card {
   position: sticky;
-  top: 0;
+  top: 4.5rem;
   z-index: 4;
 }
 
@@ -3098,49 +3170,16 @@ async function onFileChange(event: Event): Promise<void> {
     grid-template-columns: 1fr;
   }
 
-  .room-layout-page {
-    height: auto;
-    min-height: 0;
-  }
-
-  .rl-left,
-  .rl-right {
-    overflow: visible;
-  }
-
   .rl-main {
+    position: static;
     height: auto;
     min-height: 0;
+    box-shadow: none;
   }
 
   .rl-canvas-wrap {
     flex: none;
     height: 460px;
-  }
-}
-</style>
-
-<style>
-/* 全屏工作区：禁止整页滚动、隐藏全局页脚 */
-html.room-layout-fullscreen-bg,
-body.room-layout-fullscreen {
-  overflow: hidden;
-}
-
-body.room-layout-fullscreen footer,
-body.room-layout-fullscreen .sheet-title-block {
-  display: none;
-}
-
-@media (max-width: 1050px) {
-  html.room-layout-fullscreen-bg,
-  body.room-layout-fullscreen {
-    overflow: auto;
-  }
-
-  body.room-layout-fullscreen footer,
-  body.room-layout-fullscreen .sheet-title-block {
-    display: revert;
   }
 }
 </style>

@@ -166,15 +166,9 @@ const toolNav = computed(() => {
 .tool-detail-battery_sizing,
 .tool-detail-dc_power_cabinet,
 .tool-detail-hvac_cooling,
-.tool-detail-sheet_template {
-  overflow-y: visible;
-}
-
-/* 机房平面图：整页固定高度、左右列内部滚动，预览始终可见 */
+.tool-detail-sheet_template,
 .tool-detail-room_layout {
-  height: calc(100dvh - 3.875rem);
-  max-height: calc(100dvh - 3.875rem);
-  overflow: hidden;
+  overflow-y: visible;
 }
 
 .tool-content {
