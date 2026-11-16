@@ -68,6 +68,20 @@
             <li>本站不保存上传的文件，请自行保留原始数据。</li>
           </ul>
         </section>
+
+        <section id="disclaimer" class="about-section">
+          <h2>免责声明</h2>
+          <p class="about-lead">
+            本站（大龙山工具间）及全部工具生成的所有数据，仅可用于学习、研究、交流使用，禁止用于商业用途。
+          </p>
+          <dl class="about-defs">
+            <div v-for="item in disclaimerItems" :key="item.label" class="about-def">
+              <dt>{{ item.label }}</dt>
+              <dd>{{ item.text }}</dd>
+            </div>
+          </dl>
+          <p class="about-note">同一条声明也印在每个工具页图纸右下角图签的附注里。</p>
+        </section>
       </div>
 
       <aside class="about-side" aria-label="站点信息">
@@ -82,6 +96,11 @@
         <div class="side-block">
           <p class="sheet-label">主题</p>
           <p class="side-value">白图 / 蓝图</p>
+        </div>
+        <div class="side-block">
+          <p class="sheet-label">使用范围</p>
+          <p class="side-value">学习 · 研究 · 交流</p>
+          <p class="side-text">禁止用于商业用途。</p>
         </div>
         <div class="side-block">
           <p class="sheet-label">源码</p>
@@ -111,6 +130,9 @@
 
 <script setup lang="ts">
 import { fiberColors } from '@/data/fiberColors'
+import { SITE_DISCLAIMER_ITEMS } from '@/data/siteMeta'
+
+const disclaimerItems = SITE_DISCLAIMER_ITEMS
 </script>
 
 <style scoped>
@@ -158,6 +180,35 @@ import { fiberColors } from '@/data/fiberColors'
 .about-note {
   margin-top: 0.5rem;
   font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* 免责声明：一句主句 + 左侧字段名的条目表，沿用页面字号体系 */
+.about-lead {
+  font-size: 13px;
+  line-height: 1.9;
+  color: color-mix(in oklab, var(--color-base-content) 82%, transparent);
+}
+
+.about-defs {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.about-def {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 1rem;
+  font-size: 13px;
+  line-height: 1.8;
+  color: color-mix(in oklab, var(--color-base-content) 78%, transparent);
+}
+
+.about-def dt {
+  padding-top: 0.1em;
+  font-size: 12px;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
 }
 
@@ -280,6 +331,11 @@ import { fiberColors } from '@/data/fiberColors'
 
   .tech-grid {
     grid-template-columns: 1fr;
+  }
+
+  .about-def {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
   }
 }
 </style>
