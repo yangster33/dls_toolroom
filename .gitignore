@@ -64,6 +64,7 @@ docs/*
 
 # 临时抓取/调试目录
 .scrape/
+.tmp/
 
 # 合并残留
 *.orig
