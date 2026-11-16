@@ -2798,7 +2798,8 @@ async function onFileChange(event: Event): Promise<void> {
   grid-template-columns: 220px minmax(0, 1fr) 280px;
   gap: 0.55rem;
   align-items: start;
-  min-height: calc(100dvh + 6rem);
+  /* 粘附行程要给底部图签留位：--sheet-footer-h 由 DlsMainLayout 实测回写 */
+  min-height: calc(100dvh + var(--sheet-footer-h, 48px) + 3rem);
 }
 
 .rl-left,

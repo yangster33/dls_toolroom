@@ -16,12 +16,13 @@
     </template>
 
     <div
-      class="bg-base-100 rounded-lg overflow-hidden"
-      :class="isMapFullscreen ? '!rounded-none fixed inset-0 z-50 m-0' : ''"
-      :style="
+      class="kml-map bg-base-100 rounded-lg overflow-hidden"
+      :class="
         isMapFullscreen
-          ? {}
-          : { height: `calc(100vh - ${isWebFullscreen ? '40px' : '220px'})`, minHeight: '500px' }
+          ? '!rounded-none fixed inset-0 z-50 m-0'
+          : isWebFullscreen
+            ? 'kml-map--web-fullscreen'
+            : 'kml-map--inline'
       "
     >
       <div class="flex h-full">
@@ -430,6 +431,19 @@ function closeErrorDialog() {
 </script>
 
 <style>
+/* 地图高度随站点图签高度收缩；182px 是页头、标题、图框内边距的固定部分（实测校准），
+   图签实测高度由 DlsMainLayout 写成 --sheet-footer-h 继承下来，这样一屏正好装下整张图 */
+.kml-map--inline {
+  height: calc(100vh - 182px - var(--sheet-footer-h, 48px));
+  min-height: 500px;
+}
+
+/* 浏览器全屏（document.fullscreenElement）时只留 40px 余量 */
+.kml-map--web-fullscreen {
+  height: calc(100vh - 40px);
+  min-height: 500px;
+}
+
 .leaflet-container {
   width: 100%;
   height: 100%;
