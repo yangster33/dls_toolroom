@@ -71,6 +71,7 @@ export function createDefaultDoc(): LayoutDoc {
     stairs: [],
     openings: [],
     guides: [],
+    northAngle: 0,
     room: { outline: outline.map((point) => ({ ...point })) },
     goals: {
       cabinetCount: 24,
@@ -317,6 +318,12 @@ function normalizeOpenings(
   return openings
 }
 
+/** 指北针角度：0–360°，非法值回落 0 */
+function normalizeNorthAngle(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0
+  return ((Math.round(value * 10) / 10) % 360 + 360) % 360
+}
+
 function normalizeGuides(
   input: GuideItem[] | undefined,
   levelIds: Set<string>,
@@ -470,6 +477,7 @@ export function normalizeDoc(input: LayoutDoc): LayoutDoc {
     stairs: normalizeStairs(draft?.stairs, levelIds, fallbackLevelId),
     openings: normalizeOpenings(draft?.openings, levelIds, fallbackLevelId),
     guides: normalizeGuides(draft?.guides, levelIds, fallbackLevelId),
+    northAngle: normalizeNorthAngle(draft?.northAngle),
     ...(draft?.axisGrid
       ? {
           axisGrid: {

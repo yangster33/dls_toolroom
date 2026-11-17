@@ -239,6 +239,8 @@ export interface LayoutDoc {
   openings: OpeningItem[]
   /** 辅助线（两点线段） */
   guides?: GuideItem[]
+  /** 指北针：图纸上方相对正北的偏角（度，顺时针为正；0 = 上方为正北） */
+  northAngle?: number
   /** RESERVE(step7): 轴网 */
   axisGrid?: AxisGrid
   /** 兼容别名：恒等于 levels[0].outline */

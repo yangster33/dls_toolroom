@@ -713,6 +713,36 @@
         />
       </g>
 
+      <g id="layer-north">
+        <circle
+          :cx="northCompass.cx"
+          :cy="northCompass.cy"
+          :r="northCompass.radius"
+          class="north-ring"
+          pointer-events="all"
+          @pointerdown.stop="onNorthPick"
+          vector-effect="non-scaling-stroke"
+        />
+        <g
+          :transform="`rotate(${northCompass.angle} ${northCompass.cx} ${northCompass.cy})`"
+          pointer-events="none"
+        >
+          <polygon :points="northNeedles.north" class="north-needle" />
+          <polygon :points="northNeedles.south" class="north-needle-back" />
+        </g>
+        <text
+          :x="northCompass.cx"
+          :y="northCompass.cy - northCompass.radius - northCompass.labelGap"
+          class="north-label"
+          :style="{ fontSize: labelFontSize, strokeWidth: labelHaloWidth }"
+          text-anchor="middle"
+          dominant-baseline="auto"
+          pointer-events="none"
+        >
+          N
+        </text>
+      </g>
+
       <g v-if="isDrawing" id="layer-draft" pointer-events="none">
         <polyline
           v-if="draftLinePoints.length >= 2"
@@ -866,6 +896,8 @@ const emit = defineEmits<{
   'delete-selection': []
   /** 内容越出当前视图（供状态栏提示"适应"） */
   overflow: [value: boolean]
+  /** 点了指北针（父组件弹角度调节） */
+  'pick-north': []
 }>()
 
 type DragState =
@@ -1378,9 +1410,9 @@ const scaleBar = computed(() => {
   const length = candidates.reduce((best, candidate) =>
     Math.abs(candidate - target) < Math.abs(best - target) ? candidate : best,
   )
-  // 左下角让位给 HTML 视图控件：比例尺挪到右下
-  const x1 = rect.x + rect.w * 0.7
-  const y1 = rect.y + rect.h * 0.9
+  // 左下角（视图控件上方），右下角留给指北针
+  const x1 = rect.x + rect.w * 0.03
+  const y1 = rect.y + rect.h * 0.86
   return {
     x1,
     y1,
@@ -1391,6 +1423,39 @@ const scaleBar = computed(() => {
     label: formatLength(length),
   }
 })
+
+/* ---------------- 指北针 ---------------- */
+
+const northAngle = computed(() => {
+  const raw = props.doc.northAngle
+  return typeof raw === 'number' && Number.isFinite(raw) ? ((raw % 360) + 360) % 360 : 0
+})
+
+const northCompass = computed(() => {
+  const rect = viewRect.value
+  const radius = screen.value.px(15)
+  return {
+    cx: rect.x + rect.w * 0.93,
+    cy: rect.y + rect.h * 0.85,
+    radius,
+    labelGap: screen.value.px(5),
+    angle: northAngle.value,
+  }
+})
+
+/** 指针两半：北尖 + 南尾（局部坐标，渲染时整体旋转） */
+const northNeedles = computed(() => {
+  const { cx, cy, radius } = northCompass.value
+  const wing = radius * 0.3
+  return {
+    north: `${cx},${cy - radius * 0.95} ${cx + wing},${cy} ${cx - wing},${cy}`,
+    south: `${cx},${cy + radius * 0.62} ${cx + wing},${cy} ${cx - wing},${cy}`,
+  }
+})
+
+function onNorthPick(): void {
+  emit('pick-north')
+}
 
 const draftSegment = computed(() => {
   // 画墙 / 合并面 / 挖洞都按多边形绘制：闭合前要能看到当前段长度与角度
@@ -2527,6 +2592,36 @@ defineExpose({ fit, zoomBy })
 .guide-line.is-selected {
   stroke: #2563eb;
   stroke-width: 2;
+}
+
+.north-ring {
+  fill: rgb(255 255 255 / 72%);
+  stroke: #334155;
+  stroke-width: 1.1;
+  cursor: pointer;
+}
+
+.north-ring:hover {
+  stroke: var(--color-primary, #2563eb);
+}
+
+.north-needle {
+  fill: #b91c1c;
+}
+
+.north-needle-back {
+  fill: #e5e7eb;
+  stroke: #334155;
+  stroke-width: 0.8;
+}
+
+.north-label {
+  font-weight: 700;
+  fill: #334155;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3;
+  stroke-linejoin: round;
 }
 
 .measure-line {

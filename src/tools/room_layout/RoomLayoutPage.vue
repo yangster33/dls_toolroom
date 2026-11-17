@@ -607,7 +607,35 @@
             @cursor="cursorWorld = $event"
             @delete-selection="deleteSelection"
             @overflow="contentOverflow = $event"
+            @pick-north="northPanelOpen = true"
           />
+          <div v-if="northPanelOpen" class="north-panel" role="dialog" aria-label="指北针角度">
+            <div class="north-panel-head">
+              <span>指北针</span>
+              <button class="north-panel-close" type="button" @click="northPanelOpen = false">
+                ×
+              </button>
+            </div>
+            <label class="field">
+              <span>偏角 °（0 = 上方为正北）</span>
+              <input
+                class="input input-bordered input-xs"
+                type="number"
+                step="5"
+                :value="doc.northAngle ?? 0"
+                @change="setNorthAngle"
+              />
+            </label>
+            <div class="north-panel-actions">
+              <button class="btn btn-xs" type="button" @click="nudgeNorth(-15)">−15°</button>
+              <button class="btn btn-xs" type="button" @click="nudgeNorth(15)">+15°</button>
+              <button class="btn btn-xs" type="button" @click="nudgeNorth(-90)">−90°</button>
+              <button class="btn btn-xs" type="button" @click="nudgeNorth(90)">+90°</button>
+              <button class="btn btn-xs btn-ghost" type="button" @click="setNorthAngleValue(0)">
+                复位
+              </button>
+            </div>
+          </div>
           <!-- 视图操作：缩放（− / +）与适应分组放在画布左下，不再占工具栏 -->
           <div class="canvas-view-controls" role="toolbar" aria-label="视图操作">
             <div class="view-group" role="group" aria-label="缩放">
@@ -1427,6 +1455,8 @@ const orthoEnabled = ref(false)
 const canvasRef = ref<{ fit: () => void; zoomBy: (factor: number) => void } | null>(null)
 /** 画布内容是否越出视口（只在状态栏提示，不自动跟随） */
 const contentOverflow = ref(false)
+/** 指北针角度调节面板 */
+const northPanelOpen = ref(false)
 /**
  * 右栏与左栏同构：普通流 + 内部卡片顺序排布，随页面一起滚动。
  * （曾尝试 fixed 固定，会和左栏、图签打架；按反馈回到与左栏一致。）
@@ -2001,6 +2031,22 @@ function commitVertex(index: number, point: Point): void {
       if (outline[index]) outline[index] = { x: point.x, y: point.y }
     })
   }, '拖顶点')
+}
+
+function setNorthAngleValue(value: number): void {
+  if (!Number.isFinite(value)) return
+  const next = ((Math.round(value * 10) / 10) % 360 + 360) % 360
+  update((draft) => {
+    draft.northAngle = next
+  }, '转指北针')
+}
+
+function setNorthAngle(event: Event): void {
+  setNorthAngleValue(eventNumber(event))
+}
+
+function nudgeNorth(delta: number): void {
+  setNorthAngleValue((doc.value.northAngle ?? 0) + delta)
 }
 
 function commitEdge(payload: { index: number; outline: Point[] }): void {
@@ -3361,6 +3407,47 @@ async function onFileChange(event: Event): Promise<void> {
  * 视图控件钉在画布左下：margin-top:auto 推到画布底部，sticky bottom 保证
  * 画布底部超出视口时贴在可见区域的底部（不用 JS 跟随）。
  */
+.north-panel {
+  position: absolute;
+  right: 0.5rem;
+  /* 抬到指北针上方，别把罗盘盖住 */
+  bottom: 7rem;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  width: 11rem;
+  padding: 0.4rem 0.45rem;
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.3rem;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 10%);
+}
+
+.north-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.north-panel-close {
+  width: 1.1rem;
+  height: 1.1rem;
+  font-size: 0.8rem;
+  line-height: 1;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.north-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+}
+
 .canvas-view-controls {
   position: sticky;
   bottom: 0.4rem;
