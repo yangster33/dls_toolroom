@@ -263,7 +263,7 @@
         </g>
       </g>
 
-      <g v-if="measurePoints.length" id="layer-measure" pointer-events="none">
+      <g v-if="measurePoints.length || measurePreview" id="layer-measure" pointer-events="none">
         <template v-if="measureGeometry">
           <line
             v-for="(ray, index) in measureGeometry.rays"
@@ -291,6 +291,35 @@
             dominant-baseline="middle"
           >
             {{ measureGeometry.label }}
+          </text>
+        </template>
+        <template v-else-if="measurePreview">
+          <line
+            v-for="(ray, index) in measurePreview.rays"
+            :key="`measure-prev-ray-${index}`"
+            :x1="ray.start.x"
+            :y1="ray.start.y"
+            :x2="ray.end.x"
+            :y2="ray.end.y"
+            class="measure-line is-preview"
+            vector-effect="non-scaling-stroke"
+          />
+          <polyline
+            v-if="measurePreview.arc"
+            :points="pointsAttr(measurePreview.arc)"
+            fill="none"
+            class="measure-arc is-preview"
+            vector-effect="non-scaling-stroke"
+          />
+          <text
+            :x="measurePreview.labelAt.x"
+            :y="measurePreview.labelAt.y"
+            class="measure-text is-preview"
+            :style="{ fontSize: labelFontSize * 1.1, strokeWidth: labelHaloWidth }"
+            text-anchor="middle"
+            dominant-baseline="middle"
+          >
+            {{ measurePreview.label }}
           </text>
         </template>
         <circle
@@ -1295,6 +1324,53 @@ const measureResult = computed(() => {
   if (props.tool === 'measure-angle' && points.length >= 3) {
     const [a, vertex, c] = points as [Point, Point, Point]
     return { kind: 'angle' as const, ...angleMeasure(a, vertex, c), points: [a, vertex, c] as Point[] }
+  }
+  return null
+})
+
+/** 还没点完时的实时读数：尺子第一点后量长度，量角器第二点后量夹角 */
+const measurePreview = computed(() => {
+  const points = measurePoints.value
+  const hover = hoverPoint.value
+  if (!hover || points.length === 0) return null
+
+  const readLength = (a: Point, b: Point) => {
+    const measured = distanceMeasure(a, b)
+    const length = measured.length || 1
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    const normal = { x: -(b.y - a.y) / length, y: (b.x - a.x) / length }
+    const gap = screen.value.px(12)
+    return {
+      rays: [{ start: a, end: b }],
+      arc: null as Point[] | null,
+      label: `${formatLength(measured.length)} · ${measured.angle.toFixed(1)}°`,
+      labelAt: { x: mid.x + normal.x * gap, y: mid.y + normal.y * gap },
+    }
+  }
+
+  if (props.tool === 'measure' && points.length === 1) {
+    return readLength(points[0]!, hover)
+  }
+  if (props.tool === 'measure-angle') {
+    if (points.length === 1) return readLength(points[0]!, hover)
+    if (points.length === 2) {
+      const [a, vertex] = points as [Point, Point]
+      const measured = angleMeasure(a, vertex, hover)
+      const radius = screen.value.px(20)
+      const dir = bisector(measured.fromDeg, measured.toDeg)
+      return {
+        rays: [
+          { start: vertex, end: a },
+          { start: vertex, end: hover },
+        ],
+        arc: arcPolyline(vertex.x, vertex.y, radius, measured.fromDeg, measured.toDeg),
+        label: `${measured.angle.toFixed(1)}°`,
+        labelAt: {
+          x: vertex.x + dir.x * screen.value.px(30),
+          y: vertex.y + dir.y * screen.value.px(30),
+        },
+      }
+    }
   }
   return null
 })
@@ -2722,6 +2798,17 @@ defineExpose({ fit, zoomBy })
   stroke: #0f766e;
   stroke-width: 1.2;
   opacity: 0.95;
+}
+
+.measure-line.is-preview,
+.measure-arc.is-preview {
+  opacity: 0.6;
+  stroke-dasharray: 5 4;
+}
+
+.measure-text.is-preview {
+  fill: #0d9488;
+  opacity: 0.9;
 }
 
 .measure-point {
