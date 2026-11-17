@@ -53,6 +53,13 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
 
   const handle = page.locator('.vertex-handle').first()
   await pinPreview()
+  // 画完墙后布局还会走完一帧（参数卡收起、标注重排），等两帧再取坐标
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      }),
+  )
   const handleBox = await handle.boundingBox()
   expect(handleBox).not.toBeNull()
   await page.mouse.move(handleBox!.x + handleBox!.width / 2, handleBox!.y + handleBox!.height / 2)
