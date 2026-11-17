@@ -782,6 +782,7 @@ import {
 import { snapPoint, type SnapContext, type SnapKind } from '../model/snap'
 import type { PlacementSize } from '../ui/usePlacementPrefs'
 import { createScreenSpace, screenScaleOf } from './screenScale'
+import { contentBoxOf, contentOverflows, withAspect, type ViewBoxRect } from './viewMath'
 import { useViewport } from './useViewport'
 
 const props = withDefaults(
@@ -848,8 +849,10 @@ const emit = defineEmits<{
   'commit-merge': [points: Point[]]
   'commit-cut': [points: Point[]]
   'commit-guide': [points: Point[]]
-  cursor: [point: Point]
+  'cursor': [point: Point]
   'delete-selection': []
+  /** 内容越出当前视图（供状态栏提示"适应"） */
+  overflow: [value: boolean]
 }>()
 
 type DragState =
@@ -1126,33 +1129,41 @@ const outsideIds = computed(() => {
   return ids
 })
 
-const baseView = computed(() => {
+const canvasAspect = computed(() =>
+  canvasSize.value.w > 0 && canvasSize.value.h > 0 ? canvasSize.value.w / canvasSize.value.h : null,
+)
+
+/** 冻结的内容范围：只在挂载 / 切楼层 / 点"适应" / 换文档时更新。 */
+const contentBox = ref<ViewBoxRect | null>(null)
+
+function contentBoxFromScene(): ViewBoxRect {
   const bbox = props.scene.bbox
-  const width = Math.max(2000, bbox.width || 12000)
-  const height = Math.max(2000, bbox.height || 8000)
-  const margin = Math.max(600, Math.min(width, height) * 0.08)
-  const centerX = (bbox.width ? bbox.minX : 0) + width / 2
-  const centerY = (bbox.height ? bbox.minY : 0) + height / 2
-  let viewW = width + margin * 2
-  let viewH = height + margin * 2
-  // 让 viewBox 与画布同宽高比，避免 letterbox 造成“网格/墙体缺一块”
-  const canvas = canvasSize.value
-  if (canvas.w > 0 && canvas.h > 0) {
-    const aspect = canvas.w / canvas.h
-    if (viewW / viewH < aspect) viewW = viewH * aspect
-    else viewH = viewW / aspect
-  }
-  return {
-    x: centerX - viewW / 2,
-    y: centerY - viewH / 2,
-    w: viewW,
-    h: viewH,
-  }
-})
+  const width = bbox.width > 0 ? bbox.width : 12000
+  const height = bbox.height > 0 ? bbox.height : 8000
+  return contentBoxOf({ ...bbox, width, height })
+}
+
+/**
+ * 视图基准 = 冻结内容 + 容器宽高比。
+ * 改墙厚/拖顶点/加图元都不改 contentBox，所以 viewBox 不会被重排；
+ * 容器尺寸变化只经 withAspect 扩展覆盖范围，中心不动、zoom/pan 不重置。
+ */
+const baseView = computed(() =>
+  withAspect(contentBox.value ?? contentBoxFromScene(), canvasAspect.value),
+)
 
 const viewport = useViewport(() => baseView.value)
 const { panX, panY } = viewport
 const viewRect = viewport.viewRect
+
+/** 内容是否越出当前视图：只在状态栏提示，不做自动跟随。 */
+const contentOverflow = computed(() => contentOverflows(props.scene.bbox, viewRect.value))
+
+watch(contentOverflow, (value) => emit('overflow', value), { immediate: true })
+
+/* 冻结时机：切楼层、换文档；其余几何变更一律不动视图。 */
+watch(() => props.levelId, () => freezeBase())
+watch(() => props.doc, () => freezeBase())
 
 /** 屏幕尺度：所有"屏幕恒定"的线宽/虚线/命中带都从这里取，见 canvas/screenScale.ts。 */
 const screen = computed(() => {
@@ -2043,7 +2054,13 @@ function onWheel(event: WheelEvent): void {
   viewport.zoomAtWorld(world, factor)
 }
 
+/** 重新冻结内容范围（点"适应"、切楼层、换文档、首次挂载时调用）。 */
+function freezeBase(): void {
+  contentBox.value = contentBoxFromScene()
+}
+
 function fit(): void {
+  freezeBase()
   viewport.reset()
 }
 
@@ -2099,7 +2116,9 @@ function measureCanvas(): void {
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown)
   measureCanvas()
+  freezeBase()
   if (typeof ResizeObserver !== 'undefined' && rootRef.value) {
+    // 只重新量尺寸：基准由 withAspect 按新宽高比扩展，zoom/pan 与内容中心都不动
     resizeObserver = new ResizeObserver(() => measureCanvas())
     resizeObserver.observe(rootRef.value)
   }

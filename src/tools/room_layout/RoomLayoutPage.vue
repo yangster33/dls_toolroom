@@ -630,10 +630,20 @@
             @place="place"
             @cursor="cursorWorld = $event"
             @delete-selection="deleteSelection"
+            @overflow="contentOverflow = $event"
           />
         </div>
         <div class="rl-status" :title="activeToolHint">
           <span class="rl-status-hint">{{ activeToolHint }}</span>
+          <button
+            v-if="contentOverflow"
+            class="rl-status-fit"
+            type="button"
+            title="内容超出视口，点击适应窗口（快捷键 F）"
+            @click="canvasRef?.fit()"
+          >
+            内容超出视口 · 适应
+          </button>
           <span>工具 {{ activeToolLabel }}</span>
           <span>吸附 {{ snapEnabled ? '开' : '关' }}</span>
           <span>正交 {{ orthoEnabled ? '开' : '关' }}</span>
@@ -1238,6 +1248,8 @@ const snapEnabled = ref(true)
 /** 正交绘制：默认关；开着时按住 Shift 临时自由角度。 */
 const orthoEnabled = ref(false)
 const canvasRef = ref<{ fit: () => void; zoomBy: (factor: number) => void } | null>(null)
+/** 画布内容是否越出视口（只在状态栏提示，不自动跟随） */
+const contentOverflow = ref(false)
 const previewMenuRef = ref<HTMLDetailsElement | null>(null)
 
 function closePreviewMenu(): void {
@@ -1473,6 +1485,11 @@ function onGlobalKeyDown(event: KeyboardEvent): void {
   if (mod && key === 'y') {
     event.preventDefault()
     doRedo()
+    return
+  }
+  if (!mod && !event.altKey && key === 'f') {
+    event.preventDefault()
+    canvasRef.value?.fit()
     return
   }
   if (event.code === 'Space' && !event.repeat && spacePrevTool.value === null && tool.value !== 'pan') {
@@ -3024,6 +3041,17 @@ async function onFileChange(event: Event): Promise<void> {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--color-primary);
+}
+
+.rl-status-fit {
+  flex: 0 0 auto;
+  padding: 0 0.3rem;
+  font: inherit;
+  color: var(--color-primary-content);
+  cursor: pointer;
+  background: var(--color-primary);
+  border: 0;
+  border-radius: 0.2rem;
 }
 
 .rl-change {
