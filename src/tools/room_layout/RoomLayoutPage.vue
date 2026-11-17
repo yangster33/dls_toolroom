@@ -3113,8 +3113,8 @@ async function onFileChange(event: Event): Promise<void> {
 
 .rl-grid {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 280px;
-  gap: 0.55rem;
+  grid-template-columns: 200px minmax(0, 1fr) 248px;
+  gap: 0.45rem;
   align-items: start;
   /* 粘附行程要给底部图签留位：--sheet-footer-h 由 DlsMainLayout 实测回写 */
   min-height: calc(100dvh + var(--sheet-footer-h, 48px) + 3rem);
@@ -3125,7 +3125,7 @@ async function onFileChange(event: Event): Promise<void> {
 .rl-main {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.4rem;
   min-width: 0;
 }
 
@@ -3181,15 +3181,15 @@ async function onFileChange(event: Event): Promise<void> {
 }
 
 .rl-card {
-  padding: 0.55rem 0.6rem;
+  padding: 0.45rem 0.5rem;
   background: color-mix(in oklab, var(--color-base-100) 82%, transparent);
   border: 1px solid var(--color-base-300);
   border-radius: 0.35rem;
 }
 
 .rl-card-title {
-  margin: 0 0 0.35rem;
-  font-size: 0.72rem;
+  margin: 0 0 0.3rem;
+  font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
@@ -3286,9 +3286,9 @@ async function onFileChange(event: Event): Promise<void> {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 0.12rem;
+  gap: 0.1rem;
   min-width: 0;
-  font-size: 0.62rem;
+  font-size: 0.58rem;
   color: var(--color-base-content);
   opacity: 0.8;
 }
@@ -3386,7 +3386,7 @@ async function onFileChange(event: Event): Promise<void> {
   padding: 0.2rem 0.45rem;
   overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 0.6rem;
+  font-size: 0.56rem;
   white-space: nowrap;
   color: var(--color-base-content);
   background: var(--color-base-200);
