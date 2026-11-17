@@ -1752,6 +1752,60 @@ function gapBetween(a: Rect, b: Rect): { gap: number; from: Point; to: Point } |
   return null
 }
 
+interface WallDistanceItem {
+  index: number
+  /** 墙上垂足 */
+  onWall: Point
+  /** 矩形上最近点 */
+  onRect: Point
+  distance: number
+  /** 从墙指向构件的方位角（0–360°） */
+  angle: number
+  /** 该墙边的方向角（0–180°，用于判平行） */
+  edgeAngle: number
+}
+
+/**
+ * 构件到墙的距离：按距离升序取若干条，且**第二条必须与第一条不平行**。
+ * 早先只取最近一条，矩形房间时常有两条同向 180° 的重复标注。
+ */
+function wallDistancesFor(rectLike: Rect, limit = 2): WallDistanceItem[] {
+  const outline = props.scene.outline
+  if (outline.length < 3) return []
+  const center = { x: rectLike.x + rectLike.w / 2, y: rectLike.y + rectLike.h / 2 }
+  const items: WallDistanceItem[] = []
+  outline.forEach((start, index) => {
+    const end = outline[(index + 1) % outline.length]!
+    const dx = end.x - start.x
+    const dy = end.y - start.y
+    const lengthSquared = dx * dx + dy * dy
+    if (lengthSquared < 1e-6) return
+    const t = Math.min(1, Math.max(0, ((center.x - start.x) * dx + (center.y - start.y) * dy) / lengthSquared))
+    const onWall = { x: start.x + t * dx, y: start.y + t * dy }
+    const onRect = closestOnRect(rectLike, onWall)
+    const distance = Math.hypot(onRect.x - onWall.x, onRect.y - onWall.y)
+    if (distance < 1) return
+    const angle = ((Math.atan2(onRect.y - onWall.y, onRect.x - onWall.x) * 180) / Math.PI + 360) % 360
+    const edgeAngle = ((Math.atan2(dy, dx) * 180) / Math.PI + 180) % 180
+    items.push({ index, onWall, onRect, distance, angle, edgeAngle })
+  })
+
+  const sorted = items.sort((a, b) => a.distance - b.distance)
+  const chosen: WallDistanceItem[] = []
+  for (const item of sorted) {
+    if (chosen.length === 0) {
+      chosen.push(item)
+    } else {
+      const parallel = chosen.some(
+        (other) => Math.abs(Math.cos(((item.edgeAngle - other.edgeAngle) * Math.PI) / 180)) > 0.97,
+      )
+      if (!parallel) chosen.push(item)
+    }
+    if (chosen.length >= limit) break
+  }
+  return chosen
+}
+
 /** 点到矩形的最近点（用于"设备到墙"的测量端点）。 */
 function closestOnRect(rect: Rect, point: Point): Point {
   return {
@@ -1846,27 +1900,25 @@ const distanceDimensions = computed<DimensionGeometry[]>(() => {
     }
   }
 
-  // 2) 矩形预览：到最近墙
+  // 2) 矩形预览：两条不同方向的墙距（避免两条同向 180°）
   const ghost = ghostRect.value
   if (ghost) {
     const center = { x: ghost.rect.x + ghost.rect.w / 2, y: ghost.rect.y + ghost.rect.h / 2 }
-    const edge = nearestWallEdge(outline, center)
-    if (edge) {
-      const onRect = closestOnRect(ghost.rect, edge.point)
+    wallDistancesFor(ghost.rect, 2).forEach((item, layer) => {
       dims.push(
         linearDimension({
-          key: 'dist-ghost-wall',
-          start: edge.point,
-          end: onRect,
-          offset: screen.value.px(16),
+          key: `dist-ghost-wall-${item.index}`,
+          start: item.onWall,
+          end: item.onRect,
+          offset: screen.value.px(14 + layer * 13),
           beyond: screen.value.px(3),
           arrowSize: screen.value.px(5.5),
           textGap: screen.value.px(7),
-          label: `距墙 ${formatMm(edge.distance)}`,
+          label: `距墙 ${formatMm(item.distance)} · ${Math.round(item.angle)}°`,
           toward: center,
         }),
       )
-    }
+    })
   }
 
   // 3) 选中项：到最近墙 + 到最近邻居净距
