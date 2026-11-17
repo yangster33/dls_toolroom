@@ -176,6 +176,125 @@
           </button>
         </section>
 
+        <section class="rl-card">
+          <h2 class="rl-card-title">
+            {{ stepLabel }} · 操作
+            <span class="current-tool">当前工具：{{ activeToolLabel }}</span>
+          </h2>
+          <div class="stage-actions">
+            <button
+              v-if="showDownstream && mode === 'manual' && stage !== 'room'"
+              class="btn btn-xs btn-primary"
+              type="button"
+              @click="generateStage"
+            >
+              生成本步
+            </button>
+            <button
+              v-if="showDownstream && mode === 'manual'"
+              class="btn btn-xs stage-generate"
+              :class="{ 'btn-primary': stage === 'room' }"
+              type="button"
+              @click="generateNext"
+            >
+              {{ nextActionLabel }}
+            </button>
+            <template v-if="activeStep === 'room'">
+              <div
+                v-for="group in roomActionGroups"
+                :key="`act-${group.key}`"
+                class="action-group"
+              >
+                <span class="action-group-label">{{ group.label }}</span>
+                <div class="action-group-buttons">
+                  <button
+                    v-for="spec in group.tools"
+                    :key="spec.key"
+                    class="btn btn-xs"
+                    type="button"
+                    :class="{ 'is-active': tool === spec.key }"
+                    :aria-pressed="tool === spec.key"
+                    :title="spec.hint"
+                    @click="tool = spec.key"
+                  >
+                    {{ spec.actionLabel }}
+                  </button>
+                </div>
+              </div>
+              <div class="action-group">
+                <span class="action-group-label">清理 / 预设</span>
+                <div class="action-group-buttons">
+                  <button class="btn btn-xs" type="button" @click="setRectPreset">矩形预设</button>
+                  <button class="btn btn-xs btn-ghost" type="button" @click="clearRoomExtras">
+                    清空门窗/楼梯
+                  </button>
+                  <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
+                    清空柱/禁布
+                  </button>
+                </div>
+              </div>
+            </template>
+            <template v-else-if="stage === 'rows'">
+              <button class="btn btn-xs" type="button" @click="autoRows">自动布列</button>
+              <button class="btn btn-xs" type="button" @click="tool = 'place-row'">加一行</button>
+              <button class="btn btn-xs" type="button" @click="freezeStage">固化行带</button>
+              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
+                清空手工行带
+              </button>
+            </template>
+            <template v-else-if="stage === 'cabinets'">
+              <button class="btn btn-xs" type="button" @click="tool = 'place-cabinet'">
+                放机柜
+              </button>
+              <button
+                class="btn btn-xs"
+                type="button"
+                :disabled="!selection"
+                @click="promoteSelection"
+              >
+                固定选中
+              </button>
+              <button class="btn btn-xs" type="button" @click="freezeStage">固化机柜</button>
+              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
+                清空手工柜
+              </button>
+            </template>
+            <template v-else-if="stage === 'support'">
+              <button class="btn btn-xs" type="button" @click="tool = 'place-power'">加电源</button>
+              <button class="btn btn-xs" type="button" @click="tool = 'place-battery'">
+                加电池
+              </button>
+              <button class="btn btn-xs" type="button" @click="tool = 'place-ac'">加空调</button>
+              <button class="btn btn-xs" type="button" @click="tool = 'place-feeder'">
+                加馈线窗
+              </button>
+              <button class="btn btn-xs" type="button" @click="freezeStage">固化配套</button>
+              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
+                清空手工配套
+              </button>
+            </template>
+            <template v-else-if="stage === 'trays'">
+              <button class="btn btn-xs" type="button" @click="tool = 'draw-tray'">画主干</button>
+              <button class="btn btn-xs" type="button" @click="freezeStage">固化走线架</button>
+              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
+                清空手工走线
+              </button>
+            </template>
+            <template v-else>
+              <button class="btn btn-xs btn-primary" type="button" @click="optimize">
+                优化未锁定
+              </button>
+              <button class="btn btn-xs" type="button" @click="notify('已按当前文档重新校核')">
+                重新校核
+              </button>
+            </template>
+          </div>
+          <p class="rl-hint">{{ activeToolHint }}</p>
+          <p v-if="!roomOnly" class="rl-hint">
+            手工放置/拖动会自动锁定；算法只调整未锁定项，右侧“取消固定”把选中项交还算法。
+          </p>
+        </section>
+
         <section
           v-if="activeStep === 'room' && activePlacement && activePlaceKind"
           class="rl-card place-panel"
@@ -245,111 +364,6 @@
             改一次就记住；矩形类可直接在画布上拖出尺寸，单击则用这里的预置尺寸。
           </p>
           <button class="btn btn-xs" type="button" @click="resetActivePlacement">恢复默认</button>
-        </section>
-
-        <section class="rl-card">
-          <h2 class="rl-card-title">
-            {{ stepLabel }} · 操作
-            <span class="current-tool">当前工具：{{ activeToolLabel }}</span>
-          </h2>
-          <div class="stage-actions">
-            <button
-              v-if="showDownstream && mode === 'manual' && stage !== 'room'"
-              class="btn btn-xs btn-primary"
-              type="button"
-              @click="generateStage"
-            >
-              生成本步
-            </button>
-            <button
-              v-if="showDownstream && mode === 'manual'"
-              class="btn btn-xs stage-generate"
-              :class="{ 'btn-primary': stage === 'room' }"
-              type="button"
-              @click="generateNext"
-            >
-              {{ nextActionLabel }}
-            </button>
-            <template v-if="activeStep === 'room'">
-              <button
-                v-for="spec in roomActionTools"
-                :key="spec.key"
-                class="btn btn-xs"
-                type="button"
-                :class="{ 'is-active': tool === spec.key }"
-                :aria-pressed="tool === spec.key"
-                :title="spec.hint"
-                @click="tool = spec.key"
-              >
-                {{ spec.actionLabel }}
-              </button>
-              <button class="btn btn-xs" type="button" @click="setRectPreset">矩形预设</button>
-              <button class="btn btn-xs btn-ghost" type="button" @click="clearRoomExtras">
-                清空门窗/楼梯
-              </button>
-              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
-                清空柱/禁布
-              </button>
-            </template>
-            <template v-else-if="stage === 'rows'">
-              <button class="btn btn-xs" type="button" @click="autoRows">自动布列</button>
-              <button class="btn btn-xs" type="button" @click="tool = 'place-row'">加一行</button>
-              <button class="btn btn-xs" type="button" @click="freezeStage">固化行带</button>
-              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
-                清空手工行带
-              </button>
-            </template>
-            <template v-else-if="stage === 'cabinets'">
-              <button class="btn btn-xs" type="button" @click="tool = 'place-cabinet'">
-                放机柜
-              </button>
-              <button
-                class="btn btn-xs"
-                type="button"
-                :disabled="!selection"
-                @click="promoteSelection"
-              >
-                固定选中
-              </button>
-              <button class="btn btn-xs" type="button" @click="freezeStage">固化机柜</button>
-              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
-                清空手工柜
-              </button>
-            </template>
-            <template v-else-if="stage === 'support'">
-              <button class="btn btn-xs" type="button" @click="tool = 'place-power'">加电源</button>
-              <button class="btn btn-xs" type="button" @click="tool = 'place-battery'">
-                加电池
-              </button>
-              <button class="btn btn-xs" type="button" @click="tool = 'place-ac'">加空调</button>
-              <button class="btn btn-xs" type="button" @click="tool = 'place-feeder'">
-                加馈线窗
-              </button>
-              <button class="btn btn-xs" type="button" @click="freezeStage">固化配套</button>
-              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
-                清空手工配套
-              </button>
-            </template>
-            <template v-else-if="stage === 'trays'">
-              <button class="btn btn-xs" type="button" @click="tool = 'draw-tray'">画主干</button>
-              <button class="btn btn-xs" type="button" @click="freezeStage">固化走线架</button>
-              <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
-                清空手工走线
-              </button>
-            </template>
-            <template v-else>
-              <button class="btn btn-xs btn-primary" type="button" @click="optimize">
-                优化未锁定
-              </button>
-              <button class="btn btn-xs" type="button" @click="notify('已按当前文档重新校核')">
-                重新校核
-              </button>
-            </template>
-          </div>
-          <p class="rl-hint">{{ activeToolHint }}</p>
-          <p v-if="!roomOnly" class="rl-hint">
-            手工放置/拖动会自动锁定；算法只调整未锁定项，右侧“取消固定”把选中项交还算法。
-          </p>
         </section>
 
         <section v-if="showDownstream" class="rl-card">
@@ -1185,6 +1199,7 @@
           <button class="btn btn-xs" type="button" @click="addVertex">加顶点</button>
         </details>
 
+
         <section v-if="activeStep === 'room'" class="rl-card step-finish">
           <h2 class="rl-card-title">本步自检 · 第 1 步</h2>
           <p
@@ -1387,6 +1402,23 @@ let toastTimer: ReturnType<typeof setTimeout> | null = null
 const spacePrevTool = ref<ToolMode | null>(null)
 
 const roomActionTools = computed(() => actionToolsFor(stepSpec('room').tools))
+
+/** 房间操作按 toolSpecs 的 group 归类，避免十来颗按钮平铺成一片 */
+const ACTION_GROUP_LABELS: Record<string, string> = {
+  room: '轮廓 / 辅助',
+  structure: '构件',
+  opening: '门窗',
+}
+const roomActionGroups = computed(() => {
+  const groups: Array<{ key: string; label: string; tools: typeof roomActionTools.value }> = []
+  for (const spec of roomActionTools.value) {
+    const key = spec.group
+    const last = groups[groups.length - 1]
+    if (last && last.key === key) last.tools.push(spec)
+    else groups.push({ key, label: ACTION_GROUP_LABELS[key] ?? key, tools: [spec] })
+  }
+  return groups
+})
 const activeToolLabel = computed(() => toolSpecOf(tool.value).label)
 const activeToolHint = computed(() => toolSpecOf(tool.value).hint)
 const activePlaceKind = computed<PlaceKind | null>(() => placeKindOf(tool.value))
@@ -3139,6 +3171,26 @@ async function onFileChange(event: Event): Promise<void> {
   font-weight: 500;
   letter-spacing: 0;
   opacity: 0.6;
+}
+
+.action-group {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.action-group-label {
+  font-size: 0.55rem;
+  letter-spacing: 0.06em;
+  color: var(--color-base-content);
+  opacity: 0.55;
+}
+
+.action-group-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
 }
 
 .stage-actions .btn.is-active {
