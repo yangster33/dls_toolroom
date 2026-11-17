@@ -1297,8 +1297,8 @@ const scaleBar = computed(() => {
   const length = candidates.reduce((best, candidate) =>
     Math.abs(candidate - target) < Math.abs(best - target) ? candidate : best,
   )
-  const x1 = rect.x + rect.w * 0.03
-  // 略微上移：左下角让位给 HTML 视图控件
+  // 左下角让位给 HTML 视图控件：比例尺挪到右下
+  const x1 = rect.x + rect.w * 0.7
   const y1 = rect.y + rect.h * 0.9
   return {
     x1,
