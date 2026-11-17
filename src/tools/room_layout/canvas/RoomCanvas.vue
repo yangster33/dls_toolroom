@@ -216,78 +216,23 @@
       </g>
 
       <g v-if="showDimensions" id="layer-dimensions" pointer-events="none">
-        <g v-for="edge in wallDimensions" :key="edge.key">
-          <line
-            :x1="edge.start.x"
-            :y1="edge.start.y"
-            :x2="edge.end.x"
-            :y2="edge.end.y"
-            class="dim-line"
-            vector-effect="non-scaling-stroke"
-          />
-          <line
-            :x1="edge.tickStart.x"
-            :y1="edge.tickStart.y"
-            :x2="edge.tickEnd.x"
-            :y2="edge.tickEnd.y"
-            class="dim-line"
-            vector-effect="non-scaling-stroke"
-          />
-          <line
-            :x1="edge.endTickStart.x"
-            :y1="edge.endTickStart.y"
-            :x2="edge.endTickEnd.x"
-            :y2="edge.endTickEnd.y"
-            class="dim-line"
-            vector-effect="non-scaling-stroke"
-          />
-          <text
-            :x="edge.text.x"
-            :y="edge.text.y"
-            :transform="edge.transform"
-            class="dim-text"
-            text-anchor="middle"
-            dominant-baseline="middle"
-          >
-            {{ edge.label }}
-          </text>
-        </g>
-
-        <g v-if="!isRectangle" id="overall-dimensions">
-          <line
-            :x1="overall.widthLine.x1"
-            :y1="overall.widthLine.y1"
-            :x2="overall.widthLine.x2"
-            :y2="overall.widthLine.y2"
-            class="dim-line is-major"
-            vector-effect="non-scaling-stroke"
-          />
-          <text
-            :x="overall.widthText.x"
-            :y="overall.widthText.y"
-            class="dim-text is-major"
-            text-anchor="middle"
-          >
-            {{ overall.widthLabel }}
-          </text>
-          <line
-            :x1="overall.depthLine.x1"
-            :y1="overall.depthLine.y1"
-            :x2="overall.depthLine.x2"
-            :y2="overall.depthLine.y2"
-            class="dim-line is-major"
-            vector-effect="non-scaling-stroke"
-          />
-          <text
-            :x="overall.depthText.x"
-            :y="overall.depthText.y"
-            :transform="overall.depthTransform"
-            class="dim-text is-major"
-            text-anchor="middle"
-          >
-            {{ overall.depthLabel }}
-          </text>
-        </g>
+        <DimensionShape
+          v-for="dim in visibleWallDimensions"
+          :key="dim.key"
+          :dim="dim"
+          tone="wall"
+          :font-size="labelFontSize"
+          :halo-width="labelHaloWidth"
+        />
+        <DimensionShape
+          v-for="dim in overallDimensions"
+          :key="dim.key"
+          :dim="dim"
+          tone="wall"
+          major
+          :font-size="labelFontSize * 1.1"
+          :halo-width="labelHaloWidth"
+        />
 
         <g id="scale-bar">
           <line
@@ -335,18 +280,15 @@
         </text>
       </g>
 
-      <g v-if="distanceLabels.length" id="layer-distances" pointer-events="none">
-        <text
-          v-for="item in distanceLabels"
-          :key="item.key"
-          :x="item.text.x"
-          :y="item.text.y"
-          class="distance-text"
-          text-anchor="middle"
-          dominant-baseline="middle"
-        >
-          {{ item.label }}
-        </text>
+      <g v-if="distanceDimensions.length" id="layer-distances" pointer-events="none">
+        <DimensionShape
+          v-for="dim in distanceDimensions"
+          :key="dim.key"
+          :dim="dim"
+          tone="distance"
+          :font-size="labelFontSize"
+          :halo-width="labelHaloWidth"
+        />
       </g>
 
       <g v-if="snapMarker" id="layer-snap" pointer-events="none">
@@ -566,27 +508,14 @@
           :style="{ strokeDasharray: dash(8, 5) }"
           vector-effect="non-scaling-stroke"
         />
-        <g v-for="edge in previewDims" :key="`preview-${edge.key}`">
-          <line
-            :x1="edge.start.x"
-            :y1="edge.start.y"
-            :x2="edge.end.x"
-            :y2="edge.end.y"
-            class="dim-line is-preview"
-            :style="{ strokeDasharray: dash(7, 5) }"
-            vector-effect="non-scaling-stroke"
-          />
-          <text
-            :x="edge.text.x"
-            :y="edge.text.y"
-            :transform="edge.transform"
-            class="dim-text is-preview"
-            text-anchor="middle"
-            dominant-baseline="middle"
-          >
-            {{ edge.label }}
-          </text>
-        </g>
+        <DimensionShape
+          v-for="dim in previewDims"
+          :key="dim.key"
+          :dim="dim"
+          tone="preview"
+          :font-size="labelFontSize"
+          :halo-width="labelHaloWidth"
+        />
         <circle
           v-if="previewVertex"
           :cx="previewVertex.x"
@@ -780,11 +709,19 @@ import {
   type WallEdge,
 } from '../model/levels'
 import { snapPoint, type SnapContext, type SnapKind } from '../model/snap'
+import { bboxOfPoints } from '../model/geom'
 import { DEFAULT_SNAP_GRID, normalizeSnapGrid, renderGridStep } from '../model/grid'
+import {
+  directionOf,
+  linearDimension,
+  readableAngle,
+  type DimensionGeometry,
+} from '../model/dimensions'
 import type { PlacementSize } from '../ui/usePlacementPrefs'
 import { createScreenSpace, screenScaleOf } from './screenScale'
 import { contentBoxOf, contentOverflows, withAspect, type ViewBoxRect } from './viewMath'
 import { useViewport } from './useViewport'
+import DimensionShape from './DimensionShape.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -1044,14 +981,6 @@ function polygonPath(rings: Point[][]): string {
     .join(' ')
 }
 
-/** 文字旋转统一压到 -90°~90°（正向可读），避免倒字。 */
-function readableAngle(angle: number): number {
-  let value = angle
-  while (value > 90) value -= 180
-  while (value < -90) value += 180
-  return value
-}
-
 const angleLabels = computed(() => {
   const outline = props.scene.outline
   if (outline.length < 2) return []
@@ -1153,10 +1082,21 @@ function contentBoxFromScene(): ViewBoxRect {
  * 视图基准 = 冻结内容 + 容器宽高比。
  * 改墙厚/拖顶点/加图元都不改 contentBox，所以 viewBox 不会被重排；
  * 容器尺寸变化只经 withAspect 扩展覆盖范围，中心不动、zoom/pan 不重置。
+ * 额外预留一圈"标注带"（屏幕 72 px），保证尺寸线、箭头和文字不被画布裁掉。
  */
-const baseView = computed(() =>
-  withAspect(contentBox.value ?? contentBoxFromScene(), canvasAspect.value),
-)
+const baseView = computed(() => {
+  const content = contentBox.value ?? contentBoxFromScene()
+  const aspect = canvasAspect.value
+  const fitted = withAspect(content, aspect)
+  const canvasWidth = canvasSize.value.w
+  if (canvasWidth <= 0) return fitted
+  const scale0 = fitted.w / canvasWidth
+  const pad = 80 * scale0
+  return withAspect(
+    { x: fitted.x - pad, y: fitted.y - pad, w: fitted.w + pad * 2, h: fitted.h + pad * 2 },
+    aspect,
+  )
+})
 
 const viewport = useViewport(() => baseView.value)
 const { panX, panY } = viewport
@@ -1224,35 +1164,53 @@ function formatLength(value: number): string {
   return `${Math.round(value)} mm`
 }
 
-const isRectangle = computed(() => {
-  const outline = activeOutline.value
-  if (outline.length !== 4) return false
-  return outline.every((point, index) => {
-    const next = outline[(index + 1) % outline.length]!
-    return Math.abs(point.x - next.x) < 1 || Math.abs(point.y - next.y) < 1
-  })
-})
+type CanvasDimension = DimensionGeometry & { major?: boolean; redundant?: boolean }
 
 const wallDimensions = computed(() => buildWallDimensions(activeOutline.value))
+/** 与总尺寸重合的边（外轮廓的水平/垂直边）不再重复标注，避免同一数字画两遍 */
+const visibleWallDimensions = computed(() => wallDimensions.value.filter((dim) => !dim.redundant))
 
-const overall = computed(() => {
+/** 总尺寸（宽/深）：放在分段标注之外的一层，避免与墙分段尺寸打架。 */
+const overallDimensions = computed<CanvasDimension[]>(() => {
   const bbox = props.scene.bbox
-  const width = Math.max(1, bbox.width)
-  const height = Math.max(1, bbox.height)
-  const topY = bbox.minY - 500
-  const leftX = bbox.minX - 500
-  const widthText = { x: bbox.minX + width / 2, y: topY - 100 }
-  const depthText = { x: leftX - 100, y: bbox.minY + height / 2 }
-  return {
-    widthLine: { x1: bbox.minX, y1: topY, x2: bbox.maxX, y2: topY },
-    widthText,
-    widthLabel: formatLength(width),
-    depthLine: { x1: leftX, y1: bbox.minY, x2: leftX, y2: bbox.maxY },
-    depthText,
-    depthTransform: `rotate(-90 ${depthText.x} ${depthText.y})`,
-    depthLabel: formatLength(height),
-  }
+  if (!(bbox.width > 0) || !(bbox.height > 0)) return []
+  const inner = { x: bbox.minX + bbox.width / 2, y: bbox.minY + bbox.height / 2 }
+  const gap = screen.value.px(54)
+  return [
+    {
+      ...linearDimension({
+        key: 'overall-width',
+        start: { x: bbox.minX, y: bbox.minY },
+        end: { x: bbox.maxX, y: bbox.minY },
+        offset: gap,
+        beyond: screen.value.px(5),
+        arrowSize: screen.value.px(8),
+        textGap: screen.value.px(10),
+        label: formatLength(bbox.width),
+        toward: inner,
+      }),
+      major: true,
+    },
+    {
+      ...linearDimension({
+        key: 'overall-depth',
+        start: { x: bbox.minX, y: bbox.minY },
+        end: { x: bbox.minX, y: bbox.maxY },
+        offset: gap,
+        beyond: screen.value.px(5),
+        arrowSize: screen.value.px(8),
+        textGap: screen.value.px(10),
+        label: formatLength(bbox.height),
+        toward: inner,
+      }),
+      major: true,
+    },
+  ]
 })
+
+/** 标注文字统一按屏幕字号，缩放时不会忽大忽小 */
+const labelFontSize = computed(() => screen.value.px(11))
+const labelHaloWidth = computed(() => screen.value.px(3))
 
 const scaleBar = computed(() => {
   const rect = viewRect.value
@@ -1486,55 +1444,190 @@ function formatMm(value: number): string {
   return `${Math.round(value)} mm`
 }
 
-const distanceLabels = computed(() => {
-  const labels: Array<{ key: string; text: Point; label: string }> = []
+/** 两个轴对齐矩形之间的净距（同一层里最近的一对边）。 */
+function gapBetween(a: Rect, b: Rect): { gap: number; from: Point; to: Point } | null {
+  const overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)
+  const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)
+  if (overlapY > 0) {
+    const y = Math.max(a.y, b.y) + overlapY / 2
+    if (b.x >= a.x + a.w) return { gap: b.x - (a.x + a.w), from: { x: a.x + a.w, y }, to: { x: b.x, y } }
+    if (a.x >= b.x + b.w) return { gap: a.x - (b.x + b.w), from: { x: b.x + b.w, y }, to: { x: a.x, y } }
+  }
+  if (overlapX > 0) {
+    const x = Math.max(a.x, b.x) + overlapX / 2
+    if (b.y >= a.y + a.h) return { gap: b.y - (a.y + a.h), from: { x, y: a.y + a.h }, to: { x, y: b.y } }
+    if (a.y >= b.y + b.h) return { gap: a.y - (b.y + b.h), from: { x, y: b.y + b.h }, to: { x, y: a.y } }
+  }
+  return null
+}
+
+/** 点到矩形的最近点（用于"设备到墙"的测量端点）。 */
+function closestOnRect(rect: Rect, point: Point): Point {
+  return {
+    x: Math.min(Math.max(point.x, rect.x), rect.x + rect.w),
+    y: Math.min(Math.max(point.y, rect.y), rect.y + rect.h),
+  }
+}
+
+/**
+ * 设施净距标注：与墙体尺寸共用同一套工程标注图元（尺寸线 + 延长线 + 箭头 +
+ * 文字），只是换成橙色并放到不同的偏移层。
+ *
+ * 覆盖三类（对应 plan §4）：
+ * - 门窗预览：到左右墙角、到相邻洞口（沿墙）；
+ * - 矩形预览（柱/设备/禁布）：到最近墙；
+ * - 选中项：到最近墙 + 到最近邻居的净距。
+ */
+const distanceDimensions = computed<DimensionGeometry[]>(() => {
+  if (!props.showDimensions) return []
+  const dims: DimensionGeometry[] = []
+  const outline = props.scene.outline
+  const centroid = roomCentroid()
+
+  const pushWallRun = (
+    key: string,
+    start: Point,
+    end: Point,
+    label: string,
+    layer: number,
+    toward: Point,
+  ): void => {
+    if (Math.hypot(end.x - start.x, end.y - start.y) < 50) return
+    dims.push(
+      linearDimension({
+        key,
+        start,
+        end,
+        offset: screen.value.px(16 + layer * 14),
+        beyond: screen.value.px(3),
+        arrowSize: screen.value.px(5.5),
+        textGap: screen.value.px(7),
+        label,
+        toward,
+      }),
+    )
+  }
+
+  // 1) 门窗预览：沿墙的墙角/洞口净距
   const preview = openingPreview.value
   if (preview) {
-    const edge = nearestWallEdge(props.scene.outline, preview.point)
+    const edge = nearestWallEdge(outline, preview.point)
     if (edge) {
-      const half = preview.width / 2
-      const left = edge.t * edge.length - half
-      const right = (1 - edge.t) * edge.length - half
-      const anchor = { x: preview.point.x, y: preview.point.y + 300 }
-      labels.push({ key: 'open-left', text: anchor, label: `距左角 ${formatMm(left)}` })
-      labels.push({
-        key: 'open-right',
-        text: { x: anchor.x, y: anchor.y + 220 },
-        label: `距右角 ${formatMm(right)}`,
+      const edgeStart = outline[edge.index]!
+      const edgeEnd = outline[(edge.index + 1) % outline.length]!
+      const dir = directionOf(edgeStart, edgeEnd)
+      const along = (offsetMm: number): Point => ({
+        x: edge.point.x + dir.x * offsetMm,
+        y: edge.point.y + dir.y * offsetMm,
       })
-      let nearest: number | null = null
+      const half = preview.width / 2
+      const centerAlong = edge.t * edge.length
+      const leftPoint = along(-half)
+      const rightPoint = along(half)
+      const leftRun = centerAlong - half
+      const rightRun = (1 - edge.t) * edge.length - half
+      pushWallRun('dist-open-left', edgeStart, leftPoint, `距左角 ${formatMm(leftRun)}`, 0, centroid)
+      pushWallRun('dist-open-right', rightPoint, edgeEnd, `距右角 ${formatMm(rightRun)}`, 1, centroid)
+
+      let nearest: { gap: number; start: Point; end: Point; side: -1 | 1 } | null = null
       for (const other of props.scene.openings) {
-        const otherEdge = nearestWallEdge(props.scene.outline, other.point)
+        const otherEdge = nearestWallEdge(outline, other.point)
         if (!otherEdge || otherEdge.index !== edge.index) continue
-        const gap =
-          Math.abs(otherEdge.t - edge.t) * edge.length - (other.width + preview.width) / 2
-        if (nearest === null || gap < nearest) nearest = gap
+        const otherLeft = (otherEdge.t * edge.length - other.width / 2)
+        const otherRight = (otherEdge.t * edge.length + other.width / 2)
+        const currentLeft = centerAlong - half
+        const currentRight = centerAlong + half
+        if (otherRight <= currentLeft) {
+          const gap = currentLeft - otherRight
+          if (!nearest || gap < nearest.gap) {
+            nearest = { gap, start: along(otherRight - centerAlong), end: leftPoint, side: -1 }
+          }
+        } else if (otherLeft >= currentRight) {
+          const gap = otherLeft - currentRight
+          if (!nearest || gap < nearest.gap) {
+            nearest = { gap, start: rightPoint, end: along(otherLeft - centerAlong), side: 1 }
+          }
+        }
       }
-      if (nearest !== null) {
-        labels.push({
-          key: 'open-near',
-          text: { x: anchor.x, y: anchor.y + 440 },
-          label: `距洞口 ${formatMm(nearest)}`,
-        })
+      if (nearest) {
+        pushWallRun('dist-open-neighbor', nearest.start, nearest.end, `距洞口 ${formatMm(nearest.gap)}`, 2, centroid)
       }
     }
   }
+
+  // 2) 矩形预览：到最近墙
   const ghost = ghostRect.value
   if (ghost) {
-    const center = {
-      x: ghost.rect.x + ghost.rect.w / 2,
-      y: ghost.rect.y + ghost.rect.h / 2,
-    }
-    const edge = nearestWallEdge(props.scene.outline, center)
+    const center = { x: ghost.rect.x + ghost.rect.w / 2, y: ghost.rect.y + ghost.rect.h / 2 }
+    const edge = nearestWallEdge(outline, center)
     if (edge) {
-      labels.push({
-        key: 'ghost-wall',
-        text: { x: center.x, y: ghost.rect.y - 320 },
-        label: `距墙 ${formatMm(edge.distance)}`,
-      })
+      const onRect = closestOnRect(ghost.rect, edge.point)
+      dims.push(
+        linearDimension({
+          key: 'dist-ghost-wall',
+          start: edge.point,
+          end: onRect,
+          offset: screen.value.px(16),
+          beyond: screen.value.px(3),
+          arrowSize: screen.value.px(5.5),
+          textGap: screen.value.px(7),
+          label: `距墙 ${formatMm(edge.distance)}`,
+          toward: center,
+        }),
+      )
     }
   }
-  return labels
+
+  // 3) 选中项：到最近墙 + 到最近邻居净距
+  const selectedRect = props.selection ? findRect(props.selection) : null
+  if (selectedRect) {
+    const center = { x: selectedRect.x + selectedRect.w / 2, y: selectedRect.y + selectedRect.h / 2 }
+    const edge = nearestWallEdge(outline, center)
+    if (edge) {
+      dims.push(
+        linearDimension({
+          key: 'dist-selected-wall',
+          start: edge.point,
+          end: closestOnRect(selectedRect, edge.point),
+          offset: screen.value.px(16),
+          beyond: screen.value.px(3),
+          arrowSize: screen.value.px(5.5),
+          textGap: screen.value.px(7),
+          label: `距墙 ${formatMm(edge.distance)}`,
+          toward: center,
+        }),
+      )
+    }
+    let nearestNeighbor: { gap: number; from: Point; to: Point } | null = null
+    const others: Rect[] = [
+      ...props.scene.equipment.map((item) => item.rect),
+      ...props.scene.rows.map((row) => ({ x: row.x, y: row.y, w: row.length, h: row.depth })),
+      ...columns.value.map((item) => item.rect),
+    ]
+    for (const other of others) {
+      if (sameRect(other, selectedRect)) continue
+      const gap = gapBetween(selectedRect, other)
+      if (!gap || gap.gap < 1) continue
+      if (!nearestNeighbor || gap.gap < nearestNeighbor.gap) nearestNeighbor = gap
+    }
+    if (nearestNeighbor && nearestNeighbor.gap <= 6000) {
+      dims.push(
+        linearDimension({
+          key: 'dist-selected-gap',
+          start: nearestNeighbor.from,
+          end: nearestNeighbor.to,
+          offset: screen.value.px(14),
+          beyond: screen.value.px(2),
+          arrowSize: screen.value.px(4.5),
+          textGap: screen.value.px(6),
+          label: `净距 ${formatMm(nearestNeighbor.gap)}`,
+          toward: center,
+        }),
+      )
+    }
+  }
+
+  return dims.slice(0, 12)
 })
 
 const previewTrayLength = computed(() => {
@@ -1559,42 +1652,42 @@ function nearestVertex(point: Point): { index: number; distance: number } | null
   return best
 }
 
-function buildWallDimensions(outline: Point[]) {
+function buildWallDimensions(outline: Point[]): CanvasDimension[] {
   if (outline.length < 2) return []
   const centroid = {
     x: outline.reduce((sum, point) => sum + point.x, 0) / outline.length,
     y: outline.reduce((sum, point) => sum + point.y, 0) / outline.length,
   }
+  const bounds = bboxOfPoints(outline)
   return outline.map((startPoint, index) => {
     const endPoint = outline[(index + 1) % outline.length]!
-    const dx = endPoint.x - startPoint.x
-    const dy = endPoint.y - startPoint.y
-    const length = Math.hypot(dx, dy)
     const mid = { x: (startPoint.x + endPoint.x) / 2, y: (startPoint.y + endPoint.y) / 2 }
-    let nx = dy / (length || 1)
-    let ny = -dx / (length || 1)
-    if ((mid.x - centroid.x) * nx + (mid.y - centroid.y) * ny < 0) {
-      nx = -nx
-      ny = -ny
-    }
-    const offset = 240
-    const start = { x: startPoint.x + nx * offset, y: startPoint.y + ny * offset }
-    const end = { x: endPoint.x + nx * offset, y: endPoint.y + ny * offset }
-    const tick = 90
-    const text = { x: mid.x + nx * (offset + 220), y: mid.y + ny * (offset + 220) }
-    let angle = (Math.atan2(dy, dx) * 180) / Math.PI
-    if (angle > 90 || angle < -90) angle += 180
+    const horizontal = Math.abs(endPoint.y - startPoint.y) < 1
+    const vertical = Math.abs(endPoint.x - startPoint.x) < 1
+    const length = Math.hypot(endPoint.x - startPoint.x, endPoint.y - startPoint.y)
+    // 与包围盒某一边重合（长度、位置都对上）：总尺寸已经标过，这里跳过
+    const redundant =
+      (horizontal &&
+        Math.abs(length - bounds.width) < 1 &&
+        (Math.abs(startPoint.y - bounds.minY) < 1 || Math.abs(startPoint.y - bounds.maxY) < 1)) ||
+      (vertical &&
+        Math.abs(length - bounds.height) < 1 &&
+        (Math.abs(startPoint.x - bounds.minX) < 1 || Math.abs(startPoint.x - bounds.maxX) < 1))
     return {
-      key: `dim-${index}`,
-      start,
-      end,
-      tickStart: { x: start.x - nx * tick, y: start.y - ny * tick },
-      tickEnd: { x: start.x + nx * tick, y: start.y + ny * tick },
-      endTickStart: { x: end.x - nx * tick, y: end.y - ny * tick },
-      endTickEnd: { x: end.x + nx * tick, y: end.y + ny * tick },
-      text,
-      transform: `rotate(${angle.toFixed(1)} ${text.x} ${text.y})`,
-      label: formatLength(length),
+      ...linearDimension({
+        key: `dim-${index}`,
+        start: startPoint,
+        end: endPoint,
+        // 全部按屏幕像素换算：缩放时标注不会贴到墙上或飘走
+        offset: screen.value.px(20),
+        beyond: screen.value.px(4),
+        arrowSize: screen.value.px(7),
+        textGap: screen.value.px(8),
+        label: formatLength(length),
+        // 参考点放在房间内部：法向朝外
+        toward: { x: mid.x + (centroid.x - mid.x), y: mid.y + (centroid.y - mid.y) },
+      }),
+      redundant,
     }
   })
 }
@@ -2209,17 +2302,6 @@ defineExpose({ fit, zoomBy })
   pointer-events: none;
 }
 
-.distance-text {
-  font-size: 170px;
-  font-weight: 600;
-  fill: #b45309;
-  paint-order: stroke;
-  stroke: #ffffff;
-  stroke-width: 46px;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-
 .snap-box {
   fill: rgba(37, 99, 235, 0.15);
   stroke: #2563eb;
@@ -2276,18 +2358,6 @@ defineExpose({ fit, zoomBy })
   stroke-width: 2.5;
 }
 
-.dim-line {
-  stroke: #64748b;
-  stroke-width: 0.8;
-  opacity: 0.8;
-}
-
-.dim-line.is-major {
-  stroke: #334155;
-  stroke-width: 1;
-  opacity: 0.9;
-}
-
 .dim-text {
   font-size: 240px;
   font-weight: 600;
@@ -2297,11 +2367,6 @@ defineExpose({ fit, zoomBy })
   stroke-width: 56px;
   stroke-linejoin: round;
   pointer-events: none;
-}
-
-.dim-text.is-major {
-  font-size: 280px;
-  fill: #1f2937;
 }
 
 .dim-text.live {
@@ -2562,15 +2627,6 @@ defineExpose({ fit, zoomBy })
   /* 屏幕恒定：该元素带 non-scaling-stroke，宽度按屏幕像素而不是世界单位 */
   stroke-width: 2.5;
   stroke-dasharray: 10 6;
-}
-
-.dim-line.is-preview {
-  stroke: #2563eb;
-  stroke-dasharray: 7 5;
-}
-
-.dim-text.is-preview {
-  fill: #1d4ed8;
 }
 
 .handle {

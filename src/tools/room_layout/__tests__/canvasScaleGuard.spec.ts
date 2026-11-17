@@ -14,10 +14,14 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = process.cwd()
-const CANVAS_FILE = path.join('src', 'tools', 'room_layout', 'canvas', 'RoomCanvas.vue')
+/** 所有画布层 SFC：虚线不变量对每个文件都成立 */
+const CANVAS_FILES = [
+  path.join('src', 'tools', 'room_layout', 'canvas', 'RoomCanvas.vue'),
+  path.join('src', 'tools', 'room_layout', 'canvas', 'DimensionShape.vue'),
+]
 
-function readCanvasSource(): string {
-  return readFileSync(path.join(ROOT, CANVAS_FILE), 'utf8')
+function readCanvasSource(file: string): string {
+  return readFileSync(path.join(ROOT, file), 'utf8')
 }
 
 /** 模板里的起始标签（属性可跨行） */
@@ -69,41 +73,47 @@ function dashRules(source: string): Array<{ selector: string; classes: string[] 
 
 describe('画布虚线不变量', () => {
   it('CSS 虚线规则的类名一旦出现在图形标签上，该标签必须带 non-scaling-stroke', () => {
-    const source = readCanvasSource()
-    const graphics = templateTags(source).filter((tag) => GRAPHICS.has(tagName(tag)))
     const violations: string[] = []
-
-    for (const rule of dashRules(source)) {
-      for (const className of rule.classes) {
-        const hits = graphics.filter((tag) => classTokens(tag).has(className))
-        for (const tag of hits) {
-          if (!tag.includes('non-scaling-stroke')) {
-            violations.push(`${rule.selector} → <${tagName(tag)} class="${className}"> 缺 vector-effect`)
+    for (const file of CANVAS_FILES) {
+      const source = readCanvasSource(file)
+      const graphics = templateTags(source).filter((tag) => GRAPHICS.has(tagName(tag)))
+      for (const rule of dashRules(source)) {
+        for (const className of rule.classes) {
+          const hits = graphics.filter((tag) => classTokens(tag).has(className))
+          for (const tag of hits) {
+            if (!tag.includes('non-scaling-stroke')) {
+              violations.push(
+                `${path.basename(file)}: ${rule.selector} → <${tagName(tag)} class="${className}"> 缺 vector-effect`,
+              )
+            }
           }
         }
       }
     }
-
     expect(violations).toEqual([])
   })
 
   it('内联 strokeDasharray 的标签必须带 non-scaling-stroke', () => {
-    const source = readCanvasSource()
-    const violations = templateTags(source)
-      .filter((tag) => tag.includes('strokeDasharray'))
-      .filter((tag) => !tag.includes('non-scaling-stroke'))
-      .map((tag) => tag.replace(/\s+/g, ' ').slice(0, 80))
+    const violations: string[] = []
+    for (const file of CANVAS_FILES) {
+      const source = readCanvasSource(file)
+      for (const tag of templateTags(source)) {
+        if (!tag.includes('strokeDasharray')) continue
+        if (tag.includes('non-scaling-stroke')) continue
+        violations.push(`${path.basename(file)}: ${tag.replace(/\s+/g, ' ').slice(0, 80)}`)
+      }
+    }
     expect(violations).toEqual([])
   })
 
   it('禁止把 dasharray 再乘 scale（反向补偿回归）', () => {
-    const source = readCanvasSource()
+    const source = readCanvasSource(CANVAS_FILES[0]!)
     expect(source).not.toMatch(/strokeDasharray:\s*[^"'}]*[*]\s*(scale|factor)/)
     expect(source).not.toMatch(/\$\{[^}]*[*]\s*(scale|factor)[^}]*\}[^"']*[}]/)
   })
 
   it('画布仍大量使用 non-scaling-stroke（防止整体被删后守卫失效）', () => {
-    const source = readCanvasSource()
+    const source = readCanvasSource(CANVAS_FILES[0]!)
     const count = (source.match(/non-scaling-stroke/g) ?? []).length
     expect(count).toBeGreaterThan(25)
   })

@@ -27,8 +27,8 @@ export interface ContentBoxOptions {
   minSize?: number
 }
 
-const DEFAULT_MARGIN_RATIO = 0.08
-const DEFAULT_MIN_MARGIN = 600
+const DEFAULT_MARGIN_RATIO = 0.12
+const DEFAULT_MIN_MARGIN = 800
 const DEFAULT_MIN_SIZE = 2000
 
 /** 内容包围盒 → 带边距的基准矩形（不做宽高比校正）。 */
