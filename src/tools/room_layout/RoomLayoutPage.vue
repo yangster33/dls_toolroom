@@ -681,7 +681,107 @@
               <span class="badge badge-xs">{{ selectedEntityTypeLabel }}</span>
             </div>
 
-            <template v-if="showDownstream && selectedEntity.type === 'row'">
+            <template v-if="selectedEntity.type === 'edge'">
+              <div class="field-grid">
+                <label class="field">
+                  <span>长度 mm</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    min="100"
+                    step="50"
+                    :value="Math.round(selectedEntity.length)"
+                    @change="updateEdgeLength"
+                  />
+                </label>
+                <label class="field">
+                  <span>方向 °</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    step="5"
+                    :value="selectedEntity.angle.toFixed(1)"
+                    @change="updateEdgeAngle"
+                  />
+                </label>
+                <label class="field">
+                  <span>墙厚 mm（整层）</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    min="100"
+                    step="10"
+                    :value="activeLevel.wallThickness"
+                    @change="onLevelNumber('wallThickness', $event)"
+                  />
+                </label>
+              </div>
+              <div class="selection-actions">
+                <button class="btn btn-xs" type="button" @click="insertVertexOnSelectedEdge">
+                  中点插顶点
+                </button>
+                <button class="btn btn-xs btn-ghost" type="button" @click="deleteSelectedEdge">
+                  删这条边
+                </button>
+              </div>
+              <p class="rl-hint">
+                改长度/方向时终点沿边移动，相邻边跟着伸缩；在画布上拖动这条边则是整体平移、相邻边角度不变。墙厚是整层属性。
+              </p>
+            </template>
+
+            <template v-else-if="selectedEntity.type === 'vertex'">
+              <div class="field-grid">
+                <label class="field">
+                  <span>X</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.point.x"
+                    @change="updateVertex(selectedEntity.index, 'x', $event)"
+                  />
+                </label>
+                <label class="field">
+                  <span>Y</span>
+                  <input
+                    class="input input-bordered input-xs"
+                    type="number"
+                    :value="selectedEntity.point.y"
+                    @change="updateVertex(selectedEntity.index, 'y', $event)"
+                  />
+                </label>
+                <template v-if="selectedVertexInfo">
+                  <label class="field">
+                    <span>内角 °</span>
+                    <input
+                      class="input input-bordered input-xs"
+                      type="text"
+                      :value="selectedVertexInfo.angle.toFixed(1)"
+                      readonly
+                    />
+                  </label>
+                  <label class="field">
+                    <span>邻边 mm</span>
+                    <input
+                      class="input input-bordered input-xs"
+                      type="text"
+                      :value="`${Math.round(selectedVertexInfo.prevLength)} / ${Math.round(selectedVertexInfo.nextLength)}`"
+                      readonly
+                    />
+                  </label>
+                </template>
+              </div>
+              <div class="selection-actions">
+                <button
+                  class="btn btn-xs btn-ghost"
+                  type="button"
+                  @click="deleteVertex(selectedEntity.index)"
+                >
+                  删这个顶点
+                </button>
+              </div>
+            </template>
+
+            <template v-else-if="showDownstream && selectedEntity.type === 'row'">
               <label class="field">
                 <span>标签</span>
                 <input
@@ -1016,7 +1116,10 @@
               </label>
             </template>
 
-            <div class="selection-actions">
+            <div
+              v-if="selectedEntity.type !== 'edge' && selectedEntity.type !== 'vertex'"
+              class="selection-actions"
+            >
               <template
                 v-if="
                   selectedEntity.type !== 'stair' &&
@@ -1049,6 +1152,10 @@
               v-for="(point, index) in activeLevel.outline"
               :key="`v-${index}`"
               class="vertex-row"
+              :class="{
+                'is-selected': selectedEntity?.type === 'vertex' && selectedEntity.index === index,
+              }"
+              @click="selection = encodeVertex(index)"
             >
               <span class="vertex-name">P{{ index + 1 }}</span>
               <input
@@ -1069,7 +1176,14 @@
             </div>
           </div>
           <div class="edge-list">
-            <span v-for="edge in roomEdges" :key="edge.key">
+            <span
+              v-for="edge in roomEdges"
+              :key="edge.key"
+              :class="{
+                'is-selected': selectedEntity?.type === 'edge' && selectedEntity.index === edge.index,
+              }"
+              @click="selection = encodeEdge(edge.index)"
+            >
               {{ edge.label }} <strong>{{ edge.length }}</strong>
             </span>
           </div>
@@ -1185,6 +1299,13 @@ import {
   type PlacementSize,
 } from './ui/usePlacementPrefs'
 import { useViewPrefs } from './ui/useViewPrefs'
+import {
+  decodeSelection,
+  encodeEdge,
+  encodeVertex,
+  isPartSelection,
+  isPartSelectionInRange,
+} from './model/selection'
 
 const toolConfig = getToolById('room_layout')
 const EMPTY_FINISH: FinishResult = { blockers: [], warnings: [] }
@@ -1328,6 +1449,7 @@ const roomEdges = computed(() => {
     const next = outline[(index + 1) % outline.length]!
     const length = Math.hypot(next.x - point.x, next.y - point.y)
     return {
+      index,
       key: `edge-${index}`,
       label: `P${index + 1}→P${((index + 1) % outline.length) + 1}`,
       length: formatLength(length),
@@ -1349,10 +1471,26 @@ type SelectedEntity =
   | { type: 'guide'; item: GuideItem }
   | { type: 'column'; item: ColumnItem }
   | { type: 'keepout'; item: KeepoutItem }
+  | { type: 'edge'; index: number; length: number; angle: number }
+  | { type: 'vertex'; index: number; point: Point }
 
 const selectedEntity = computed<SelectedEntity | null>(() => {
   const id = selection.value
   if (!id) return null
+  const part = decodeSelection(id)
+  if (part) {
+    const outline = activeLevel.value.outline
+    if (part.kind === 'vertex') {
+      const point = outline[part.index]
+      return point ? { type: 'vertex', index: part.index, point } : null
+    }
+    const start = outline[part.index]
+    const end = outline[(part.index + 1) % outline.length]
+    if (!start || !end) return null
+    const length = Math.hypot(end.x - start.x, end.y - start.y)
+    const angle = ((Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI + 360) % 360
+    return { type: 'edge', index: part.index, length, angle }
+  }
   const equipment = scene.value.equipment.find((item) => item.id === id)
   if (equipment) return { type: 'equipment', item: equipment }
   const row = scene.value.rows.find((item) => item.id === id)
@@ -1376,9 +1514,15 @@ const selectedEntity = computed<SelectedEntity | null>(() => {
   return null
 })
 
+const outlineVertexCount = computed(() => activeLevel.value.outline.length)
+
 const selectedEntityLabel = computed(() => {
   const entity = selectedEntity.value
   if (!entity) return ''
+  if (entity.type === 'vertex') return `P${entity.index + 1}`
+  if (entity.type === 'edge') {
+    return `P${entity.index + 1}→P${((entity.index + 1) % outlineVertexCount.value) + 1}`
+  }
   if (entity.type === 'row') return `${entity.item.label} 列`
   if (entity.type === 'tray') return entity.item.role === 'main' ? '主干走线架' : '分支走线架'
   return entity.item.label
@@ -1387,6 +1531,8 @@ const selectedEntityLabel = computed(() => {
 const selectedEntityTypeLabel = computed(() => {
   const entity = selectedEntity.value
   if (!entity) return ''
+  if (entity.type === 'vertex') return '墙顶点'
+  if (entity.type === 'edge') return '墙边'
   if (entity.type === 'equipment') {
     return (
       {
@@ -1449,6 +1595,10 @@ watch(
   (value) => {
     const id = selection.value
     if (!id) return
+    if (isPartSelection(id)) {
+      if (!isPartSelectionInRange(id, activeLevel.value.outline.length)) selection.value = null
+      return
+    }
     const exists =
       value.equipment.some((item) => item.id === id) ||
       value.rows.some((item) => item.id === id) ||
@@ -2432,9 +2582,100 @@ function snapOpeningToWall(): void {
   notify('已贴到最近的墙边')
 }
 
+/** 选中边的两个端点（世界坐标） */
+function selectedEdgeEnds(): { start: Point; end: Point; index: number } | null {
+  const entity = selectedEntity.value
+  if (!entity || entity.type !== 'edge') return null
+  const outline = activeLevel.value.outline
+  const start = outline[entity.index]
+  const end = outline[(entity.index + 1) % outline.length]
+  if (!start || !end) return null
+  return { start, end, index: entity.index }
+}
+
+/** 改边长：起点不动，终点沿边方向移动；相邻边随之伸缩 */
+function updateEdgeLength(event: Event): void {
+  const ends = selectedEdgeEnds()
+  const value = eventNumber(event)
+  if (!ends || !Number.isFinite(value) || value < 100) return
+  const length = Math.hypot(ends.end.x - ends.start.x, ends.end.y - ends.start.y) || 1
+  const dir = {
+    x: (ends.end.x - ends.start.x) / length,
+    y: (ends.end.y - ends.start.y) / length,
+  }
+  const nextPoint = { x: ends.start.x + dir.x * value, y: ends.start.y + dir.y * value }
+  update((draft) => {
+    patchActiveOutline(draft, (outline) => {
+      outline[(ends.index + 1) % outline.length] = nextPoint
+    })
+  }, '改墙边长度')
+  notify(`P${ends.index + 1}→P${((ends.index + 1) % activeLevel.value.outline.length) + 1} 已改为 ${formatLength(value)}`)
+}
+
+/** 改方向角：绕起点旋转终点，长度不变 */
+function updateEdgeAngle(event: Event): void {
+  const ends = selectedEdgeEnds()
+  const value = eventNumber(event)
+  if (!ends || !Number.isFinite(value)) return
+  const length = Math.hypot(ends.end.x - ends.start.x, ends.end.y - ends.start.y) || 1
+  const rad = (value * Math.PI) / 180
+  const nextPoint = {
+    x: ends.start.x + Math.cos(rad) * length,
+    y: ends.start.y + Math.sin(rad) * length,
+  }
+  update((draft) => {
+    patchActiveOutline(draft, (outline) => {
+      outline[(ends.index + 1) % outline.length] = nextPoint
+    })
+  }, '改墙边方向')
+}
+
+function insertVertexOnSelectedEdge(): void {
+  const ends = selectedEdgeEnds()
+  if (!ends) return
+  insertVertex(ends.index, {
+    x: (ends.start.x + ends.end.x) / 2,
+    y: (ends.start.y + ends.end.y) / 2,
+  })
+}
+
+function deleteSelectedEdge(): void {
+  const ends = selectedEdgeEnds()
+  if (!ends) return
+  deleteVertex((ends.index + 1) % activeLevel.value.outline.length)
+}
+
+/** 选中顶点：内角与两条相邻边长（只读展示） */
+const selectedVertexInfo = computed(() => {
+  const entity = selectedEntity.value
+  if (!entity || entity.type !== 'vertex') return null
+  const outline = activeLevel.value.outline
+  const count = outline.length
+  const prev = outline[(entity.index - 1 + count) % count]
+  const next = outline[(entity.index + 1) % count]
+  if (!prev || !next) return null
+  const v1 = { x: prev.x - entity.point.x, y: prev.y - entity.point.y }
+  const v2 = { x: next.x - entity.point.x, y: next.y - entity.point.y }
+  const l1 = Math.hypot(v1.x, v1.y) || 1
+  const l2 = Math.hypot(v2.x, v2.y) || 1
+  const cos = Math.min(1, Math.max(-1, (v1.x * v2.x + v1.y * v2.y) / (l1 * l2)))
+  return {
+    angle: (Math.acos(cos) * 180) / Math.PI,
+    prevLength: l1,
+    nextLength: l2,
+  }
+})
+
 function deleteSelection(): void {
   const id = selection.value
   if (!id) return
+  const part = decodeSelection(id)
+  if (part) {
+    const count = activeLevel.value.outline.length
+    if (part.kind === 'vertex') deleteVertex(part.index)
+    else deleteVertex((part.index + 1) % count)
+    return
+  }
   if ((doc.value.guides ?? []).some((item) => item.id === id)) {
     update((draft) => {
       draft.guides = (draft.guides ?? []).filter((item) => item.id !== id)
@@ -2707,6 +2948,8 @@ async function onFileChange(event: Event): Promise<void> {
     const parsed: unknown = JSON.parse(text)
     if (importDoc(parsed)) {
       selection.value = null
+      // 换文档是显式时机：重新冻结视图基准并回到适应
+      canvasRef.value?.fit()
       notify('已导入并重算')
     } else {
       notify('导入失败：不是有效的布局 JSON')
@@ -3119,6 +3362,31 @@ async function onFileChange(event: Event): Promise<void> {
   font-size: 0.62rem;
   color: var(--color-base-content);
   opacity: 0.7;
+}
+
+.edge-list span {
+  padding: 0 0.15rem;
+  cursor: pointer;
+  border-radius: 0.15rem;
+}
+
+.edge-list span:hover {
+  background: var(--color-base-200);
+}
+
+.edge-list span.is-selected {
+  color: var(--color-primary-content);
+  background: var(--color-primary);
+  opacity: 1;
+}
+
+.vertex-row {
+  cursor: pointer;
+}
+
+.vertex-row.is-selected {
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  border-radius: 0.2rem;
 }
 
 .selection-head {

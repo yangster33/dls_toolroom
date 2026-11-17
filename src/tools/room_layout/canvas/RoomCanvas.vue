@@ -642,11 +642,11 @@
           class="edge-hit"
         />
         <line
-          v-if="activeEdgeIndex >= 0"
-          :x1="outlineEdges[activeEdgeIndex]?.start.x"
-          :y1="outlineEdges[activeEdgeIndex]?.start.y"
-          :x2="outlineEdges[activeEdgeIndex]?.end.x"
-          :y2="outlineEdges[activeEdgeIndex]?.end.y"
+          v-if="highlightEdgeIndex >= 0"
+          :x1="outlineEdges[highlightEdgeIndex]?.start.x"
+          :y1="outlineEdges[highlightEdgeIndex]?.start.y"
+          :x2="outlineEdges[highlightEdgeIndex]?.end.x"
+          :y2="outlineEdges[highlightEdgeIndex]?.end.y"
           class="edge-active"
           pointer-events="none"
           vector-effect="non-scaling-stroke"
@@ -666,7 +666,11 @@
           :cx="point.x"
           :cy="point.y"
           :r="90"
-          :class="['handle', 'vertex-handle', { 'is-active': activeVertexIndex === index }]"
+          :class="[
+            'handle',
+            'vertex-handle',
+            { 'is-active': activeVertexIndex === index, 'is-selected': selectedVertexIndex === index },
+          ]"
           pointer-events="none"
           vector-effect="non-scaling-stroke"
         />
@@ -733,6 +737,7 @@ import {
 import { snapPoint, type SnapContext, type SnapKind } from '../model/snap'
 import { bboxOfPoints } from '../model/geom'
 import { distanceAlongNormal, edgeFrame, stretchEdge } from '../model/edgeDrag'
+import { decodeSelection, encodeEdge, encodeVertex } from '../model/selection'
 import { DEFAULT_SNAP_GRID, normalizeSnapGrid, renderGridStep } from '../model/grid'
 import {
   directionOf,
@@ -1132,9 +1137,11 @@ const contentOverflow = computed(() => contentOverflows(props.scene.bbox, viewRe
 
 watch(contentOverflow, (value) => emit('overflow', value), { immediate: true })
 
-/* 冻结时机：切楼层、换文档；其余几何变更一律不动视图。 */
+/*
+ * 冻结时机：切楼层，以及父组件在导入/重置后显式调用 fit()。
+ * 不能 watch props.doc 的引用：文档每次编辑都是新对象，那样等于"改一笔就重排视图"。
+ */
 watch(() => props.levelId, () => freezeBase())
-watch(() => props.doc, () => freezeBase())
 
 /** 屏幕尺度：所有"屏幕恒定"的线宽/虚线/命中带都从这里取，见 canvas/screenScale.ts。 */
 const screen = computed(() => {
@@ -1196,6 +1203,17 @@ const outlineEdges = computed(() =>
 const edgeHitWidth = computed(() => screen.value.px(10))
 
 const activeEdgeIndex = computed(() => (drag.value?.type === 'edge' ? drag.value.index : -1))
+
+/** 选中/拖动中的构件（顶点优先），用于高亮 */
+const selectedPart = computed(() => decodeSelection(props.selection))
+const selectedVertexIndex = computed(() => {
+  if (drag.value?.type === 'vertex') return drag.value.index
+  return selectedPart.value?.kind === 'vertex' ? selectedPart.value.index : -1
+})
+const highlightEdgeIndex = computed(() => {
+  if (activeEdgeIndex.value >= 0) return activeEdgeIndex.value
+  return selectedPart.value?.kind === 'edge' ? selectedPart.value.index : -1
+})
 
 /** 拖边的实时结果：ok 才画预览，不 ok 时松手会提示原因 */
 const edgeStretch = computed(() => {
@@ -1944,6 +1962,7 @@ function onPointerDown(event: PointerEvent): void {
     const index = Number(vertex.getAttribute('data-vertex'))
     const point = activeOutline.value[index]
     if (point) {
+      emit('select', encodeVertex(index))
       drag.value = { type: 'vertex', index, current: { ...point } }
       svgRef.value?.setPointerCapture(event.pointerId)
       event.preventDefault()
@@ -1955,6 +1974,7 @@ function onPointerDown(event: PointerEvent): void {
   if (edgeElement && props.tool === 'select' && props.stage === 'room') {
     const index = Number(edgeElement.getAttribute('data-edge'))
     if (Number.isFinite(index)) {
+      emit('select', encodeEdge(index))
       drag.value = { type: 'edge', index, distance: 0 }
       snapMarker.value = null
       svgRef.value?.setPointerCapture(event.pointerId)
@@ -2750,8 +2770,14 @@ defineExpose({ fit, zoomBy })
 }
 
 .vertex-handle:hover,
-.vertex-handle.is-active {
+.vertex-handle.is-active,
+.vertex-handle.is-selected {
   fill: #2563eb;
+}
+
+.vertex-handle.is-selected {
+  stroke: #1d4ed8;
+  stroke-width: 2.4;
 }
 
 .tray-handle {

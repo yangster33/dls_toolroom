@@ -59,7 +59,7 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
   await page.mouse.down()
   await page.mouse.move(handleBox!.x + 36, handleBox!.y + 24, { steps: 4 })
   await expect(page.locator('.preview-outline')).toBeVisible()
-  await expect(page.locator('.dim-text.is-preview').first()).toBeVisible()
+  await expect(page.locator('.dim-text.dim-preview').first()).toBeVisible()
   await page.mouse.up()
   await expect(page.locator('.preview-outline')).toHaveCount(0)
 
@@ -145,6 +145,42 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
   // 墙厚双线 + 提示在画布外
   await expect(page.locator('.room-wall')).toBeVisible()
   await expect(page.locator('.rl-status-hint')).toContainText('门')
+
+  // ---- 墙边：可选中、可拖、可改属性 ----
+  await page.locator('.tool-button').filter({ hasText: /^选择$/ }).click()
+  const v0 = await handleOf(0)
+  const v1 = await handleOf(1)
+  const edgeMid = { x: (v0.x + v1.x) / 2, y: (v0.y + v1.y) / 2 }
+  await page.mouse.click(edgeMid.x, edgeMid.y)
+  await expect(page.locator('.selection-card')).toContainText('墙边')
+  await expect(page.locator('.edge-active')).toHaveCount(1)
+
+  const p1yBefore = Number(await page.locator('.vertex-row input').nth(1).inputValue())
+  const p3Before = await page.locator('.vertex-row input').nth(4).inputValue()
+  const p4Before = await page.locator('.vertex-row input').nth(6).inputValue()
+  await page.mouse.move(edgeMid.x, edgeMid.y)
+  await page.mouse.down()
+  await page.mouse.move(edgeMid.x, edgeMid.y + 28, { steps: 6 })
+  await expect(page.locator('.preview-outline')).toBeVisible()
+  await page.mouse.up()
+  await expect(page.locator('.rl-toast')).toContainText('墙边')
+  const p1yAfter = Number(await page.locator('.vertex-row input').nth(1).inputValue())
+  expect(p1yAfter).not.toBe(p1yBefore)
+  // 相邻竖边只缩短：对侧两个顶点（P3/P4）坐标不变
+  await expect(page.locator('.vertex-row input').nth(4)).toHaveValue(p3Before)
+  await expect(page.locator('.vertex-row input').nth(6)).toHaveValue(p4Before)
+
+  const lengthField = page.locator('.selection-card .field input[type="number"]').first()
+  await lengthField.fill('10000')
+  await lengthField.press('Enter')
+  await expect(page.locator('.rl-toast')).toContainText('已改为')
+
+  // ---- 墙顶点：可选中、可改坐标 ----
+  const v2 = await handleOf(2)
+  await page.mouse.click(v2.x, v2.y)
+  await expect(page.locator('.selection-card')).toContainText('墙顶点')
+  await expect(page.locator('.vertex-handle.is-selected')).toHaveCount(1)
+  await expect(page.locator('.vertex-row.is-selected')).toHaveCount(1)
 
   // 角度标注可开关
   await page.locator('.layer-toggle').filter({ hasText: '角度' }).locator('input').check()
