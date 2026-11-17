@@ -31,6 +31,8 @@ export type ToolMode =
   | 'place-feeder-window'
   | 'draw-tray'
   | 'pan'
+  | 'measure'
+  | 'measure-angle'
 
 export type SupportKind = 'power' | 'battery' | 'ac' | 'feeder'
 export type PlaceKind = 'cabinet' | SupportKind | 'column' | 'keepout'

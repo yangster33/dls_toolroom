@@ -151,6 +151,18 @@ export const TOOL_SPECS: Record<ToolMode, ToolSpec> = {
     hint: '按住拖动画布；空格可临时切换，中键也能拖',
     group: 'view',
   },
+  measure: {
+    key: 'measure',
+    label: '尺子',
+    hint: '单击两点量距离：显示长度与方位角；再点开始新一轮，Esc 清除',
+    group: 'view',
+  },
+  'measure-angle': {
+    key: 'measure-angle',
+    label: '量角器',
+    hint: '依次单击 边 A、顶点、边 C 量夹角；再点开始新一轮，Esc 清除',
+    group: 'view',
+  },
 }
 
 export const TOOL_ORDER: ToolMode[] = [
@@ -173,6 +185,8 @@ export const TOOL_ORDER: ToolMode[] = [
   'place-feeder',
   'draw-tray',
   'pan',
+  'measure',
+  'measure-angle',
 ]
 
 export function toolSpecOf(tool: ToolMode): ToolSpec {

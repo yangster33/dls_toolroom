@@ -97,7 +97,7 @@ const allTools = computed(() => toolsFor(props.tools ?? TOOL_ORDER))
  * 绘制类工具（画墙/合并面/挖洞/柱/禁布/楼梯/门/窗/外墙洞）只在左栏「操作」卡里
  * 出现——工具栏再放一份与左下重复，且把画布挤窄。
  */
-const MODE_KEYS = new Set(['select', 'pan'])
+const MODE_KEYS = new Set(['select', 'pan', 'measure', 'measure-angle'])
 const modeTools = computed(() => allTools.value.filter((item) => MODE_KEYS.has(item.key)))
 
 const grid = computed({

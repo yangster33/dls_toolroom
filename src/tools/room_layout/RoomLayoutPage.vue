@@ -1402,9 +1402,13 @@ const activeOpenings = computed(() =>
   doc.value.openings.filter((opening) => opening.levelId === activeLevelId.value),
 )
 const roomFinish = computed(() => stepSpec('room').finish?.(doc.value) ?? EMPTY_FINISH)
-const allowedTools = computed<ToolMode[] | undefined>(() =>
-  roomOnly.value ? stepSpec('room').tools : undefined,
-)
+/** 模式类工具（选择/手型/尺子/量角器）任何步骤都可用 */
+const MODE_TOOL_KEYS: ToolMode[] = ['select', 'pan', 'measure', 'measure-angle']
+const allowedTools = computed<ToolMode[] | undefined>(() => {
+  if (!roomOnly.value) return undefined
+  const base = stepSpec('room').tools
+  return [...MODE_TOOL_KEYS, ...base.filter((key) => !MODE_TOOL_KEYS.includes(key))]
+})
 const tool = ref<ToolMode>('select')
 const selection = ref<string | null>(null)
 const cursorWorld = ref<Point | null>(null)

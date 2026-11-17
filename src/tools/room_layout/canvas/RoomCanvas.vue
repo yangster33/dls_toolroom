@@ -262,6 +262,47 @@
         </g>
       </g>
 
+      <g v-if="measurePoints.length" id="layer-measure" pointer-events="none">
+        <template v-if="measureGeometry">
+          <line
+            v-for="(ray, index) in measureGeometry.rays"
+            :key="`measure-ray-${index}`"
+            :x1="ray.start.x"
+            :y1="ray.start.y"
+            :x2="ray.end.x"
+            :y2="ray.end.y"
+            class="measure-line"
+            vector-effect="non-scaling-stroke"
+          />
+          <polyline
+            v-if="measureGeometry.arc"
+            :points="pointsAttr(measureGeometry.arc)"
+            fill="none"
+            class="measure-arc"
+            vector-effect="non-scaling-stroke"
+          />
+          <text
+            :x="measureGeometry.labelAt.x"
+            :y="measureGeometry.labelAt.y"
+            class="measure-text"
+            :style="{ fontSize: labelFontSize * 1.15, strokeWidth: labelHaloWidth }"
+            text-anchor="middle"
+            dominant-baseline="middle"
+          >
+            {{ measureGeometry.label }}
+          </text>
+        </template>
+        <circle
+          v-for="(point, index) in measurePoints"
+          :key="`measure-point-${index}`"
+          :cx="point.x"
+          :cy="point.y"
+          :r="screen.px(3.5)"
+          class="measure-point"
+          vector-effect="non-scaling-stroke"
+        />
+      </g>
+
       <g v-if="showAngles" id="layer-angles" pointer-events="none">
         <text
           v-for="item in angleLabels"
@@ -735,6 +776,7 @@ import {
 import { snapPoint, type SnapContext, type SnapKind } from '../model/snap'
 import { bboxOfPoints } from '../model/geom'
 import { distanceAlongNormal, edgeFrame, stretchEdge } from '../model/edgeDrag'
+import { angleMeasure, arcPolyline, bisector, distanceMeasure } from '../model/measure'
 import { decodeSelection, encodeEdge, encodeVertex } from '../model/selection'
 import { DEFAULT_SNAP_GRID, normalizeSnapGrid, renderGridStep } from '../model/grid'
 import {
@@ -1179,6 +1221,61 @@ const gridYs = computed(() => {
 })
 
 const activeVertexIndex = computed(() => (drag.value?.type === 'vertex' ? drag.value.index : -1))
+
+/* ---------------- 尺子 / 量角器 ---------------- */
+
+/** 已点的测量点（世界坐标，会话级，不进文档） */
+const measurePoints = ref<Point[]>([])
+
+const measureLimit = computed(() => (props.tool === 'measure' ? 2 : 3))
+
+const measureResult = computed(() => {
+  const points = measurePoints.value
+  if (props.tool === 'measure' && points.length >= 2) {
+    const [a, b] = points as [Point, Point]
+    return { kind: 'distance' as const, ...distanceMeasure(a, b), points: [a, b] as Point[] }
+  }
+  if (props.tool === 'measure-angle' && points.length >= 3) {
+    const [a, vertex, c] = points as [Point, Point, Point]
+    return { kind: 'angle' as const, ...angleMeasure(a, vertex, c), points: [a, vertex, c] as Point[] }
+  }
+  return null
+})
+
+/** 测量图层几何：射线、弧、文字位置（屏幕尺度） */
+const measureGeometry = computed(() => {
+  const result = measureResult.value
+  if (!result) return null
+  if (result.kind === 'distance') {
+    const [a, b] = result.points as [Point, Point]
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    const length = result.length || 1
+    const normal = { x: -(b.y - a.y) / length, y: (b.x - a.x) / length }
+    return {
+      kind: 'distance' as const,
+      rays: [{ start: a, end: b }],
+      arc: null as Point[] | null,
+      label: `${formatLength(result.length)} · ${result.angle.toFixed(1)}°`,
+      labelAt: { x: mid.x + normal.x * screen.value.px(12), y: mid.y + normal.y * screen.value.px(12) },
+    }
+  }
+  const [a, vertex, c] = result.points as [Point, Point, Point]
+  const radius = screen.value.px(20)
+  const dir = bisector(result.fromDeg, result.toDeg)
+  return {
+    kind: 'angle' as const,
+    rays: [
+      { start: vertex, end: a },
+      { start: vertex, end: c },
+    ],
+    arc: arcPolyline(vertex.x, vertex.y, radius, result.fromDeg, result.toDeg),
+    label: `${result.angle.toFixed(1)}°`,
+    labelAt: {
+      x: vertex.x + dir.x * screen.value.px(30),
+      y: vertex.y + dir.y * screen.value.px(30),
+    },
+  }
+})
 
 /** 房间每条边（起点/终点/序号），供边命中层与拖拽使用 */
 const outlineEdges = computed(() =>
@@ -1951,6 +2048,16 @@ function onPointerDown(event: PointerEvent): void {
   const vertex = element?.closest('[data-vertex]')
   const item = element?.closest('[data-id]')
 
+  if (event.button === 0 && (props.tool === 'measure' || props.tool === 'measure-angle')) {
+    const point = snapAt(worldFromEvent(event), event)
+    const limit = measureLimit.value
+    const next = measurePoints.value.length >= limit ? [] : [...measurePoints.value]
+    next.push(point)
+    measurePoints.value = next
+    event.preventDefault()
+    return
+  }
+
   if (event.button === 1 || props.tool === 'pan') {
     drag.value = {
       type: 'pan',
@@ -2299,6 +2406,7 @@ function onKeyDown(event: KeyboardEvent): void {
     draftTray.value = []
     drag.value = null
     snapMarker.value = null
+    measurePoints.value = []
     return
   }
   if (event.key === 'Enter') {
@@ -2322,6 +2430,7 @@ watch(
     draftOutline.value = []
     draftTray.value = []
     drag.value = null
+    measurePoints.value = []
   },
 )
 
@@ -2418,6 +2527,35 @@ defineExpose({ fit, zoomBy })
 .guide-line.is-selected {
   stroke: #2563eb;
   stroke-width: 2;
+}
+
+.measure-line {
+  stroke: #0f766e;
+  stroke-width: 1;
+  stroke-dasharray: 6 4;
+  opacity: 0.9;
+}
+
+.measure-arc {
+  stroke: #0f766e;
+  stroke-width: 1.2;
+  opacity: 0.95;
+}
+
+.measure-point {
+  fill: #ffffff;
+  stroke: #0f766e;
+  stroke-width: 1.4;
+}
+
+.measure-text {
+  font-weight: 600;
+  fill: #0f766e;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 
 .angle-text {
