@@ -544,6 +544,7 @@
           v-model:ortho-enabled="orthoEnabled"
           v-model:show-angles="show.angles"
           v-model:show-guides="show.guides"
+          v-model:snap-grid="snapGrid"
           :tools="allowedTools"
           :show-advanced-layers="showDownstream"
           @fit="canvasRef?.fit()"
@@ -601,6 +602,7 @@
             :level-id="activeLevelId"
             :placement="activePlacement"
             :snap="snapEnabled"
+            :snap-grid="snapGrid"
             :ortho="orthoEnabled"
             :show-angles="show.angles"
             :show-guides="show.guides"
@@ -646,6 +648,7 @@
           </button>
           <span>工具 {{ activeToolLabel }}</span>
           <span>吸附 {{ snapEnabled ? '开' : '关' }}</span>
+          <span>步长 {{ snapGrid }} mm</span>
           <span>正交 {{ orthoEnabled ? '开' : '关' }}</span>
           <span>建筑 {{ (scene.grossArea / 1e6).toFixed(1) }} m²</span>
           <span>净 {{ (scene.netArea / 1e6).toFixed(1) }} m²</span>
@@ -1180,6 +1183,7 @@ import {
   type PlaceKind,
   type PlacementSize,
 } from './ui/usePlacementPrefs'
+import { useViewPrefs } from './ui/useViewPrefs'
 
 const toolConfig = getToolById('room_layout')
 const EMPTY_FINISH: FinishResult = { blockers: [], warnings: [] }
@@ -1215,6 +1219,9 @@ const {
   setField: setPlaceField,
   reset: resetPlacementFor,
 } = usePlacementPrefs()
+
+/** 吸附网格步长（mm）：与缩放解耦，存本地 */
+const { snapGrid } = useViewPrefs()
 
 const stage = ref<StageKey>('room')
 const activeStep = ref<StepKey>('room')

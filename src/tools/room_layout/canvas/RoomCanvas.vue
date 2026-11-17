@@ -780,6 +780,7 @@ import {
   type WallEdge,
 } from '../model/levels'
 import { snapPoint, type SnapContext, type SnapKind } from '../model/snap'
+import { DEFAULT_SNAP_GRID, normalizeSnapGrid, renderGridStep } from '../model/grid'
 import type { PlacementSize } from '../ui/usePlacementPrefs'
 import { createScreenSpace, screenScaleOf } from './screenScale'
 import { contentBoxOf, contentOverflows, withAspect, type ViewBoxRect } from './viewMath'
@@ -813,6 +814,8 @@ const props = withDefaults(
     showGuides?: boolean
     /** 正交绘制（默认关，按住 Shift 临时自由） */
     ortho?: boolean
+    /** 吸附网格步长（mm），与缩放解耦；缺省 100 */
+    snapGrid?: number
   }>(),
   {
     showRows: true,
@@ -821,8 +824,11 @@ const props = withDefaults(
     showAngles: false,
     showGuides: true,
     ortho: false,
+    snapGrid: DEFAULT_SNAP_GRID,
   },
 )
+
+const snapGrid = computed(() => normalizeSnapGrid(props.snapGrid))
 
 interface OpeningPlacementPayload {
   kind: OpeningKind
@@ -1191,13 +1197,7 @@ const draftLinePoints = computed(() => {
   return [...points, hoverPoint.value]
 })
 
-const gridStep = computed(() => {
-  const width = viewRect.value.w
-  if (width > 40000) return 5000
-  if (width > 18000) return 1000
-  if (width > 8000) return 500
-  return 100
-})
+const gridStep = computed(() => renderGridStep(snapGrid.value, scale.value))
 
 const gridXs = computed(() => {
   const step = gridStep.value
@@ -1691,11 +1691,12 @@ function snapAt(
     snapKind.value = null
     return { x: Math.round(point.x), y: Math.round(point.y) }
   }
-  const radius = Math.max(60, 10 * scale.value)
+  const radius = Math.max(1, screen.value.px(10))
   const result = snapPoint(snapContext(), point, {
     enabled: true,
     radius,
-    gridStep: gridStep.value,
+    // 吸附步长与缩放解耦：始终是用户设定的 snapGrid
+    gridStep: snapGrid.value,
   })
   snapMarker.value = result.snapped ? result.point : null
   snapKind.value = result.snapped ? result.kind : null

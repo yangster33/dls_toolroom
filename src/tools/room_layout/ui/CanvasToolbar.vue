@@ -19,6 +19,17 @@
         <label class="layer-toggle"><input v-model="grid" type="checkbox" />网格</label>
         <label class="layer-toggle"><input v-model="labels" type="checkbox" />标签</label>
         <label class="layer-toggle"><input v-model="snap" type="checkbox" />吸附</label>
+        <label
+          class="layer-toggle layer-toggle-select"
+          title="吸附网格步长（mm），与缩放无关；显示的网格线会自动取 1/2/5/10 倍"
+        >
+          步长
+          <select class="select select-xs grid-select" :value="snapGrid" @change="onSnapGridChange">
+            <option v-for="size in SNAP_GRID_PRESETS" :key="size" :value="size">
+              {{ size }} mm
+            </option>
+          </select>
+        </label>
         <label class="layer-toggle"><input v-model="ortho" type="checkbox" />正交</label>
         <label class="layer-toggle"><input v-model="angles" type="checkbox" />角度</label>
         <label class="layer-toggle"><input v-model="guides" type="checkbox" />辅助线</label>
@@ -45,24 +56,30 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ToolMode } from '../model/types'
+import { DEFAULT_SNAP_GRID, normalizeSnapGrid, SNAP_GRID_PRESETS } from '../model/grid'
 import { TOOL_ORDER, toolsFor } from './toolSpecs'
 
-const props = defineProps<{
-  tool: ToolMode
-  showGrid: boolean
-  showLabels: boolean
-  showTrays: boolean
-  showCables: boolean
-  showDimensions: boolean
-  snapEnabled: boolean
-  orthoEnabled: boolean
-  showAngles: boolean
-  showGuides: boolean
-  /** 只显示当前步骤允许的工具；不传则显示全部。 */
-  tools?: ToolMode[]
-  /** 是否显示走线架/线缆图层开关；房间步骤不需要。 */
-  showAdvancedLayers?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    tool: ToolMode
+    showGrid: boolean
+    showLabels: boolean
+    showTrays: boolean
+    showCables: boolean
+    showDimensions: boolean
+    snapEnabled: boolean
+    orthoEnabled: boolean
+    showAngles: boolean
+    showGuides: boolean
+    /** 只显示当前步骤允许的工具；不传则显示全部。 */
+    tools?: ToolMode[]
+    /** 是否显示走线架/线缆图层开关；房间步骤不需要。 */
+    showAdvancedLayers?: boolean
+    /** 吸附网格步长（mm） */
+    snapGrid?: number
+  }>(),
+  { snapGrid: DEFAULT_SNAP_GRID },
+)
 
 const emit = defineEmits<{
   'update:tool': [tool: ToolMode]
@@ -75,10 +92,15 @@ const emit = defineEmits<{
   'update:orthoEnabled': [value: boolean]
   'update:showAngles': [value: boolean]
   'update:showGuides': [value: boolean]
+  'update:snapGrid': [value: number]
   fit: []
   'zoom-in': []
   'zoom-out': []
 }>()
+
+function onSnapGridChange(event: Event): void {
+  emit('update:snapGrid', normalizeSnapGrid((event.target as HTMLSelectElement).value))
+}
 
 const tools = computed(() => toolsFor(props.tools ?? TOOL_ORDER))
 
@@ -200,6 +222,19 @@ const guides = computed({
   color: var(--color-base-content);
   opacity: 0.75;
   cursor: pointer;
+}
+
+.layer-toggle-select {
+  gap: 0.15rem;
+}
+
+.grid-select {
+  min-height: 0;
+  height: 1.3rem;
+  padding: 0 0.15rem;
+  font-size: 0.62rem;
+  border-radius: 0.2rem;
+  opacity: 1;
 }
 
 .layer-toggle input {
