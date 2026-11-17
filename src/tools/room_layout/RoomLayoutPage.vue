@@ -547,9 +547,6 @@
           v-model:snap-grid="snapGrid"
           :tools="allowedTools"
           :show-advanced-layers="showDownstream"
-          @fit="canvasRef?.fit()"
-          @zoom-in="canvasRef?.zoomBy(1.25)"
-          @zoom-out="canvasRef?.zoomBy(0.8)"
         >
         </CanvasToolbar>
         <div class="rl-canvas-wrap">
@@ -597,6 +594,41 @@
             @delete-selection="deleteSelection"
             @overflow="contentOverflow = $event"
           />
+          <!-- 视图操作：缩放（− / +）与适应分组放在画布左下，不再占工具栏 -->
+          <div class="canvas-view-controls" role="toolbar" aria-label="视图操作">
+            <div class="view-group" role="group" aria-label="缩放">
+              <button
+                class="view-btn"
+                type="button"
+                title="缩小（滚轮向下）"
+                aria-label="缩小"
+                @click="canvasRef?.zoomBy(0.8)"
+              >
+                −
+              </button>
+              <button
+                class="view-btn"
+                type="button"
+                title="放大（滚轮向上）"
+                aria-label="放大"
+                @click="canvasRef?.zoomBy(1.25)"
+              >
+                +
+              </button>
+            </div>
+            <span class="view-divider" aria-hidden="true"></span>
+            <div class="view-group" role="group" aria-label="视图">
+              <button
+                class="view-btn view-btn-wide"
+                type="button"
+                title="适应窗口（快捷键 F）"
+                aria-label="适应窗口"
+                @click="canvasRef?.fit()"
+              >
+                适应
+              </button>
+            </div>
+          </div>
         </div>
         <div class="rl-status" :title="activeToolHint">
           <span class="rl-status-hint">{{ activeToolHint }}</span>
@@ -3103,7 +3135,8 @@ async function onFileChange(event: Event): Promise<void> {
   position: sticky;
   top: 4.5rem;
   align-self: start;
-  height: calc(100dvh - 5.25rem);
+  /* 让工具条 + 画布 + 状态栏整体落在视口里：页头占掉约 13rem */
+  height: clamp(360px, calc(100dvh - 14.5rem), 1000px);
   min-height: 360px;
 }
 
@@ -3277,9 +3310,72 @@ async function onFileChange(event: Event): Promise<void> {
 }
 
 .rl-canvas-wrap {
+  position: relative;
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 220px;
   height: auto;
+}
+
+.rl-canvas-wrap > :first-child {
+  flex: 1;
+  min-height: 0;
+}
+
+/*
+ * 视图控件钉在画布左下：margin-top:auto 推到画布底部，sticky bottom 保证
+ * 画布底部超出视口时贴在可见区域的底部（不用 JS 跟随）。
+ */
+.canvas-view-controls {
+  position: sticky;
+  bottom: 0.4rem;
+  left: 0.5rem;
+  align-self: flex-start;
+  margin-top: auto;
+  z-index: 3;
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+  padding: 0.15rem 0.25rem;
+  background: color-mix(in oklab, var(--color-base-100) 88%, transparent);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.25rem;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
+}
+
+.view-group {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.view-divider {
+  width: 1px;
+  height: 1.1rem;
+  background: var(--color-base-300);
+}
+
+.view-btn {
+  min-width: 1.5rem;
+  padding: 0.05rem 0.3rem;
+  font-size: 0.68rem;
+  line-height: 1.2;
+  color: var(--color-base-content);
+  cursor: pointer;
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.2rem;
+}
+
+.view-btn:hover {
+  color: var(--color-primary-content);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.view-btn-wide {
+  min-width: 2.4rem;
 }
 
 .rl-status {

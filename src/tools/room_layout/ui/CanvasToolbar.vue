@@ -2,7 +2,7 @@
   <div class="canvas-toolbar">
     <div class="tool-group tool-group-tools" role="group" aria-label="画布工具">
       <button
-        v-for="item in tools"
+        v-for="item in drawTools"
         :key="item.key"
         type="button"
         class="tool-button"
@@ -15,6 +15,20 @@
     </div>
 
     <div class="toolbar-options">
+      <div class="tool-group tool-group-modes" role="group" aria-label="模式">
+        <button
+          v-for="item in modeTools"
+          :key="`mode-${item.key}`"
+          type="button"
+          class="tool-button mode-button"
+          :class="{ 'is-active': tool === item.key }"
+          :title="item.hint"
+          @click="emit('update:tool', item.key)"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+
       <div class="tool-group tool-group-options">
         <label class="layer-toggle"><input v-model="grid" type="checkbox" />网格</label>
         <label class="layer-toggle"><input v-model="labels" type="checkbox" />标签</label>
@@ -41,14 +55,6 @@
       </div>
 
       <slot name="actions" />
-
-      <div class="tool-group">
-        <button type="button" class="tool-button" title="缩小" @click="emit('zoom-out')">−</button>
-        <button type="button" class="tool-button" title="放大" @click="emit('zoom-in')">+</button>
-        <button type="button" class="tool-button" title="适应窗口" @click="emit('fit')">
-          适应
-        </button>
-      </div>
     </div>
   </div>
 </template>
@@ -93,16 +99,17 @@ const emit = defineEmits<{
   'update:showAngles': [value: boolean]
   'update:showGuides': [value: boolean]
   'update:snapGrid': [value: number]
-  fit: []
-  'zoom-in': []
-  'zoom-out': []
 }>()
 
 function onSnapGridChange(event: Event): void {
   emit('update:snapGrid', normalizeSnapGrid((event.target as HTMLSelectElement).value))
 }
 
-const tools = computed(() => toolsFor(props.tools ?? TOOL_ORDER))
+const allTools = computed(() => toolsFor(props.tools ?? TOOL_ORDER))
+/** 模式类工具（选择/手型）下沉到第二排，第一排只留绘制工具 */
+const MODE_KEYS = new Set(['select', 'pan'])
+const modeTools = computed(() => allTools.value.filter((item) => MODE_KEYS.has(item.key)))
+const drawTools = computed(() => allTools.value.filter((item) => !MODE_KEYS.has(item.key)))
 
 const grid = computed({
   get: () => props.showGrid,
@@ -173,6 +180,18 @@ const guides = computed({
 .tool-group-tools {
   gap: 3px;
   padding-bottom: 1px;
+}
+
+/* 模式组（选择/手型）放在第二排最前，与图层开关之间加一条分隔 */
+.tool-group-modes {
+  flex: 0 0 auto;
+  gap: 3px;
+  padding-right: 0.35rem;
+  border-right: 1px solid var(--color-base-300);
+}
+
+.mode-button {
+  min-width: 2.6rem;
 }
 
 .tool-group-options {
