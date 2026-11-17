@@ -245,21 +245,26 @@
           />
           <line
             :x1="scaleBar.x1"
-            :y1="scaleBar.y1 - 80"
+            :y1="scaleBar.y1 - scaleBar.tickHalf"
             :x2="scaleBar.x1"
-            :y2="scaleBar.y1 + 80"
+            :y2="scaleBar.y1 + scaleBar.tickHalf"
             class="scale-line"
             vector-effect="non-scaling-stroke"
           />
           <line
             :x1="scaleBar.x2"
-            :y1="scaleBar.y1 - 80"
+            :y1="scaleBar.y1 - scaleBar.tickHalf"
             :x2="scaleBar.x2"
-            :y2="scaleBar.y1 + 80"
+            :y2="scaleBar.y1 + scaleBar.tickHalf"
             class="scale-line"
             vector-effect="non-scaling-stroke"
           />
-          <text :x="scaleBar.x1" :y="scaleBar.y1 - 130" class="dim-text is-scale">
+          <text
+            :x="scaleBar.x1"
+            :y="scaleBar.y1 - scaleBar.labelGap"
+            class="dim-text is-scale"
+            :style="{ fontSize: labelFontSize, strokeWidth: labelHaloWidth }"
+          >
             {{ scaleBar.label }}
           </text>
         </g>
@@ -1293,8 +1298,17 @@ const scaleBar = computed(() => {
     Math.abs(candidate - target) < Math.abs(best - target) ? candidate : best,
   )
   const x1 = rect.x + rect.w * 0.03
-  const y1 = rect.y + rect.h * 0.95
-  return { x1, y1, x2: x1 + length, label: formatLength(length) }
+  // 略微上移：左下角让位给 HTML 视图控件
+  const y1 = rect.y + rect.h * 0.9
+  return {
+    x1,
+    y1,
+    x2: x1 + length,
+    // 刻度半长与文字偏移按屏幕像素换算，缩放视图时比例尺不跟着变形
+    tickHalf: screen.value.px(4),
+    labelGap: screen.value.px(9),
+    label: formatLength(length),
+  }
 })
 
 const draftSegment = computed(() => {
