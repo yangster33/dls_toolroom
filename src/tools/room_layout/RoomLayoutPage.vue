@@ -3135,8 +3135,11 @@ async function onFileChange(event: Event): Promise<void> {
   position: sticky;
   top: 4.5rem;
   align-self: start;
-  /* 让工具条 + 画布 + 状态栏整体落在视口里：页头占掉约 13rem */
-  height: clamp(360px, calc(100dvh - 14.5rem), 1000px);
+  /*
+   * 占满视口：sticky 吸顶后（top 4.5rem）画布底部正好落在视口底部，
+   * 状态栏贴在下方。不要再用"页头占高"去削画布——那样滚到工作台也长不高。
+   */
+  height: calc(100dvh - 5.25rem);
   min-height: 360px;
 }
 
