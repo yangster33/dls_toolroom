@@ -237,12 +237,24 @@ const guides = computed({
 }
 
 .grid-select {
+  /* 自定义箭头：原生箭头会压住 "100 mm" 的文字 */
+  min-width: 4.2rem;
   min-height: 0;
   height: 1.3rem;
-  padding: 0 0.15rem;
+  padding: 0 1.05rem 0 0.25rem;
   font-size: 0.62rem;
   border-radius: 0.2rem;
   opacity: 1;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z' fill='%2364748b'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.3rem center;
+  background-size: 0.5rem 0.3rem;
+}
+
+.grid-select:focus {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
 }
 
 .layer-toggle input {
