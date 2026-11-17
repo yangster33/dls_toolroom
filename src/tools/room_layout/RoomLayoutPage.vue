@@ -551,44 +551,6 @@
           @zoom-in="canvasRef?.zoomBy(1.25)"
           @zoom-out="canvasRef?.zoomBy(0.8)"
         >
-          <template v-if="activeStep === 'room'" #actions>
-            <details ref="previewMenuRef" class="preview-menu">
-              <summary class="tool-button">操作 ▾</summary>
-              <div class="preview-menu-list" @mousedown.prevent @click="closePreviewMenu">
-                <button class="btn btn-xs" type="button" :disabled="!canUndo" @click="doUndo">
-                  撤销
-                </button>
-                <button class="btn btn-xs" type="button" :disabled="!canRedo" @click="doRedo">
-                  重做
-                </button>
-                <button
-                  class="btn btn-xs"
-                  type="button"
-                  :disabled="doc.levels.length >= 2"
-                  @click="addLevel"
-                >
-                  + 加层
-                </button>
-                <button
-                  v-if="doc.levels.length >= 2"
-                  class="btn btn-xs"
-                  type="button"
-                  @click="copyLevelOutline"
-                >
-                  复制 1F 轮廓
-                </button>
-                <button class="btn btn-xs" type="button" @click="setRectPreset">
-                  矩形预设
-                </button>
-                <button class="btn btn-xs btn-ghost" type="button" @click="clearRoomExtras">
-                  清空门窗/楼梯
-                </button>
-                <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
-                  清空柱/禁布
-                </button>
-              </div>
-            </details>
-          </template>
         </CanvasToolbar>
         <div class="rl-canvas-wrap">
           <RoomCanvas
@@ -1379,12 +1341,6 @@ const orthoEnabled = ref(false)
 const canvasRef = ref<{ fit: () => void; zoomBy: (factor: number) => void } | null>(null)
 /** 画布内容是否越出视口（只在状态栏提示，不自动跟随） */
 const contentOverflow = ref(false)
-const previewMenuRef = ref<HTMLDetailsElement | null>(null)
-
-function closePreviewMenu(): void {
-  if (previewMenuRef.value) previewMenuRef.value.open = false
-}
-
 /* 预览跟随：页面正常滚动，滚过网格顶部后把预览固定到头部下方（占位不塌陷） */
 const fileInput = ref<HTMLInputElement | null>(null)
 const toast = ref('')
@@ -3094,43 +3050,6 @@ async function onFileChange(event: Event): Promise<void> {
   align-self: start;
   height: calc(100dvh - 5.25rem);
   min-height: 360px;
-}
-
-.preview-menu {
-  position: relative;
-  flex: 0 0 auto;
-}
-
-.preview-menu > summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-.preview-menu > summary::-webkit-details-marker {
-  display: none;
-}
-
-.preview-menu-list {
-  position: absolute;
-  top: calc(100% + 2px);
-  right: 0;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 130px;
-  padding: 0.3rem;
-  background: var(--color-base-100);
-  border: 1px solid var(--color-base-300);
-  border-radius: 0.3rem;
-  box-shadow: 0 8px 20px color-mix(in oklab, #000 16%, transparent);
-}
-
-.preview-menu-list .btn {
-  justify-content: flex-start;
-  padding: 0.14rem 0.4rem;
-  font-size: 0.64rem;
-  text-align: left;
 }
 
 .selection-card {

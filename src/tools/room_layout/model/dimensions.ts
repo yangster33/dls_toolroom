@@ -55,10 +55,6 @@ export interface LinearDimensionSpec {
 
 const EPS = 1e-9
 
-function lengthOf(vector: Point): number {
-  return Math.hypot(vector.x, vector.y)
-}
-
 /** 线段的单位方向；零长度退化为 +X。 */
 export function directionOf(start: Point, end: Point): Point {
   const dx = end.x - start.x
