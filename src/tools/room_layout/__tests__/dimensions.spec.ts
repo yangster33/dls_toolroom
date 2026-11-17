@@ -66,9 +66,9 @@ describe('标注基本图元', () => {
     expect(second!.points[1]!.x).toBeLessThan(1000)
   })
 
-  it('竖直尺寸线文字旋转被翻正到可读区间', () => {
-    const dim = linearDimension({
-      key: 'd',
+  it('竖直尺寸线文字统一为逆时针 90°（-90）', () => {
+    const down = linearDimension({
+      key: 'down',
       start: P(0, 0),
       end: P(0, 4000),
       offset: 300,
@@ -76,10 +76,17 @@ describe('标注基本图元', () => {
       textGap: 100,
       toward: P(1000, 2000),
     })
-    // 原始角 90°，翻正后仍在 -90~90
-    expect(dim.text.angle).toBeGreaterThanOrEqual(-90)
-    expect(dim.text.angle).toBeLessThanOrEqual(90)
-    expect(dim.text.angle).toBeCloseTo(90)
+    const up = linearDimension({
+      key: 'up',
+      start: P(0, 4000),
+      end: P(0, 0),
+      offset: 300,
+      label: '',
+      textGap: 100,
+      toward: P(1000, 2000),
+    })
+    expect(down.text.angle).toBeCloseTo(-90)
+    expect(up.text.angle).toBeCloseTo(-90)
   })
 
   it('offset 与 beyond 都为 0 时不画延长线', () => {
@@ -113,6 +120,18 @@ describe('方向与角度工具', () => {
   it('角度翻正：-170° → 10°，200° → 20°', () => {
     expect(readableAngle(-170)).toBeCloseTo(10)
     expect(readableAngle(200)).toBeCloseTo(20)
-    expect(readableAngle(90)).toBeCloseTo(90)
+  })
+
+  it('±90° 一律落到 -90°（逆时针），其余保持在 [-90, 90)', () => {
+    expect(readableAngle(90)).toBeCloseTo(-90)
+    expect(readableAngle(-90)).toBeCloseTo(-90)
+    expect(readableAngle(89.9)).toBeCloseTo(89.9)
+    expect(readableAngle(90.1)).toBeCloseTo(-89.9)
+    expect(readableAngle(270)).toBeCloseTo(-90)
+    for (const angle of [-180, -91, -89, 0, 45, 89, 91, 179, 359]) {
+      const value = readableAngle(angle)
+      expect(value).toBeGreaterThanOrEqual(-90)
+      expect(value).toBeLessThan(90)
+    }
   })
 })

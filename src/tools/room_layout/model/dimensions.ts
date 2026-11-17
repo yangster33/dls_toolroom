@@ -70,12 +70,15 @@ export function perpendicular(direction: Point): Point {
 }
 
 /**
- * 文字旋转角压到 -90°~90°（正向可读），避免倒字。
- * 标注与角度标注共用同一口径。
+ * 文字旋转角压到 `[-90, 90)`（正向可读），避免倒字。
+ *
+ * 区间取左闭右开是刻意的：竖直方向（±90°）**统一落到 -90°**，即逆时针 90°。
+ * 否则同一条竖墙，画在朝下方向时文字顺时针、朝上时逆时针，看起来"一会儿
+ * 正一会儿反"。标注与角度标注共用同一口径。
  */
 export function readableAngle(angle: number): number {
   let value = angle
-  while (value > 90) value -= 180
+  while (value >= 90) value -= 180
   while (value < -90) value += 180
   return value
 }
