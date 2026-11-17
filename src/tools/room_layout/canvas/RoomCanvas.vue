@@ -764,11 +764,12 @@
           vector-effect="non-scaling-stroke"
         />
         <text
-          v-if="draftSegment"
+          v-if="draftSegment && showDimensions"
           :x="draftSegment.text.x"
           :y="draftSegment.text.y"
           :transform="draftSegment.transform"
           class="dim-text live"
+          :style="{ fontSize: labelFontSize, strokeWidth: labelHaloWidth }"
           text-anchor="middle"
           dominant-baseline="middle"
         >
@@ -1482,25 +1483,31 @@ function onNorthPick(): void {
 }
 
 const draftSegment = computed(() => {
-  // 画墙 / 合并面 / 挖洞都按多边形绘制：闭合前要能看到当前段长度与角度
-  if (!isPolygonTool.value) return null
-  const last = draftOutline.value[draftOutline.value.length - 1]
-  if (!last || !hoverPoint.value) return null
-  const dx = hoverPoint.value.x - last.x
-  const dy = hoverPoint.value.y - last.y
+  // 画墙 / 合并面 / 挖洞按多边形绘制；辅助线是两点线段，也同样给实时读数
+  const isGuide = props.tool === 'draw-guide'
+  if (!isPolygonTool.value && !isGuide) return null
+  const anchor = isGuide
+    ? draftTray.value[draftTray.value.length - 1]
+    : draftOutline.value[draftOutline.value.length - 1]
+  if (!anchor || !hoverPoint.value) return null
+  const dx = hoverPoint.value.x - anchor.x
+  const dy = hoverPoint.value.y - anchor.y
   const length = Math.hypot(dx, dy)
   if (length < 1) return null
-  const mid = { x: (last.x + hoverPoint.value.x) / 2, y: (last.y + hoverPoint.value.y) / 2 }
+  const mid = { x: (anchor.x + hoverPoint.value.x) / 2, y: (anchor.y + hoverPoint.value.y) / 2 }
   const nx = dy / length
   const ny = -dx / length
-  const text = { x: mid.x + nx * 260, y: mid.y + ny * 260 }
-  let angle = (Math.atan2(dy, dx) * 180) / Math.PI
-  if (angle > 90 || angle < -90) angle += 180
+  const gap = screen.value.px(11)
+  const text = { x: mid.x + nx * gap, y: mid.y + ny * gap }
+  const raw = (Math.atan2(dy, dx) * 180) / Math.PI
+  const readable = ((raw % 360) + 360) % 360
+  let rotate = raw
+  if (rotate > 90 || rotate < -90) rotate += 180
   return {
     text,
-    transform: `rotate(${angle.toFixed(1)} ${text.x} ${text.y})`,
+    transform: `rotate(${rotate.toFixed(1)} ${text.x} ${text.y})`,
     label: formatLength(length),
-    angle: `${Math.abs(Math.round((Math.atan2(dy, dx) * 180) / Math.PI))}°`,
+    angle: `${readable.toFixed(1)}°`,
   }
 })
 
