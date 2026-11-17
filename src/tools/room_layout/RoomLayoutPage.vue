@@ -666,12 +666,8 @@
         </div>
       </main>
 
-      <aside ref="rightRef" class="rl-right">
-        <div
-          class="rl-right-inner"
-          :class="{ 'is-docked-out': rightPanelHidden }"
-          :style="rightPanelStyle"
-        >
+      <aside class="rl-right">
+        <div class="rl-right-inner">
           <section class="rl-card selection-card">
           <h2 class="rl-card-title">选中项</h2>
           <template v-if="selectedEntity">
@@ -1380,16 +1376,9 @@ const canvasRef = ref<{ fit: () => void; zoomBy: (factor: number) => void } | nu
 /** 画布内容是否越出视口（只在状态栏提示，不自动跟随） */
 const contentOverflow = ref(false)
 /**
- * 右侧栏固定定位。
- *
- * 只靠 `position: sticky` 不够：右栏是 grid item，粘附行程被 grid 行高限制，
- * 页面滚过工作台后"选中项"仍会跟着走（实测滚到底 top 变负）。这里实测一次
- * 右栏在文档中的位置，把内层改成 fixed，滚动时完全不动。
+ * 右栏与左栏同构：普通流 + 内部卡片顺序排布，随页面一起滚动。
+ * （曾尝试 fixed 固定，会和左栏、图签打架；按反馈回到与左栏一致。）
  */
-const rightRef = ref<HTMLElement | null>(null)
-const rightPanelStyle = ref<Record<string, string>>({})
-/** 工作台滚出视口后隐藏固定层，别压住底部图签 */
-const rightPanelHidden = ref(false)
 /* 预览跟随：页面正常滚动，滚过网格顶部后把预览固定到头部下方（占位不塌陷） */
 const fileInput = ref<HTMLInputElement | null>(null)
 const toast = ref('')
@@ -1621,8 +1610,6 @@ onBeforeUnmount(() => {
   if (toastTimer) clearTimeout(toastTimer)
   window.removeEventListener('keydown', onGlobalKeyDown)
   window.removeEventListener('keyup', onGlobalKeyUp)
-  window.removeEventListener('resize', measureRightPanel)
-  window.removeEventListener('scroll', syncRightPanel)
 })
 
 watch(historyVersion, () => {
@@ -1671,45 +1658,10 @@ function onGlobalKeyUp(event: KeyboardEvent): void {
   spacePrevTool.value = null
 }
 
-const rightPanelTop = ref(0)
-
-/** 量一次固定位置（挂载与窗口尺寸变化时） */
-function measureRightPanel(): void {
-  const el = rightRef.value
-  if (!el) return
-  const rect = el.getBoundingClientRect()
-  if (rect.width < 40) return
-  rightPanelTop.value = rect.top + window.scrollY
-  rightPanelStyle.value = {
-    top: `${Math.round(rightPanelTop.value)}px`,
-    right: `${Math.round(Math.max(8, window.innerWidth - rect.right))}px`,
-    width: `${Math.round(rect.width)}px`,
-  }
-  syncRightPanel()
-}
-
-/** 滚动时只调高度与显隐：不改变固定位置 */
-function syncRightPanel(): void {
-  const el = rightRef.value
-  const grid = el?.closest('.rl-grid') as HTMLElement | null
-  if (!el || !grid) return
-  const top = rightPanelTop.value
-  const gridBottom = grid.getBoundingClientRect().bottom
-  const viewportLimit = window.innerHeight - top - 16
-  const gridLimit = gridBottom - top
-  rightPanelHidden.value = gridLimit < 200
-  rightPanelStyle.value = {
-    ...rightPanelStyle.value,
-    maxHeight: `${Math.round(Math.max(220, Math.min(viewportLimit, gridLimit)))}px`,
-  }
-}
-
 onMounted(() => {
   window.addEventListener('keydown', onGlobalKeyDown)
   window.addEventListener('keyup', onGlobalKeyUp)
-  window.addEventListener('resize', measureRightPanel)
-  window.addEventListener('scroll', syncRightPanel, { passive: true })
-  measureRightPanel()
+
 })
 
 function doUndo(): void {
@@ -3143,44 +3095,13 @@ async function onFileChange(event: Event): Promise<void> {
   min-height: 360px;
 }
 
-/*
- * 右栏占位 + 内层固定：占位保持 grid 列宽，内层 fixed 后完全不受页面滚动影响。
- * 位置由 syncRightPanel() 实测一次写入（top/right/width/max-height）。
- */
-.rl-right {
-  position: relative;
-  min-height: 1px;
-}
-
+/* 右栏与左栏同构：普通流，随页面滚动 */
 .rl-right-inner {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  padding-right: 0.15rem;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  z-index: 3;
-}
-
-.rl-right-inner[style] {
-  position: fixed;
-}
-
-.rl-right-inner.is-docked-out {
-  visibility: hidden;
+  display: contents;
 }
 
 .selection-card {
   position: static;
-}
-
-/* 窄屏回退：固定层会压住画布，改回普通流 */
-@media (max-width: 1180px) {
-  .rl-right-inner[style] {
-    position: static;
-    width: auto !important;
-    max-height: none !important;
-  }
 }
 
 .rl-card {
