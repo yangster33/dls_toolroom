@@ -674,6 +674,7 @@
           fill="none"
           class="preview-tray-line"
           :style="{ strokeDasharray: dash(10, 6) }"
+          vector-effect="non-scaling-stroke"
         />
         <text
           :x="previewTrayPoints[previewTrayPoints.length - 1]!.x"
@@ -780,6 +781,7 @@ import {
 } from '../model/levels'
 import { snapPoint, type SnapContext, type SnapKind } from '../model/snap'
 import type { PlacementSize } from '../ui/usePlacementPrefs'
+import { createScreenSpace, screenScaleOf } from './screenScale'
 import { useViewport } from './useViewport'
 
 const props = withDefaults(
@@ -1152,11 +1154,16 @@ const viewport = useViewport(() => baseView.value)
 const { panX, panY } = viewport
 const viewRect = viewport.viewRect
 
-const scale = computed(() => viewRect.value.w / Math.max(1, canvasSize.value.w))
+/** 屏幕尺度：所有"屏幕恒定"的线宽/虚线/命中带都从这里取，见 canvas/screenScale.ts。 */
+const screen = computed(() => {
+  const { scale: next, canvasMeasured } = screenScaleOf(viewRect.value.w, canvasSize.value.w)
+  return createScreenSpace(next, canvasMeasured)
+})
+const scale = computed(() => screen.value.scale)
 const wallBandVisible = computed(
   () =>
     levelWallThickness.value > 0 &&
-    levelWallThickness.value * scale.value >= 2 &&
+    levelWallThickness.value * scale.value >= 1.2 &&
     props.scene.wallOutline.length >= 3,
 )
 
@@ -1453,9 +1460,15 @@ const ghostRectTransform = computed(() => {
   return `rotate(${ghost.rotation} ${cx} ${cy})`
 })
 
+/**
+ * 屏幕恒定虚线（单位：屏幕像素）。
+ *
+ * 只给带 `vector-effect="non-scaling-stroke"` 的元素用：这类元素的
+ * `stroke-dasharray` 由浏览器按屏幕像素解释，因此这里**不能**再乘 scale，
+ * 否则会得到反向补偿（缩小视图虚线变长直至整条实线、放大变成点线）。
+ */
 function dash(visible: number, gap: number): string {
-  const factor = Math.max(1e-6, scale.value)
-  return `${visible * factor} ${gap * factor}`
+  return screen.value.dash(visible, gap)
 }
 
 function formatMm(value: number): string {
@@ -2378,7 +2391,8 @@ defineExpose({ fit, zoomBy })
 
 .opening-feeder-window .opening-marker {
   stroke: #b91c1c;
-  stroke-dasharray: 60 40;
+  /* 屏幕恒定：60/40 在这个语境下是一整段长划线，读不出"洞"的虚线语义 */
+  stroke-dasharray: 8 5;
 }
 
 .opening.is-selected .opening-marker {
@@ -2525,7 +2539,8 @@ defineExpose({ fit, zoomBy })
 
 .preview-tray-line {
   stroke: #2563eb;
-  stroke-width: 120;
+  /* 屏幕恒定：该元素带 non-scaling-stroke，宽度按屏幕像素而不是世界单位 */
+  stroke-width: 2.5;
   stroke-dasharray: 10 6;
 }
 
