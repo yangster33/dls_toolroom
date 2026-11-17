@@ -1,5 +1,9 @@
 <template>
-  <g :transform="`translate(${point.x} ${point.y}) rotate(${angle})`">
+  <!--
+    sign 把局部 +y 对齐到"朝外"：墙边的 angle 取决于顶点顺序（底墙是 180°），
+    只 rotate 的话局部 +y 会指向房内，门窗面板就画到墙外面去了。
+  -->
+  <g :transform="`translate(${point.x} ${point.y}) rotate(${angle}) scale(1 ${sign})`">
     <rect
       :x="symbol.panel.x"
       :y="symbol.panel.y"
@@ -51,12 +55,14 @@ const props = withDefaults(
     thickness: number
     swing?: OpeningSwing
     side?: OpeningSide
+    /** 洞口法向与"朝外"的极性（openingFrame 的 sign），默认 1 */
+    sign?: number
     /** 拖动/放置预览：蓝虚线 */
     preview?: boolean
     invalid?: boolean
     selected?: boolean
   }>(),
-  { preview: false, invalid: false, selected: false },
+  { preview: false, invalid: false, selected: false, sign: 1 },
 )
 
 const symbol = computed(() =>

@@ -189,6 +189,7 @@
             :thickness="openingThickness"
             :swing="opening.swing"
             :side="opening.side"
+            :sign="openingFrame(opening.point, opening.angle).sign"
             :selected="opening.id === selection"
           />
           <circle :cx="opening.point.x" :cy="opening.point.y" r="160" class="opening-hit" />
@@ -629,6 +630,7 @@
           :thickness="openingThickness"
           :swing="openingPreview.swing"
           :side="openingPreview.side"
+          :sign="openingFrame(openingPreview.point, openingPreview.angle).sign"
           preview
           :invalid="!openingPreview.valid"
         />
@@ -1032,9 +1034,11 @@ function openingFrame(point: Point, angle: number): {
 function openingCutoutPoints(opening: { point: Point; angle: number; width: number }): string {
   const { dir, normal, sign } = openingFrame(opening.point, opening.angle)
   const outwardNorm = { x: normal.x * sign, y: normal.y * sign }
-  const halfW = opening.width / 2 + 20
-  const inner = -60
-  const outer = openingThickness.value + 60
+  // 与 OpeningSymbol 的洞口面板同尺寸：沿墙 ±洞宽/2、法向 [0, 墙厚]。
+  // 早先两侧各留 20/60 mm 余量，墙洞里会浮着一个小矩形，看着像没嵌进墙。
+  const halfW = opening.width / 2
+  const inner = 0
+  const outer = openingThickness.value
   const corners: Array<[number, number]> = [
     [-halfW, inner],
     [halfW, inner],
