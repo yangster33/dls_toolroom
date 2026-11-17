@@ -1,19 +1,5 @@
 <template>
   <div class="canvas-toolbar">
-    <div class="tool-group tool-group-tools" role="group" aria-label="画布工具">
-      <button
-        v-for="item in drawTools"
-        :key="item.key"
-        type="button"
-        class="tool-button"
-        :class="{ 'is-active': tool === item.key }"
-        :title="item.hint"
-        @click="emit('update:tool', item.key)"
-      >
-        {{ item.label }}
-      </button>
-    </div>
-
     <div class="toolbar-options">
       <div class="tool-group tool-group-modes" role="group" aria-label="模式">
         <button
@@ -106,10 +92,13 @@ function onSnapGridChange(event: Event): void {
 }
 
 const allTools = computed(() => toolsFor(props.tools ?? TOOL_ORDER))
-/** 模式类工具（选择/手型）下沉到第二排，第一排只留绘制工具 */
+/**
+ * 只保留模式类工具（选择/手型）。
+ * 绘制类工具（画墙/合并面/挖洞/柱/禁布/楼梯/门/窗/外墙洞）只在左栏「操作」卡里
+ * 出现——工具栏再放一份与左下重复，且把画布挤窄。
+ */
 const MODE_KEYS = new Set(['select', 'pan'])
 const modeTools = computed(() => allTools.value.filter((item) => MODE_KEYS.has(item.key)))
-const drawTools = computed(() => allTools.value.filter((item) => !MODE_KEYS.has(item.key)))
 
 const grid = computed({
   get: () => props.showGrid,
@@ -182,7 +171,7 @@ const guides = computed({
   padding-bottom: 1px;
 }
 
-/* 模式组（选择/手型）放在第二排最前，与图层开关之间加一条分隔 */
+/* 模式组（选择/手型）：工具栏现在只剩这一行，与图层开关之间保留分隔 */
 .tool-group-modes {
   flex: 0 0 auto;
   gap: 3px;

@@ -15,25 +15,25 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
   // 下游的模式、生成、目标、配套/机柜/走线工具都不应出现
   await expect(page.getByRole('button', { name: '手动生成' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '生成全部' })).toHaveCount(0)
-  await expect(page.locator('.tool-button').filter({ hasText: /^机柜$/ })).toHaveCount(0)
-  await expect(page.locator('.tool-button').filter({ hasText: /^电源$/ })).toHaveCount(0)
-  await expect(page.locator('.tool-button').filter({ hasText: /^走线$/ })).toHaveCount(0)
+  await expect(page.locator('.stage-actions .btn').filter({ hasText: /^机柜$/ })).toHaveCount(0)
+  await expect(page.locator('.stage-actions .btn').filter({ hasText: /^电源$/ })).toHaveCount(0)
+  await expect(page.locator('.stage-actions .btn').filter({ hasText: /^走线$/ })).toHaveCount(0)
 
   // 第 1 步工具仍在
-  await expect(page.locator('.tool-button').filter({ hasText: /^画墙$/ })).toBeVisible()
-  await expect(page.locator('.tool-button').filter({ hasText: /^柱$/ })).toBeVisible()
-  await expect(page.locator('.tool-button').filter({ hasText: /^禁布$/ })).toBeVisible()
+  await expect(page.locator('.stage-actions .btn').filter({ hasText: /^画墙$/ })).toBeVisible()
+  await expect(page.locator('.stage-actions .btn').filter({ hasText: /^加柱$/ })).toBeVisible()
+  await expect(page.locator('.stage-actions .btn').filter({ hasText: /^加禁布$/ })).toBeVisible()
   await expect(page.locator('.tool-button').filter({ hasText: /^手型$/ })).toBeVisible()
 
   // 操作卡按钮体现当前工具，并露出放置参数
   await page.getByRole('button', { name: '加柱', exact: true }).click()
   await expect(page.locator('.stage-actions .btn.is-active')).toContainText('加柱')
-  await expect(page.locator('.tool-button.is-active').filter({ hasText: /^柱$/ })).toHaveCount(1)
+  await expect(page.locator('.stage-actions .btn.is-active').filter({ hasText: /^加柱$/ })).toHaveCount(1)
   await expect(page.locator('.place-panel')).toBeVisible()
 
   // 画一个房间，验证顶点与拖拽预览仍工作
   await page
-    .locator('.tool-button')
+    .locator('.stage-actions .btn')
     .filter({ hasText: /^画墙$/ })
     .click()
   const pinPreview = async () => {
@@ -94,7 +94,7 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
 
   // 在 2F 放一部楼梯：起止层应为 2F → 1F，两端楼层都能看到
   await page
-    .locator('.tool-button')
+    .locator('.stage-actions .btn')
     .filter({ hasText: /^楼梯$/ })
     .click()
   const stairPoint = await at(0.52, 0.5)
@@ -114,7 +114,7 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
 
   // 房间正中放门无效，贴墙才有效
   await page
-    .locator('.tool-button')
+    .locator('.stage-actions .btn')
     .filter({ hasText: /^门$/ })
     .click()
   const centerPoint = await at(0.5, 0.5)
@@ -189,7 +189,7 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
 
   // 辅助线：两点成线
   await page
-    .locator('.tool-button')
+    .locator('.stage-actions .btn')
     .filter({ hasText: /^辅助线$/ })
     .click()
   const cutStart = await at(0.45, 0.4)
@@ -200,7 +200,7 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
 
   // 挖洞：在房间内画一个小面
   await page
-    .locator('.tool-button')
+    .locator('.stage-actions .btn')
     .filter({ hasText: /^挖洞$/ })
     .click()
   const hole = [
@@ -216,7 +216,7 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
 
   // 合并面：向右扩一块
   await page
-    .locator('.tool-button')
+    .locator('.stage-actions .btn')
     .filter({ hasText: /^合并面$/ })
     .click()
   const merge = [
@@ -248,5 +248,8 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
   await expect(page.locator('.step-item').nth(1)).toContainText('配套设备')
   await expect(page.locator('.step-item').nth(2)).toContainText('机柜')
   await expect(page.getByRole('button', { name: '手动生成' })).toBeVisible()
-  await expect(page.locator('.tool-button').filter({ hasText: /^机柜$/ })).toBeVisible()
+  // 工具栏不再重复绘制工具：只剩「选择/手型」模式组
+  await expect(page.locator('.canvas-toolbar .tool-group-tools')).toHaveCount(0)
+  await expect(page.locator('.tool-button').filter({ hasText: /^选择$/ })).toBeVisible()
+  await expect(page.locator('.tool-button').filter({ hasText: /^手型$/ })).toBeVisible()
 })
