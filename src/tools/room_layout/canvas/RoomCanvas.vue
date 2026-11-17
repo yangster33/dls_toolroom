@@ -1690,10 +1690,14 @@ const ghostRect = computed<{ rect: Rect; rotation: number } | null>(() => {
   if (!isRectTool.value || !hoverPoint.value || !props.placement) return null
   const point = snapAt(hoverPoint.value)
   const size = props.placement
+  // 与落点保持一致：中心对齐吸附步长（关闭吸附时按 1 mm），不再写死 100 mm
+  const step = props.snap === false ? 1 : Math.max(1, snapGrid.value)
+  const centerX = Math.round(point.x / step) * step
+  const centerY = Math.round(point.y / step) * step
   return {
     rect: {
-      x: Math.round((point.x - size.w / 2) / 100) * 100,
-      y: Math.round((point.y - size.h / 2) / 100) * 100,
+      x: centerX - size.w / 2,
+      y: centerY - size.h / 2,
       w: size.w,
       h: size.h,
     },
