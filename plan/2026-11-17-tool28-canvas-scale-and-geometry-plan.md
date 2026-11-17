@@ -1,7 +1,7 @@
 # 2026-11-17 · 工具 28 · 画布尺度与几何编辑升级 Plan（7 项）
 
 - 上游：[`2026-11-14-tool28-geometry-ux-plan.md`](./2026-11-14-tool28-geometry-ux-plan.md)
-- 状态：实施中（回填见 §7）
+- 状态：已实施（回填见 §10）
 - 目标：修掉画布"缩放不稳定、标注不像工程图、视图自己跳、吸附粒度随缩放漂移、墙只能拖顶点、墙不可选"这六类问题，并把工具栏里意义不明的「操作 ▾」收敛掉
 - 非目标：逐墙厚度（per-edge wallThickness）、墙体接头/墙体实体、框选多选、触屏手势、3D、导出图框改版
 
@@ -51,7 +51,7 @@
 
 ### 2.2 落法
 
-- `canvas/useViewport.ts` 增加冻结语义：`freeze(base)` 写入基准，`base` 只在 `fit()` / 换文档 / 换楼层时重算；`reflow({ keepWorldCenter })` 仅做宽高比校正，不改 zoom/pan 中心。
+- `canvas/useViewport.ts` 增加冻结语义：`base` 只在 `fit()` / 切楼层时重算；宽高比变化只做校正，不改 zoom/pan 中心。换文档由父组件在导入成功后显式 `fit()`（不能 watch `props.doc`，见 §10.2 偏差 1）。
 - `RoomCanvas.vue` 用 `docKey = levelId + levels.length` 与 `fit()` 触发 `freeze`；`ResizeObserver` 只走 `reflow`。
 - 新增 `contentOverflow` 计算并 `emit('overflow', boolean)`；页面状态栏显示"内容超出视口 · 点适应"。
 - 墙带阈值 `2 px → 1.2 px`，减少跨界跳变。
@@ -116,3 +116,56 @@
 | 选择集前缀与既有 id 冲突 | 前缀用 `#`，`makeId` 生成的 id 不含 `#`；`decodeSelection` 统一解析 |
 | 标注堆叠 | 只标命中项 + 分层偏移 + 文字翻正；数量上限 12 条 |
 | RoomCanvas/RoomLayoutPage 继续膨胀 | 几何/尺度/标注/拖边拆到 `model/*` 与 `canvas/*` 独立模块 |
+
+## 10. 实施回填
+
+### 10.1 七项落地（2026-11-17）
+
+| # | 落地内容 | 主要文件 | commit |
+|---|---|---|---|
+| 1 | 屏幕尺度层：`px()`/`dash()`/`hit()`，`dash()` 只返回屏幕常量；`preview-tray-line` 补 nss 并把线宽从 120 世界单位改为 2.5 屏幕 px；外墙洞 60/40 收到 8/5；墙带阈值 2 px → 1.2 px；新增源码守卫测试防混用回归 | [screenScale.ts](src/tools/room_layout/canvas/screenScale.ts)、[RoomCanvas.vue](src/tools/room_layout/canvas/RoomCanvas.vue)、[canvasScaleGuard.spec.ts](src/tools/room_layout/__tests__/canvasScaleGuard.spec.ts) | `dfce317` |
+| 2 | 视图基准冻结：`contentBoxOf` / `withAspect` / `contentOverflows` 纯函数；`freezeBase()` 只在挂载、切层、适应（按钮或 F）、导入后调用；越界改状态栏"内容超出视口 · 适应" | [viewMath.ts](src/tools/room_layout/canvas/viewMath.ts)、[viewMath.spec.ts](src/tools/room_layout/__tests__/viewMath.spec.ts)、RoomCanvas/Page | `c86fbcf`、`0874bba` |
+| 3 | 网格分辨率：`snapGrid`（50/100/200/300/600/1000，默认 100，localStorage）与渲染倍数 {1,2,5,10} 分离；吸附步长与半径都按屏幕/用户设定，不再随缩放漂移 | [grid.ts](src/tools/room_layout/model/grid.ts)、[useViewPrefs.ts](src/tools/room_layout/ui/useViewPrefs.ts)、[CanvasToolbar.vue](src/tools/room_layout/ui/CanvasToolbar.vue) | `1136fce` |
+| 4 | 工程标注：`linearDimension` 产出尺寸线 + 延长线 + 实心三角箭头 + 翻正文字；`DimensionShape.vue` 三种色调；墙段/总尺寸/预览/净距共用；标注带（屏幕 80 px）保证不被裁；文字按屏幕 11 px | [dimensions.ts](src/tools/room_layout/model/dimensions.ts)、[DimensionShape.vue](src/tools/room_layout/canvas/DimensionShape.vue)、[dimensions.spec.ts](src/tools/room_layout/__tests__/dimensions.spec.ts) | `fb1880e` |
+| 5 | 墙边拖拽：`stretchEdge` 直线求交（相邻边角度不变）；边命中层屏幕 10 px；拖动吸附 snapGrid；退化拒绝并 toast；`commit-edge` 一次撤销 | [edgeDrag.ts](src/tools/room_layout/model/edgeDrag.ts)、[edgeDrag.spec.ts](src/tools/room_layout/__tests__/edgeDrag.spec.ts) | `7cd4c83` |
+| 6 | 顶点/边选择：`#edge:i` / `#vertex:i` 编码；画布选中高亮、顶点表与边长表双向联动；右栏边属性（长度/方向/墙厚）、顶点属性（X/Y/内角/邻边）、插点/删边/删点 | [selection.ts](src/tools/room_layout/model/selection.ts)、[selection.spec.ts](src/tools/room_layout/__tests__/selection.spec.ts) | `0874bba` |
+| 7 | 工具栏清理：删除「操作 ▾」及其样式与引用；楼层操作归楼层卡、清空归阶段操作区、撤销/重做归页头 | [RoomLayoutPage.vue](src/tools/room_layout/RoomLayoutPage.vue) | `d23fda6` |
+| 8 | 距离标注：门窗预览到左右墙角/相邻洞口（沿墙、三层偏移）、矩形预览到最近墙、选中项到最近墙 + 最近邻居净距，最多 12 条 | RoomCanvas.vue | `fb1880e` |
+
+### 10.2 与计划的偏差
+
+1. **视图冻结不能 watch `props.doc`**：`useRoomLayoutDoc.update()` 每次编辑都产生新文档对象，按引用 watch 等于"改一笔就重排视图"（实施中先按原计划写，e2e 立刻复现失败）。改为只在挂载、`levelId` 变化、`fit()`、导入成功后冻结；`onFileChange` 导入成功时显式 `canvasRef.fit()`。
+2. **矩形房间的分段标注**：原计划"矩形时只画总尺寸"，实施后改为"与包围盒某条边重合（长度+位置都对上）的墙段跳过标注"。这样矩形仍只有总尺寸，而梯形会自动省略上/下/左/右重合边、只标斜边，比一刀切更贴近工程图。
+3. **总尺寸只画宽、深两条**（上、左），右侧/下侧不重复；标注带按屏幕 80 px 预留。
+4. **设备间净距**只对"选中项 + 最近邻居"计算（`gapBetween` 轴对齐判定，上限 6000 mm），没有做全量两两净距，避免满屏尺寸线。
+5. **墙厚仍是整层属性**：选中边面板里的"墙厚"直接写 `Level.wallThickness`，per-edge 墙厚与墙体实体仍未做（沿用 `2026-11-14-tool28-geometry-ux-plan` §8.2 的结论）。
+6. **拖边的约束**：实现了沿法向平移 + 吸附 snapGrid + Alt 关闭吸附；原计划里的"Shift 正交通道"未单独实现（边本身只有一个自由度，正交意义有限）。
+7. **标注文字尺度**：画布内已按屏幕 11 px（总尺寸 12.1 px）；导出（`export.ts`）仍走原来的图面 mm 口径，本轮未改导出层。
+8. **顶点命中半径**仍是 `max(120 mm, viewW/60)`（世界单位），未改成纯屏幕像素；边命中带宽已改屏幕 10 px。
+9. **e2e 选择器**：`.dim-text.is-preview` 随组件化改名为 `.dim-text.dim-preview`，并新增"点边 → 拖边 → 改长度 → 点顶点"链路。
+
+### 10.3 门禁结果
+
+| 门禁 | 结果 |
+|---|---|
+| `oxlint .` | ✅ 0 warning / 0 error（424 文件） |
+| `eslint .` | ✅ 0 error（2 条历史 warning：`e2e/selection-trace-navigation.spec.ts` 的 waitForTimeout / conditional） |
+| `vue-tsc --build` | ✅ |
+| `vitest run` | ✅ 119 文件 / 1310 用例（room_layout 13 文件 / 106 例，新增 5 个 spec） |
+| `vite build` | ✅ 11.69 s |
+| `playwright test e2e/room-layout.spec.ts` | ✅ 8.0 s（复用 5173 dev server） |
+
+### 10.4 浏览器实测（1500×900）
+
+- 虚线：`nss + 常量` 在 1×/2×/4× 下段长恒为 8 px（像素测量脚本 `.tmp/dash-test/measure.mjs`）；
+- 视图：改墙厚 240 → 400，`viewBox` 完全不变（`viewBoxFrozen: true`）；
+- 标注：矩形显示 12.00 / 8.00 总尺寸，梯形显示两条斜边 10.47 / 6.99 与总尺寸，箭头、延长线、文字都在标注带内；
+- 拖边：上边下移 1500 mm（吸附 100 mm 网格），左右竖边 8.00 → 6.50 m，上边仍 12.00 m；
+- 选择：点边 → 右侧"P1→P2 · 墙边"，改长度 9 m 后顶点表 P2.x = 9000；点顶点 → "P2 · 墙顶点"，内角/邻边只读显示，画布与表格同时高亮。
+
+### 10.5 后续可做
+
+- per-edge 墙厚覆盖（模型 + 墙带渲染 + 洞口遮罩）；
+- 标注避让（文字与线/相邻标注的碰撞检测）与"书房/机房"图面口径的导出层切换；
+- 边拖拽的多选/对齐（拖一条边吸附到其它边的延长线）；
+- 轴网（`RESERVE(step7)`）与墙边拖拽的联动。
