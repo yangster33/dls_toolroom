@@ -1298,7 +1298,8 @@ const scaleBar = computed(() => {
 })
 
 const draftSegment = computed(() => {
-  if (props.tool !== 'draw-room') return null
+  // 画墙 / 合并面 / 挖洞都按多边形绘制：闭合前要能看到当前段长度与角度
+  if (!isPolygonTool.value) return null
   const last = draftOutline.value[draftOutline.value.length - 1]
   if (!last || !hoverPoint.value) return null
   const dx = hoverPoint.value.x - last.x
