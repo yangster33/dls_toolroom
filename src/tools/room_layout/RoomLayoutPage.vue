@@ -617,6 +617,7 @@
             @select="selection = $event"
             @commit-outline="commitOutline"
             @commit-vertex="commitVertex"
+            @commit-edge="commitEdge"
             @insert-vertex="insertVertex"
             @delete-vertex="deleteVertex"
             @commit-move="commitMove"
@@ -1781,8 +1782,15 @@ function commitVertex(index: number, point: Point): void {
   }, '拖顶点')
 }
 
-function insertVertex(index: number, point: Point): void {
+function commitEdge(payload: { index: number; outline: Point[] }): void {
+  if (payload.outline.length < 3) return
   update((draft) => {
+    setLevelOutline(draft, payload.outline)
+  }, '拖墙边')
+  notify(`已调整 P${payload.index + 1}→P${((payload.index + 1) % payload.outline.length) + 1} 墙边，相邻边自动伸缩`)
+}
+
+function insertVertex(index: number, point: Point): void {  update((draft) => {
     patchActiveOutline(draft, (outline) => {
       if (index < 0 || index >= outline.length) return
       outline.splice(index + 1, 0, { x: point.x, y: point.y })

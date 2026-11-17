@@ -629,6 +629,28 @@
       </g>
 
       <g v-if="stage === 'room'" id="layer-room-handles">
+        <!-- 边命中层：透明粗线，放在顶点下面，保证顶点优先命中 -->
+        <line
+          v-for="edge in outlineEdges"
+          :key="`edge-hit-${edge.index}`"
+          :data-edge="edge.index"
+          :x1="edge.start.x"
+          :y1="edge.start.y"
+          :x2="edge.end.x"
+          :y2="edge.end.y"
+          :style="{ strokeWidth: edgeHitWidth, cursor: edgeCursor(edge.index) }"
+          class="edge-hit"
+        />
+        <line
+          v-if="activeEdgeIndex >= 0"
+          :x1="outlineEdges[activeEdgeIndex]?.start.x"
+          :y1="outlineEdges[activeEdgeIndex]?.start.y"
+          :x2="outlineEdges[activeEdgeIndex]?.end.x"
+          :y2="outlineEdges[activeEdgeIndex]?.end.y"
+          class="edge-active"
+          pointer-events="none"
+          vector-effect="non-scaling-stroke"
+        />
         <circle
           v-for="(point, index) in activeOutline"
           :key="`vertex-hit-${index}`"
@@ -710,6 +732,7 @@ import {
 } from '../model/levels'
 import { snapPoint, type SnapContext, type SnapKind } from '../model/snap'
 import { bboxOfPoints } from '../model/geom'
+import { distanceAlongNormal, edgeFrame, stretchEdge } from '../model/edgeDrag'
 import { DEFAULT_SNAP_GRID, normalizeSnapGrid, renderGridStep } from '../model/grid'
 import {
   directionOf,
@@ -779,6 +802,7 @@ const emit = defineEmits<{
   select: [id: string | null]
   'commit-outline': [points: Point[]]
   'commit-vertex': [index: number, point: Point]
+  'commit-edge': [payload: { index: number; outline: Point[] }]
   'insert-vertex': [index: number, point: Point]
   'delete-vertex': [index: number]
   'commit-move': [id: string, rect: Rect]
@@ -802,6 +826,7 @@ type DragState =
   | { type: 'pan'; startClient: Point; startView: { x: number; y: number } }
   | { type: 'item'; id: string; startWorld: Point; original: Rect; current: Rect }
   | { type: 'vertex'; index: number; current: Point }
+  | { type: 'edge'; index: number; distance: number }
   | { type: 'tray-point'; id: string; index: number; current: Point }
   | { type: 'opening'; id: string; current: Point; angle: number; wallEdgeIndex: number }
   | { type: 'draw-item'; tool: ToolMode; start: Point; current: Point }
@@ -1159,6 +1184,36 @@ const gridYs = computed(() => {
 
 const activeVertexIndex = computed(() => (drag.value?.type === 'vertex' ? drag.value.index : -1))
 
+/** 房间每条边（起点/终点/序号），供边命中层与拖拽使用 */
+const outlineEdges = computed(() =>
+  activeOutline.value.map((start, index) => ({
+    index,
+    start,
+    end: activeOutline.value[(index + 1) % activeOutline.value.length]!,
+  })),
+)
+
+const edgeHitWidth = computed(() => screen.value.px(10))
+
+const activeEdgeIndex = computed(() => (drag.value?.type === 'edge' ? drag.value.index : -1))
+
+/** 拖边的实时结果：ok 才画预览，不 ok 时松手会提示原因 */
+const edgeStretch = computed(() => {
+  if (drag.value?.type !== 'edge') return null
+  return stretchEdge(activeOutline.value, drag.value.index, drag.value.distance)
+})
+
+/** 边方向决定拖拽光标 */
+function edgeCursor(index: number): string {
+  const frame = edgeFrame(activeOutline.value, index)
+  if (!frame) return 'move'
+  const angle = ((Math.atan2(frame.dir.y, frame.dir.x) * 180) / Math.PI + 180) % 180
+  if (angle < 22.5 || angle >= 157.5) return 'ns-resize'
+  if (angle < 67.5) return 'nwse-resize'
+  if (angle < 112.5) return 'ew-resize'
+  return 'nesw-resize'
+}
+
 function formatLength(value: number): string {
   if (value >= 1000) return `${(value / 1000).toFixed(2)} m`
   return `${Math.round(value)} mm`
@@ -1310,10 +1365,15 @@ function poseTransform(angle: number, origin: Point): string | undefined {
 const vertexHitRadius = computed(() => Math.max(120, viewRect.value.w / 60))
 
 const previewOutline = computed<Point[] | null>(() => {
-  if (drag.value?.type !== 'vertex') return null
-  const outline = activeOutline.value.map((point) => ({ ...point }))
-  outline[drag.value.index] = { ...drag.value.current }
-  return outline
+  if (drag.value?.type === 'vertex') {
+    const outline = activeOutline.value.map((point) => ({ ...point }))
+    outline[drag.value.index] = { ...drag.value.current }
+    return outline
+  }
+  if (drag.value?.type === 'edge') {
+    return edgeStretch.value?.ok ? edgeStretch.value.outline : null
+  }
+  return null
 })
 
 const previewDims = computed(() =>
@@ -1891,6 +1951,18 @@ function onPointerDown(event: PointerEvent): void {
     }
   }
 
+  const edgeElement = element?.closest('[data-edge]')
+  if (edgeElement && props.tool === 'select' && props.stage === 'room') {
+    const index = Number(edgeElement.getAttribute('data-edge'))
+    if (Number.isFinite(index)) {
+      drag.value = { type: 'edge', index, distance: 0 }
+      snapMarker.value = null
+      svgRef.value?.setPointerCapture(event.pointerId)
+      event.preventDefault()
+      return
+    }
+  }
+
   const guideElement = element?.closest('[data-guide]')
   if (guideElement && props.tool === 'select') {
     const id = guideElement.getAttribute('data-guide')
@@ -2024,6 +2096,16 @@ function onPointerMove(event: PointerEvent): void {
     state.current = snapAt(world, event)
     return
   }
+  if (state.type === 'edge') {
+    const raw = distanceAlongNormal(activeOutline.value, state.index, world)
+    const grid = snapGrid.value
+    const snapped =
+      props.snap !== false && !event.altKey && grid > 0
+        ? Math.round(raw / grid) * grid
+        : raw
+    state.distance = snapped
+    return
+  }
   if (state.type === 'tray-point') {
     state.current = snapAt(world, event)
     return
@@ -2051,6 +2133,8 @@ function onPointerMove(event: PointerEvent): void {
 function onPointerUp(event: PointerEvent): void {
   const state = drag.value
   drag.value = null
+  snapMarker.value = null
+  snapKind.value = null
   try {
     svgRef.value?.releasePointerCapture(event.pointerId)
   } catch {
@@ -2063,6 +2147,15 @@ function onPointerUp(event: PointerEvent): void {
     const original = activeOutline.value[state.index]
     if (original && !samePoint(original, state.current)) {
       emit('commit-vertex', state.index, state.current)
+    }
+  } else if (state.type === 'edge') {
+    if (Math.abs(state.distance) > 0.5) {
+      const result = stretchEdge(activeOutline.value, state.index, state.distance)
+      if (!result.ok) {
+        emit('place-rejected', result.reason ?? '这样拖不动这条边')
+        return
+      }
+      emit('commit-edge', { index: state.index, outline: result.outline })
     }
   } else if (state.type === 'tray-point') {
     const tray = findTray(state.id)
@@ -2590,6 +2683,22 @@ defineExpose({ fit, zoomBy })
   fill: transparent;
   pointer-events: all;
   cursor: grab;
+}
+
+.edge-hit {
+  stroke: transparent;
+  fill: none;
+  pointer-events: stroke;
+}
+
+.edge-hit:hover {
+  stroke: rgb(37 99 235 / 0.25);
+}
+
+.edge-active {
+  stroke: #2563eb;
+  stroke-width: 2.4;
+  opacity: 0.9;
 }
 
 .preview-outline {
