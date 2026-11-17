@@ -82,3 +82,42 @@
 ## 7. 实施回填
 
 （实施完成后回填：落地表、偏差、门禁、浏览器实测）
+
+### 7.1 五项落地
+
+| # | 落地 | 主要文件 | commit |
+|---|---|---|---|
+| 1 | 门窗 8 型 + `swing` / `side`；`openingSymbol()` 纯函数几何；`OpeningSymbol.vue` 供画布与预览共用；属性面板分 optgroup 并显示合页/开向 | [types.ts](src/tools/room_layout/model/types.ts)、[levels.ts](src/tools/room_layout/model/levels.ts)、[doc.ts](src/tools/room_layout/model/doc.ts)、[openingSymbols.ts](src/tools/room_layout/model/openingSymbols.ts)、[OpeningSymbol.vue](src/tools/room_layout/canvas/OpeningSymbol.vue) | `d377a0f` |
+| 2 | 尺子 / 量角器：`measure` 状态 + 屏幕字号读数 + 圆弧；模式组扩到四件 | [measure.ts](src/tools/room_layout/model/measure.ts)、[toolSpecs.ts](src/tools/room_layout/ui/toolSpecs.ts)、RoomCanvas/Page | `1ad121a` |
+| 3 | 比例尺回左下 `(0.03, 0.86)`；右下指北针（`northAngle` + 点击调节面板） | [doc.ts](src/tools/room_layout/model/doc.ts)、RoomCanvas/Page | `eb0cb1e` |
+| 4 | 步长下拉 `appearance: none` + 内联 SVG 箭头 + 右侧 1.05rem 内边距 | [CanvasToolbar.vue](src/tools/room_layout/ui/CanvasToolbar.vue) | `16f6986` |
+| 5 | 角度标注：顶点内角画屏幕圆弧 + 角平分线文字；边方位角改屏幕字号 | RoomCanvas.vue | `0d5b7a5` |
+
+### 7.2 与计划的偏差
+
+1. **弧用折线近似**（`arcPolyline`，24 段）而不是 SVG `A` 命令：局部坐标下 `sweep-flag` 依 y 轴方向容易写反，折线在小半径下视觉无差别且便于单测。
+2. **门窗符号的局部坐标**定为 `+x 沿墙、+y 朝外`，与 `openingFrame` 的 `sign * normal` 一致；面板只覆盖 `y ∈ [0, thickness]`，墙洞遮罩仍用原来的 `openingCutoutPoints`。
+3. **双开门**用"两条弧 + 两扇半宽"实现，`swing` 字段对双开门只影响箭头/无实际差异（两扇对称），属性面板仍显示以便后续扩展子母门。
+4. **测量结果不入文档**：切换工具或 Esc 即清空，导出图不含测量线（计划口径）。
+5. **指北针面板**从右下角上移到 `bottom: 7rem`，否则会盖住罗盘本身；角度改动进撤销栈，标签「转指北针」。
+6. **角度标注**仍同时显示"边方位角"和"顶点内角"两种文字，矩形房间看起来较密；如需更清爽可给方位角单独加开关（本轮未做）。
+7. 导出（`export.ts` / `planSvg.ts`）本轮未接入门窗类型与指北针，仍按原样式出图——已在非目标里声明。
+
+### 7.3 门禁结果
+
+| 门禁 | 结果 |
+|---|---|
+| `oxlint .` | ✅ 0 warning / 0 error |
+| `eslint .` | ✅ 0 error（2 条历史 warning：`e2e/selection-trace-navigation.spec.ts`） |
+| `vue-tsc --build` | ✅ |
+| `vitest run` | ✅ 119 文件 / 1330 用例（room_layout 15 文件 / 126 例；新增 openingSymbols 9 例、measure 10 例） |
+| `vite build` | ✅ 5.26 s |
+| `playwright test e2e/room-layout.spec.ts` | ✅ 连跑 2 次通过（6.7 / 6.6 s） |
+
+### 7.4 浏览器实测（1500×900）
+
+- 门窗：底墙放门 → 单开门（1 面板 + 1 弧 + 1 门扇线）；切双开门 → 2 弧 2 扇；类型下拉 8 项分三组，选中后出现「合页侧 / 开向」；
+- 尺子：两点显示 "3.49 m · 13.2°"；量角器三点显示 90.0° 并画弧；Esc 后测量点清零；
+- 指北针：点击罗盘弹出面板，`+90°` 后指针 `rotate(90 …)`、撤销「转指北针」；比例尺回到左下（x≈480），罗盘右下（x≈1143）；
+- 步长下拉："100 mm" 完整显示，箭头不再压字；
+- 角度：矩形四角各一条小弧 + 90.0°，四条边方位角沿边显示；缩放后文字屏幕高度保持 16 px。
