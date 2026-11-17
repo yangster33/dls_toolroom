@@ -304,6 +304,14 @@
       </g>
 
       <g v-if="showAngles" id="layer-angles" pointer-events="none">
+        <polyline
+          v-for="arc in angleArcs"
+          :key="arc.key"
+          :points="arc.points"
+          fill="none"
+          class="angle-arc"
+          vector-effect="non-scaling-stroke"
+        />
         <text
           v-for="item in angleLabels"
           :key="item.key"
@@ -311,6 +319,7 @@
           :y="item.text.y"
           :transform="item.transform"
           class="angle-text"
+          :style="{ fontSize: labelFontSize, strokeWidth: labelHaloWidth }"
           text-anchor="middle"
           dominant-baseline="middle"
         >
@@ -1074,6 +1083,7 @@ function polygonPath(rings: Point[][]): string {
     .join(' ')
 }
 
+/** 角度标注：顶点内角画圆弧 + 屏幕字号文字，边方位角只留文字 */
 const angleLabels = computed(() => {
   const outline = props.scene.outline
   if (outline.length < 2) return []
@@ -1083,6 +1093,7 @@ const angleLabels = computed(() => {
   }
   const items: Array<{ key: string; text: Point; transform: string; label: string }> = []
 
+  // 边方位角：沿外法线屏幕 12 px 处，文字随边旋转
   outline.forEach((start, index) => {
     const end = outline[(index + 1) % outline.length]!
     const dx = end.x - start.x
@@ -1096,45 +1107,54 @@ const angleLabels = computed(() => {
       normalX = -normalX
       normalY = -normalY
     }
-    const text = { x: mid.x + normalX * 260, y: mid.y + normalY * 260 }
+    const gap = screen.value.px(12)
+    const text = { x: mid.x + normalX * gap, y: mid.y + normalY * gap }
     const raw = (Math.atan2(dy, dx) * 180) / Math.PI
-    const angle = (raw + 360) % 360
     items.push({
       key: `edge-angle-${index}`,
       text,
       transform: `rotate(${readableAngle(raw).toFixed(1)} ${text.x} ${text.y})`,
-      label: `${angle.toFixed(1)}°`,
+      label: `${((raw + 360) % 360).toFixed(1)}°`,
     })
   })
 
-  // 顶点夹角（两条相邻边的内角，0~180°）
+  // 顶点内角：文字放在角平分线上，圆弧由 angleArcs 负责
   outline.forEach((vertex, index) => {
     const previous = outline[(index - 1 + outline.length) % outline.length]!
     const next = outline[(index + 1) % outline.length]!
-    const v1 = { x: previous.x - vertex.x, y: previous.y - vertex.y }
-    const v2 = { x: next.x - vertex.x, y: next.y - vertex.y }
-    const l1 = Math.hypot(v1.x, v1.y)
-    const l2 = Math.hypot(v2.x, v2.y)
-    if (l1 < 1 || l2 < 1) return
-    const cos = Math.min(1, Math.max(-1, (v1.x * v2.x + v1.y * v2.y) / (l1 * l2)))
-    const included = (Math.acos(cos) * 180) / Math.PI
-    let towardX = centroid.x - vertex.x
-    let towardY = centroid.y - vertex.y
-    const towardLength = Math.hypot(towardX, towardY) || 1
-    towardX /= towardLength
-    towardY /= towardLength
-    const text = { x: vertex.x + towardX * 420, y: vertex.y + towardY * 420 }
-    const rotation =
-      (Math.atan2(next.y - vertex.y, next.x - vertex.x) * 180) / Math.PI
+    const measured = angleMeasure(previous, vertex, next)
+    if (measured.armA < 1 || measured.armC < 1) return
+    const dir = bisector(measured.fromDeg, measured.toDeg)
+    const gap = screen.value.px(30)
+    const text = { x: vertex.x + dir.x * gap, y: vertex.y + dir.y * gap }
     items.push({
       key: `vertex-angle-${index}`,
       text,
-      transform: `rotate(${readableAngle(rotation).toFixed(1)} ${text.x} ${text.y})`,
-      label: `${included.toFixed(1)}°`,
+      transform: `rotate(${readableAngle((measured.fromDeg + measured.toDeg) / 2).toFixed(1)} ${text.x} ${text.y})`,
+      label: `${measured.angle.toFixed(1)}°`,
     })
   })
 
   return items
+})
+
+/** 顶点内角的圆弧（屏幕恒定半径），明确"是哪两条边之间的角" */
+const angleArcs = computed(() => {
+  const outline = props.scene.outline
+  if (outline.length < 3) return []
+  const radius = screen.value.px(18)
+  const arcs: Array<{ key: string; points: string }> = []
+  outline.forEach((vertex, index) => {
+    const previous = outline[(index - 1 + outline.length) % outline.length]!
+    const next = outline[(index + 1) % outline.length]!
+    const measured = angleMeasure(previous, vertex, next)
+    if (measured.armA < 1 || measured.armC < 1) return
+    arcs.push({
+      key: `angle-arc-${index}`,
+      points: pointsAttr(arcPolyline(vertex.x, vertex.y, radius, measured.fromDeg, measured.toDeg)),
+    })
+  })
+  return arcs
 })
 
 function stairLabel(stair: { label: string; fromLevelId: string; toLevelId: string }): string {
@@ -2653,13 +2673,17 @@ defineExpose({ fit, zoomBy })
   pointer-events: none;
 }
 
+.angle-arc {
+  stroke: #0f766e;
+  stroke-width: 1.1;
+  opacity: 0.9;
+}
+
 .angle-text {
-  font-size: 190px;
   font-weight: 600;
   fill: #0f766e;
   paint-order: stroke;
   stroke: #ffffff;
-  stroke-width: 50px;
   stroke-linejoin: round;
   pointer-events: none;
 }
