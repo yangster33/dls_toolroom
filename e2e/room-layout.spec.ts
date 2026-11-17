@@ -126,7 +126,7 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
     .click()
   const centerPoint = await at(0.5, 0.5)
   await page.mouse.click(centerPoint.x, centerPoint.y)
-  await expect(page.locator('.opening-marker')).toHaveCount(0)
+  await expect(page.locator('.opening .op-panel')).toHaveCount(0)
   await expect(page.locator('.rl-toast')).toContainText('贴')
 
   // 点到底边中点（用顶点手柄算，避免依赖画布比例）
@@ -139,15 +139,15 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
   const p3 = await handleOf(2)
   const p4 = await handleOf(3)
   await page.mouse.click((p3.x + p4.x) / 2, (p3.y + p4.y) / 2)
-  await expect(page.locator('.opening-marker')).toHaveCount(1)
+  await expect(page.locator('.opening .op-panel')).toHaveCount(1)
   await expect(page.locator('.step-finish').getByText(/还没有门/)).toHaveCount(0)
 
   // Ctrl+Z 撤销放门，再重做回来
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('Control+z')
-  await expect(page.locator('.opening-marker')).toHaveCount(0)
+  await expect(page.locator('.opening .op-panel')).toHaveCount(0)
   await page.keyboard.press('Control+Shift+z')
-  await expect(page.locator('.opening-marker')).toHaveCount(1)
+  await expect(page.locator('.opening .op-panel')).toHaveCount(1)
 
   // 墙厚双线 + 提示在画布外
   await expect(page.locator('.room-wall')).toBeVisible()

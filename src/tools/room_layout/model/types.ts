@@ -148,7 +148,26 @@ export interface StairItem {
   locked: true
 }
 
-export type OpeningKind = 'door' | 'window' | 'feeder-window'
+/**
+ * 门窗类型。
+ *
+ * 门：单开 / 双开 / 卷帘 / 滑动；窗：推拉 / 平开 / 固定；另有外墙洞。
+ * 旧值 `door` / `window` 在 `normalizeOpenings` 里映射到默认子类型，老文档仍可读。
+ */
+export type OpeningKind =
+  | 'door-single'
+  | 'door-double'
+  | 'door-rolling'
+  | 'door-sliding'
+  | 'window-sliding'
+  | 'window-casement'
+  | 'window-fixed'
+  | 'feeder-window'
+
+/** 沿墙方向看，合页/铰链在哪一端 */
+export type OpeningSwing = 'left' | 'right'
+/** 朝房间内开还是朝外开 */
+export type OpeningSide = 'in' | 'out'
 
 /** 门窗/外墙洞：点位 + 沿墙方向 + 洞宽。 */
 export interface OpeningItem {
@@ -161,6 +180,10 @@ export interface OpeningItem {
   angle: number
   width: number
   wallEdgeIndex?: number
+  /** 合页侧（沿墙方向），默认 left */
+  swing?: OpeningSwing
+  /** 开启方向（朝房间内 / 朝外），默认 in */
+  side?: OpeningSide
   label: string
   locked: true
 }

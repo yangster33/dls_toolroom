@@ -1002,11 +1002,41 @@
                   :value="selectedEntity.item.openingKind"
                   @change="updateOpeningKind"
                 >
-                  <option value="door">门</option>
-                  <option value="window">窗</option>
-                  <option value="feeder-window">外墙洞</option>
+                  <optgroup
+                    v-for="group in OPENING_KIND_GROUPS"
+                    :key="`ok-${group.label}`"
+                    :label="group.label"
+                  >
+                    <option v-for="kind in group.kinds" :key="kind" :value="kind">
+                      {{ OPENING_LABELS[kind] }}
+                    </option>
+                  </optgroup>
                 </select>
               </label>
+              <div v-if="selectedOpeningSwing" class="field-grid">
+                <label class="field">
+                  <span>合页侧</span>
+                  <select
+                    class="select select-bordered select-xs"
+                    :value="selectedEntity.item.swing ?? 'left'"
+                    @change="updateOpeningSwing"
+                  >
+                    <option value="left">左</option>
+                    <option value="right">右</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>开向</span>
+                  <select
+                    class="select select-bordered select-xs"
+                    :value="selectedEntity.item.side ?? 'in'"
+                    @change="updateOpeningSide"
+                  >
+                    <option value="in">朝内</option>
+                    <option value="out">朝外</option>
+                  </select>
+                </label>
+              </div>
               <div class="field-grid">
                 <label class="field">
                   <span>X</span>
@@ -1263,7 +1293,10 @@ import {
   levelArea,
   levelHoles,
   nearestWallEdge,
+  OPENING_KIND_GROUPS,
   OPENING_LABELS,
+  SWING_OPENING_KINDS,
+  normalizeOpeningKind,
   setLevelOutline,
   stairTargetLevel,
 } from './model/levels'
@@ -1541,6 +1574,13 @@ const selectedEntity = computed<SelectedEntity | null>(() => {
 })
 
 const outlineVertexCount = computed(() => activeLevel.value.outline.length)
+
+/** 选中的门窗类型是否带开启弧（单开/双开/平开），决定是否显示合页与开向控件 */
+const selectedOpeningSwing = computed(() => {
+  const entity = selectedEntity.value
+  if (!entity || entity.type !== 'opening') return false
+  return SWING_OPENING_KINDS.includes(entity.item.openingKind)
+})
 
 const selectedEntityLabel = computed(() => {
   const entity = selectedEntity.value
@@ -2580,8 +2620,22 @@ function updateStairNumber(
   }, '改楼梯')
 }
 
+function updateOpeningSwing(event: Event): void {
+  const swing = (event.target as HTMLSelectElement).value === 'right' ? 'right' : 'left'
+  patchOpening((opening) => {
+    opening.swing = swing
+  }, '改合页侧')
+}
+
+function updateOpeningSide(event: Event): void {
+  const side = (event.target as HTMLSelectElement).value === 'out' ? 'out' : 'in'
+  patchOpening((opening) => {
+    opening.side = side
+  }, '改开启方向')
+}
+
 function updateOpeningKind(event: Event): void {
-  const kind = (event.target as HTMLSelectElement).value as OpeningKind
+  const kind = normalizeOpeningKind((event.target as HTMLSelectElement).value)
   patchOpening((opening) => {
     opening.openingKind = kind
     if (!opening.label.startsWith(OPENING_LABELS[kind])) {

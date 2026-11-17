@@ -179,25 +179,17 @@
           :key="opening.id"
           :data-opening="opening.id"
           :data-id="opening.id"
-          :class="[
-            'opening',
-            `opening-${opening.openingKind}`,
-            { 'is-selected': opening.id === selection },
-          ]"
-          :transform="`rotate(${opening.angle} ${opening.point.x} ${opening.point.y})`"
+          :class="['opening', `opening-${opening.openingKind}`]"
         >
-          <rect
-            :x="opening.point.x - opening.width / 2"
-            :y="opening.point.y + openingRectOffset(opening)"
+          <OpeningSymbol
+            :kind="opening.openingKind"
+            :point="opening.point"
+            :angle="opening.angle"
             :width="opening.width"
-            :height="openingThickness"
-            class="opening-marker"
-            :style="
-              opening.openingKind === 'feeder-window'
-                ? { strokeDasharray: dash(8, 4) }
-                : undefined
-            "
-            vector-effect="non-scaling-stroke"
+            :thickness="openingThickness"
+            :swing="opening.swing"
+            :side="opening.side"
+            :selected="opening.id === selection"
           />
           <circle :cx="opening.point.x" :cy="opening.point.y" r="160" class="opening-hit" />
         </g>
@@ -579,18 +571,17 @@
       </g>
 
       <g v-if="openingPreview" id="layer-preview-opening" pointer-events="none">
-        <g
-          :transform="`rotate(${openingPreview.angle} ${openingPreview.point.x} ${openingPreview.point.y})`"
-        >
-          <rect
-            :x="openingPreview.point.x - openingPreview.width / 2"
-            :y="openingPreview.point.y + previewOpeningOffset"
-            :width="openingPreview.width"
-            :height="openingThickness"
-            :class="['preview-opening', { 'is-invalid': !openingPreview.valid }]"
-            vector-effect="non-scaling-stroke"
-          />
-        </g>
+        <OpeningSymbol
+          :kind="openingPreview.kind"
+          :point="openingPreview.point"
+          :angle="openingPreview.angle"
+          :width="openingPreview.width"
+          :thickness="openingThickness"
+          :swing="openingPreview.swing"
+          :side="openingPreview.side"
+          preview
+          :invalid="!openingPreview.valid"
+        />
         <text
           :x="previewOpeningLabel.x"
           :y="previewOpeningLabel.y"
@@ -723,6 +714,8 @@ import type {
   LayoutDoc,
   LayoutScene,
   OpeningKind,
+  OpeningSide,
+  OpeningSwing,
   StageKey,
   ToolMode,
 } from '../model/types'
@@ -755,6 +748,7 @@ import { createScreenSpace, screenScaleOf } from './screenScale'
 import { contentBoxOf, contentOverflows, withAspect, type ViewBoxRect } from './viewMath'
 import { useViewport } from './useViewport'
 import DimensionShape from './DimensionShape.vue'
+import OpeningSymbol from './OpeningSymbol.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -888,8 +882,8 @@ const CABLE_COLORS: Record<string, string> = {
 
 const OPENING_TOOLS: ToolMode[] = ['place-door', 'place-window', 'place-feeder-window']
 const OPENING_TOOL_KINDS: Partial<Record<ToolMode, OpeningKind>> = {
-  'place-door': 'door',
-  'place-window': 'window',
+  'place-door': 'door-single',
+  'place-window': 'window-sliding',
   'place-feeder-window': 'feeder-window',
 }
 
@@ -952,10 +946,6 @@ function openingFrame(point: Point, angle: number): {
   return { dir, normal, sign }
 }
 
-function openingRectOffset(opening: { point: Point; angle: number }): number {
-  return openingFrame(opening.point, opening.angle).sign >= 0 ? 0 : -openingThickness.value
-}
-
 function openingCutoutPoints(opening: { point: Point; angle: number; width: number }): string {
   const { dir, normal, sign } = openingFrame(opening.point, opening.angle)
   const outwardNorm = { x: normal.x * sign, y: normal.y * sign }
@@ -988,12 +978,6 @@ function openingLabelPoint(opening: { point: Point; angle: number }): Point {
     y: opening.point.y - normal.y * sign * offset,
   }
 }
-
-const previewOpeningOffset = computed(() => {
-  const preview = openingPreview.value
-  if (!preview) return 0
-  return openingFrame(preview.point, preview.angle).sign >= 0 ? 0 : -openingThickness.value
-})
 
 const previewOpeningLabel = computed<Point>(() => {
   const preview = openingPreview.value
@@ -1447,12 +1431,23 @@ const openingPreview = computed<{
   angle: number
   width: number
   valid: boolean
+  kind: OpeningKind
+  swing: OpeningSwing
+  side: OpeningSide
 } | null>(() => {
   const state = drag.value
   if (state?.type === 'opening') {
     const opening = props.doc.openings.find((item) => item.id === state.id)
     if (!opening) return null
-    return { point: state.current, angle: state.angle, width: opening.width, valid: true }
+    return {
+      point: state.current,
+      angle: state.angle,
+      width: opening.width,
+      valid: true,
+      kind: opening.openingKind,
+      swing: opening.swing ?? 'left',
+      side: opening.side ?? 'in',
+    }
   }
   if (state?.type === 'draw-opening') {
     const placement = state.placement
@@ -1461,6 +1456,9 @@ const openingPreview = computed<{
       angle: placement.angle,
       width: placement.width,
       valid: placement.valid,
+      kind: state.kind,
+      swing: 'left',
+      side: 'in',
     }
   }
   if (!isOpeningTool.value || !hoverPoint.value || !props.placement) return null
@@ -1472,6 +1470,9 @@ const openingPreview = computed<{
     angle: placement.angle,
     width: placement.width,
     valid: placement.valid && edge.distance <= MAX_OPENING_WALL_DISTANCE,
+    kind: OPENING_TOOL_KINDS[props.tool] ?? 'door-single',
+    swing: 'left',
+    side: 'in',
   }
 })
 
@@ -2079,7 +2080,7 @@ function onPointerDown(event: PointerEvent): void {
     const startT = projectOnEdge(activeOutline.value, edge.index, rawPoint).t
     drag.value = {
       type: 'draw-opening',
-      kind: OPENING_TOOL_KINDS[props.tool] ?? 'door',
+      kind: OPENING_TOOL_KINDS[props.tool] ?? 'door-single',
       edge,
       startT,
       currentT: startT,

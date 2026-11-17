@@ -142,7 +142,7 @@ describe('第 1 步：楼层 / 楼梯 / 门窗', () => {
       id: 'door-1',
       kind: 'opening',
       levelId: 'L1',
-      openingKind: 'door',
+      openingKind: 'door-single',
       point: edge!.point,
       angle: edge!.angle,
       width: 900,

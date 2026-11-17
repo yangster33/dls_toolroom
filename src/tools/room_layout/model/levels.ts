@@ -22,17 +22,66 @@ export const DEFAULT_WALL_THICKNESS = 240
 export const DEFAULT_STAIR_WIDTH = 1200
 export const DEFAULT_STAIR_SIZE = 2400
 export const OPENING_WIDTHS: Record<OpeningKind, number> = {
-  door: 900,
-  window: 1200,
+  'door-single': 900,
+  'door-double': 1500,
+  'door-rolling': 3000,
+  'door-sliding': 1500,
+  'window-sliding': 1200,
+  'window-casement': 900,
+  'window-fixed': 1200,
   'feeder-window': 600,
 }
+
 export const OPENING_LABELS: Record<OpeningKind, string> = {
-  door: '门',
-  window: '窗',
+  'door-single': '单开门',
+  'door-double': '双开门',
+  'door-rolling': '卷帘门',
+  'door-sliding': '滑动门',
+  'window-sliding': '推拉窗',
+  'window-casement': '平开窗',
+  'window-fixed': '固定窗',
   'feeder-window': '外墙洞',
 }
 
-export const SCENE_OPENING_KINDS: OpeningKind[] = ['door', 'window', 'feeder-window']
+/** 是否有"开启弧"（单开/双开/平开） */
+export const SWING_OPENING_KINDS: OpeningKind[] = [
+  'door-single',
+  'door-double',
+  'window-casement',
+]
+
+export const SCENE_OPENING_KINDS: OpeningKind[] = [
+  'door-single',
+  'door-double',
+  'door-rolling',
+  'door-sliding',
+  'window-sliding',
+  'window-casement',
+  'window-fixed',
+  'feeder-window',
+]
+
+/** 旧文档兼容：door / window 落到默认子类型 */
+export function normalizeOpeningKind(value: unknown): OpeningKind {
+  if (value === 'door') return 'door-single'
+  if (value === 'window') return 'window-sliding'
+  return SCENE_OPENING_KINDS.includes(value as OpeningKind)
+    ? (value as OpeningKind)
+    : 'door-single'
+}
+
+/** 属性面板里的分组（门 / 窗 / 洞） */
+export const OPENING_KIND_GROUPS: Array<{ label: string; kinds: OpeningKind[] }> = [
+  {
+    label: '门',
+    kinds: ['door-single', 'door-double', 'door-rolling', 'door-sliding'],
+  },
+  {
+    label: '窗',
+    kinds: ['window-sliding', 'window-casement', 'window-fixed'],
+  },
+  { label: '洞', kinds: ['feeder-window'] },
+]
 
 /** 门窗离墙超过该距离（mm）视为不可放置。 */
 export const MAX_OPENING_WALL_DISTANCE = 600

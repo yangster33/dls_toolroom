@@ -15,7 +15,8 @@ import {
   DEFAULT_LEVEL_HEIGHT,
   DEFAULT_STAIR_WIDTH,
   DEFAULT_WALL_THICKNESS,
-  SCENE_OPENING_KINDS,
+  OPENING_LABELS,
+  normalizeOpeningKind,
 } from './levels'
 import type {
   BBox,
@@ -287,9 +288,7 @@ function normalizeOpenings(
   const openings: OpeningItem[] = []
   for (const raw of input) {
     if (!raw || typeof raw.id !== 'string') continue
-    const openingKind: OpeningKind = SCENE_OPENING_KINDS.includes(raw.openingKind)
-      ? raw.openingKind
-      : 'door'
+    const openingKind: OpeningKind = normalizeOpeningKind(raw.openingKind)
     const wallEdgeIndex =
       typeof raw.wallEdgeIndex === 'number' && Number.isFinite(raw.wallEdgeIndex)
         ? Math.max(0, Math.round(raw.wallEdgeIndex))
@@ -306,7 +305,12 @@ function normalizeOpenings(
       angle: finite(raw.angle, 0),
       width: Math.max(100, finite(raw.width, 900)),
       ...(wallEdgeIndex === undefined ? {} : { wallEdgeIndex }),
-      label: typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim() : '门',
+      swing: raw.swing === 'right' ? 'right' : 'left',
+      side: raw.side === 'out' ? 'out' : 'in',
+      label:
+        typeof raw.label === 'string' && raw.label.trim()
+          ? raw.label.trim()
+          : OPENING_LABELS[openingKind],
       locked: true,
     })
   }
