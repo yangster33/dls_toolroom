@@ -1,34 +1,21 @@
 /**
- * 布局校核：越界、重叠、数量、行带长度、配套数量、走线架、预留、利用率
- * + 工程净距（柜前/柜后/柜侧、空调检修面）、疏散（门宽/出口数）、净高、功率密度、冷量配比。
+ * 布局校核主入口 + 房间/数量/越界/行带/配套/走线架/利用率/通道/净距规则。
  *
- * 阈值与开关来自 {@link CheckConfig}（默认值见 `model/checkConfig.ts`）：本文件只做比较，
- * 不把规范解读写进判断；每条问题带 `clause`（标准号 + 主题），面板与报告统一标注
- * 「阈值为经验参考值，不构成规范符合性结论」。
- * 逐条问题放在 `SceneCheck.issues`（一条 = 一个可定位问题），汇总仍由 `SceneCheck` 承担。
+ * 消防/土建与制冷拆在 ./checks/safety.ts、./checks/cooling.ts；共用的输入与
+ * 小工具在 ./checks/helpers.ts。阈值与开关来自 CheckConfig，本文件只做比较。
  */
 import type {
   ClauseRef,
   IssueCategory,
-  LayoutDoc,
   SceneCheck,
   SceneEquipment,
   SceneIssue,
   SceneRow,
-  SceneTray,
 } from '../model/types'
-import {
-  bboxOfPoints,
-  equipmentPolygon,
-  pointInPolygon,
-  polygonArea,
-  polygonsOverlap,
-  rowPolygon,
-} from '../model/geom'
-import type { RoomModel } from './room'
+import { bboxOfPoints, equipmentPolygon, polygonsOverlap, rowPolygon } from '../model/geom'
 import { rectInRoom } from './room'
 import { activeLevel } from '../model/levels'
-import { faceGap, type Face, type FaceObstacle } from '../model/clearance'
+import { faceGap, type Face } from '../model/clearance'
 import {
   CHECK_CLAUSES,
   DEFAULT_CHECK_CONFIG,
@@ -36,64 +23,20 @@ import {
   type CheckConfig,
   type CheckThresholdKey,
 } from '../model/checkConfig'
+import {
+  CLEARANCE_IGNORE,
+  mm,
+  polylineInsideRoom,
+  subjectOf,
+  obstacleOf,
+  type CheckContext,
+  type CheckInput,
+} from './checks/helpers'
+import { runSafetyChecks } from './checks/safety'
+import { runCoolingChecks } from './checks/cooling'
 
-/** 默认阈值（保留导出：报告与旧调用可直接引用）。 */
-export const CHECK_THRESHOLDS: CheckConfig['thresholds'] = DEFAULT_CHECK_CONFIG.thresholds
-
-/** 不参与净距遮挡的类型：室外机在室外、接地铜排贴地不挡通道。 */
-const CLEARANCE_IGNORE = ['ac-outdoor', 'ground-bar'] as const
-
-/* ------------------------------------------------------------------ *
- * 输入
- * ------------------------------------------------------------------ */
-
-export interface CheckInput {
-  doc: LayoutDoc
-  room: RoomModel
-  rows: SceneRow[]
-  equipment: SceneEquipment[]
-  trays: SceneTray[]
-  targetCabinets: number
-}
-
-function polylineInsideRoom(
-  points: Array<{ x: number; y: number }>,
-  outline: Array<{ x: number; y: number }>,
-): boolean {
-  for (let index = 1; index < points.length; index += 1) {
-    const start = points[index - 1]!
-    const end = points[index]!
-    const length = Math.hypot(end.x - start.x, end.y - start.y)
-    const steps = Math.max(1, Math.ceil(length / 300))
-    for (let step = 0; step <= steps; step += 1) {
-      const t = step / steps
-      const point = { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t }
-      if (!pointInPolygon(point, outline)) return false
-    }
-  }
-  return true
-}
-
-function mm(value: number): string {
-  return `${Math.round(value)}mm`
-}
-
-function isDoor(kind: string): boolean {
-  return kind.startsWith('door-')
-}
-
-/** 机柜/设备 → 净距计算用主体。 */
-function subjectOf(item: SceneEquipment): { id: string; rect: SceneEquipment['rect']; rotation: number } {
-  return { id: item.id, rect: item.rect, rotation: item.rotation ?? 0 }
-}
-
-function obstacleOf(item: SceneEquipment): FaceObstacle {
-  return { ...subjectOf(item), type: item.kind }
-}
-
-/* ------------------------------------------------------------------ *
- * 主入口
- * ------------------------------------------------------------------ */
+export { CHECK_THRESHOLDS } from './checks/helpers'
+export type { CheckInput } from './checks/helpers'
 
 export function runChecks(
   input: CheckInput,
@@ -132,8 +75,11 @@ export function runChecks(
     } = {},
   ): void {
     const severity = options.severity ?? 'warning'
-    const clause = options.clause ?? (options.clauseKey ? CHECK_CLAUSES[options.clauseKey] : undefined)
-    const withClause = clause ? issues.map((item) => ({ ...item, clause: item.clause ?? clause })) : issues
+    const clause =
+      options.clause ?? (options.clauseKey ? CHECK_CLAUSES[options.clauseKey] : undefined)
+    const withClause = clause
+      ? issues.map((item) => ({ ...item, clause: item.clause ?? clause }))
+      : issues
     // 汇总项的级别取"最严重的那条问题"：无门只是提醒，就不该把整项标成 error
     const worst: 'error' | 'warning' | 'info' = withClause.some((item) => item.level === 'error')
       ? 'error'
@@ -158,6 +104,19 @@ export function runChecks(
     })
   }
 
+  const ctx: CheckContext = {
+    doc,
+    room,
+    rows,
+    equipment,
+    trays,
+    cabinets,
+    obstacles,
+    outside,
+    level,
+    T,
+    add,
+  }
   /* ---------- 房间与数量 ---------- */
   checks.push({
     key: 'room-area',
@@ -168,9 +127,7 @@ export function runChecks(
     pass: room.area > 0,
     severity: 'error',
     message:
-      room.area > 0
-        ? '房间轮廓有效，括号内为扣除墙厚后的净使用面积。'
-        : '房间轮廓面积为 0。',
+      room.area > 0 ? '房间轮廓有效，括号内为扣除墙厚后的净使用面积。' : '房间轮廓面积为 0。',
     elementIds: [],
   })
 
@@ -508,168 +465,9 @@ export function runChecks(
     { empty: `空调检修面均 ≥ ${mm(T.acService)}` },
   )
 
-  /* ---------- 消防：门宽 / 出口 ---------- */
-  const doors = doc.openings.filter(
-    (opening) => opening.levelId === level.id && isDoor(opening.openingKind),
-  )
-  const doorIssues: SceneIssue[] = doors
-    .filter((door) => door.width < T.doorMinWidth || door.side === 'in')
-    .map((door) => {
-      const problems: string[] = []
-      if (door.width < T.doorMinWidth) problems.push(`净宽 ${mm(door.width)} < ${mm(T.doorMinWidth)}`)
-      if (door.side === 'in') problems.push('向房内开启（疏散门宜向外开）')
-      return {
-        level: 'warning' as const,
-        key: 'door-width',
-        category: '消防' as const,
-        message: `${door.label}：${problems.join('；')}。`,
-        actual: `${mm(door.width)}${door.side === 'in' ? ' 朝内' : ''}`,
-        expect: `≥ ${mm(T.doorMinWidth)} 且向外`,
-        elementIds: [door.id],
-        x: door.point.x,
-        y: door.point.y,
-      }
-    })
-  add('door-width', '疏散门', '消防', `≥ ${mm(T.doorMinWidth)} 且向外开`, doorIssues, {
-    empty: '疏散门均满足宽度与开启方向',
-    clauseKey: 'doorMinWidth',
-  })
-
-  const areaM2 = room.area / 1e6
-  const exitIssues: SceneIssue[] = []
-  if (!doors.length) {
-    // 模板态很少有门：按"提醒"处理，不把新画的房间直接标成 error
-    exitIssues.push({
-      level: 'warning',
-      key: 'exits',
-      category: '消防',
-      message: `房间约 ${areaM2.toFixed(1)}m²，尚未放置机房门（无安全出口）。`,
-      actual: '0 个',
-      expect: '≥1 个',
-      elementIds: [],
-    })
-  } else if (areaM2 > T.twoExitArea && doors.length < 2) {
-    exitIssues.push({
-      level: 'error',
-      key: 'exits',
-      category: '消防',
-      message: `房间约 ${areaM2.toFixed(1)}m² > ${T.twoExitArea}m²，安全出口应不少于 2 个（当前 ${doors.length} 个）。`,
-      actual: `${doors.length} 个`,
-      expect: '≥2 个',
-      elementIds: doors.map((door) => door.id),
-      x: doors[0]!.point.x,
-      y: doors[0]!.point.y,
-    })
-  }
-  add('exits', '安全出口', '消防', `面积 >${T.twoExitArea}m² 时 ≥2 个`, exitIssues, {
-    severity: 'error',
-    empty: '安全出口数量满足要求',
-    clauseKey: 'twoExitArea',
-  })
-
-  /* ---------- 土建：净高 ---------- */
-  const floorHeight = level.floor?.height ?? 0
-  const clearHeight = level.height - floorHeight
-  const heightIssues: SceneIssue[] = []
-  if (level.height > 0 && clearHeight > 0 && clearHeight < T.clearHeightMin) {
-    heightIssues.push({
-      level: 'warning',
-      key: 'clear-height',
-      category: '土建',
-      message: `${level.name} 层高 ${mm(level.height)} − 架空地板 ${mm(floorHeight)} = 净高 ${mm(clearHeight)}，建议 ≥${mm(T.clearHeightMin)}。`,
-      actual: mm(clearHeight),
-      expect: `≥ ${mm(T.clearHeightMin)}`,
-      elementIds: [],
-    })
-  }
-  add('clear-height', '净高', '土建', `≥ ${mm(T.clearHeightMin)}`, heightIssues, {
-    empty: `净高 ${mm(clearHeight)} 满足要求`,
-    clauseKey: 'clearHeightMin',
-  })
-
-  /* ---------- 制冷：冷量配比 / 功率密度 ---------- */
-  const cabPower = cabinets.reduce((sum, item) => sum + (item.props?.powerKw ?? 0), 0)
-  const cabHeat = cabinets.reduce(
-    (sum, item) => sum + (item.props?.heatKw ?? item.props?.powerKw ?? 0),
-    0,
-  )
-  const coolTotal = equipment
-    .filter((item) => item.kind === 'ac')
-    .reduce((sum, item) => sum + (item.props?.coolingKw ?? 0), 0)
-
-  const coolIssues: SceneIssue[] = []
-  if (cabHeat > 0 && coolTotal > 0) {
-    const ratio = coolTotal / cabHeat
-    if (ratio < T.coolMinRatio) {
-      coolIssues.push({
-        level: 'warning',
-        key: 'cooling-ratio',
-        category: '制冷',
-        message: `制冷量合计 ${coolTotal.toFixed(1)}kW < 机柜发热 ${cabHeat.toFixed(1)}kW × ${T.coolMinRatio}，配比 ${ratio.toFixed(2)}。`,
-        actual: `配比 ${ratio.toFixed(2)}`,
-        expect: `≥ ${T.coolMinRatio}`,
-        elementIds: equipment.filter((item) => item.kind === 'ac').map((item) => item.id),
-      })
-    }
-  }
-  add(
-    'cooling-ratio',
-    '冷量配比',
-    '制冷',
-    `≥ ${T.coolMinRatio}`,
-    coolIssues,
-    {
-      empty: cabHeat > 0 ? '冷量配比满足阈值' : '机柜未填发热/功率，未参与配比',
-      clauseKey: 'coolMinRatio',
-    },
-  )
-
-  const densityIssues: SceneIssue[] = []
-  if (cabinets.length && cabPower > 0) {
-    const perCab = cabPower / cabinets.length
-    if (perCab > T.densityKW) {
-      densityIssues.push({
-        level: 'info',
-        key: 'power-density',
-        category: '制冷',
-        message: `平均功率密度 ${perCab.toFixed(1)}kW/柜 超过 ${T.densityKW}kW/柜 提示线，请确认制冷与通道封闭方案。`,
-        actual: `${perCab.toFixed(1)} kW/柜`,
-        expect: `≤ ${T.densityKW} kW/柜`,
-        elementIds: cabinets.map((item) => item.id),
-      })
-    }
-    if (room.area > 0) {
-      const perArea = cabPower / (room.area / 1e6)
-      if (perArea > T.densityArea) {
-        densityIssues.push({
-          level: 'info',
-          key: 'power-density',
-          category: '制冷',
-          message: `面积功率密度 ${perArea.toFixed(1)}kW/m² 超过 ${T.densityArea}kW/m² 提示线。`,
-          actual: `${perArea.toFixed(1)} kW/m²`,
-          expect: `≤ ${T.densityArea} kW/m²`,
-          elementIds: [],
-        })
-      }
-    }
-  }
-  add(
-    'power-density',
-    '功率密度',
-    '制冷',
-    `≤ ${T.densityKW}kW/柜、${T.densityArea}kW/m²`,
-    densityIssues,
-    {
-      severity: 'info',
-      empty: cabPower > 0 ? '功率密度在提示线内' : '机柜未填功率，未参与密度评估',
-      clauseKey: 'densityKW',
-    },
-  )
+  runSafetyChecks(ctx)
+  runCoolingChecks(ctx)
 
   // 关闭的校核项不参与显示与报告
   return checks.filter((check) => !disabled.has(check.key))
-}
-
-export function checkArea(doc: LayoutDoc): number {
-  return polygonArea(activeLevel(doc).outline)
 }

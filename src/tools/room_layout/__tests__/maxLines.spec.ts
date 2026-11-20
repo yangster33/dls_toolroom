@@ -57,8 +57,6 @@ function effectiveLines(file: string): number {
 const ALLOW = new Map<string, number>([
   ['RoomLayoutPage.vue', 5859],
   ['canvas/RoomCanvas.vue', 3606],
-  ['model/doc.ts', 767],
-  ['engine/checks.ts', 605],
 ])
 
 const LIMIT = 500
