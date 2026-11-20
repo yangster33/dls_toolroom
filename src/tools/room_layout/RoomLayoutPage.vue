@@ -2385,7 +2385,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { PhWarning } from '@phosphor-icons/vue'
 import { downloadBlob } from '@/utils/download'
 import { buildCheckCsv, buildCheckReport } from './checksReport'
@@ -2397,8 +2397,9 @@ import {
   type CheckRuleKey,
   type CheckThresholdKey,
 } from './model/checkConfig'
-import { getToolById } from '@/tools/toolData'
-import { useRoomLayoutDoc } from './useRoomLayoutDoc'
+import { useLayoutSession } from './page/session'
+import { useFloorStep } from './page/steps/floor/useFloorStep'
+import { eventChecked, eventNumber, eventText } from './page/domEvents'
 import { sceneToSvg } from './export'
 import { optimizeAuto } from './engine/optimizer'
 import { supportPlanOf } from './engine/support'
@@ -2437,13 +2438,8 @@ import {
   FLOOR_LOAD_CLASS_LABELS,
   FLOOR_PANEL_OPTIONS,
   FLOOR_VENT_OPTIONS,
-  floorOf,
-  floorLabel,
-  nextFloorAreaLabel,
 } from './model/floor'
-import type { FloorArea, FloorAreaKind, FloorLoadClass, FloorPanelSpec } from './model/types'
 import {
-  activeLevel as activeLevelOf,
   createLevel as createLevelForDoc,
   levelArea,
   levelHoles,
@@ -2477,15 +2473,7 @@ import type {
   ToolMode,
 } from './model/types'
 import type { LayoutRules, Point, Rect } from './types'
-import {
-  availableSteps,
-  hasAllStepsFlag,
-  stageOfStep,
-  stepOfStage,
-  stepSpec,
-  type StepKey,
-  type StepSpec,
-} from './model/steps'
+import { stageOfStep, stepOfStage, stepSpec, type StepKey } from './model/steps'
 import RoomCanvas from './canvas/RoomCanvas.vue'
 import StepRail from './ui/StepRail.vue'
 import CanvasToolbar from './ui/CanvasToolbar.vue'
@@ -2493,13 +2481,7 @@ import CheckPanel from './ui/CheckPanel.vue'
 import { actionToolsFor, toolSpecOf } from './ui/toolSpecs'
 import { polygonArea } from './model/geom'
 import { CABINET_LEGEND, PIPE_LEGEND, SUPPORT_LEGEND } from './ui/equipmentColors'
-import {
-  PLACE_KIND_LABELS,
-  usePlacementPrefs,
-  type PlaceKind,
-  type PlacementSize,
-} from './ui/usePlacementPrefs'
-import { useViewPrefs } from './ui/useViewPrefs'
+import { PLACE_KIND_LABELS, type PlaceKind, type PlacementSize } from './ui/usePlacementPrefs'
 import {
   decodeSelection,
   encodeEdge,
@@ -2519,11 +2501,12 @@ import {
   toggleInSelection,
   type AlignMode,
 } from './model/multiSelect'
-import { applyBrush, brushLabel, extractBrush, type BrushStyle } from './model/formatBrush'
+import { applyBrush, brushLabel, extractBrush } from './model/formatBrush'
 
-const toolConfig = getToolById('room_layout')
 const EMPTY_FINISH: FinishResult = { blockers: [], warnings: [] }
+const session = useLayoutSession()
 const {
+  toolConfig,
   doc,
   scene,
   mode,
@@ -2549,68 +2532,68 @@ const {
   setMode,
   importDoc,
   exportDoc,
-} = useRoomLayoutDoc()
-
-const placement = usePlacementPrefs()
+  placement,
+  snapGrid,
+  legendCollapsed,
+  toggleLegend,
+  stage,
+  activeStep,
+  allSteps,
+  roomOnly,
+  showDownstream,
+  visibleSteps,
+  stepLabel,
+  activeLevel,
+  activeLevelId,
+  activeOpenings,
+  roomFinish,
+  selectionIds,
+  selection,
+  tool,
+  show,
+  snapEnabled,
+  orthoEnabled,
+  canvasRef,
+  contentOverflow,
+  northPanelOpen,
+  fileInput,
+  toast,
+  notify,
+  brush,
+} = session
 const { placeKindOf, placementFor } = placement
 const setPlaceField = placement.setField
 const resetPlacementFor = placement.reset
 
-/** 吸附网格步长（mm）：与缩放解耦，存本地 */
-const { snapGrid, legendCollapsed, toggleLegend } = useViewPrefs()
-
-const stage = ref<StageKey>('room')
-/** 当前步骤：与会话偏好一起记忆，刷新后回到原步骤（对标 DCDesigner 的"F5 不回到第一步"）。 */
-const STEP_STORAGE_KEY = 'dls.room_layout.step.v1'
-function readStoredStep(): StepKey {
-  try {
-    const raw = localStorage.getItem(STEP_STORAGE_KEY)
-    if (!raw) return 'room'
-    const found = availableSteps().find((step) => step.key === raw)
-    return found ? found.key : 'room'
-  } catch {
-    return 'room'
-  }
-}
-const activeStep = ref<StepKey>(readStoredStep())
-const allSteps = hasAllStepsFlag()
-const roomOnly = computed(() => !allSteps)
-const showDownstream = computed(() => !roomOnly.value)
-/**
- * 已解锁到第几步：第 0 步脚手架默认放行到第 2 步（第 2 步静电地板已落地）。
- * 「完成本步」按钮与内容解锁仍待第 3 步配套之后接，这里只是把已实现的步骤露出来。
- */
-const unlockedStep = ref(3)
-const visibleSteps = computed<StepSpec[]>(() => {
-  const steps = availableSteps()
-  return allSteps ? steps : steps.filter((step) => step.no <= unlockedStep.value)
-})
-const stepLabel = computed(() => stepSpec(activeStep.value).label)
-const activeLevel = computed(() => activeLevelOf(doc.value, doc.value.activeLevelId))
-const activeLevelId = computed(() => activeLevel.value.id)
-const activeOpenings = computed(() =>
-  doc.value.openings.filter((opening) => opening.levelId === activeLevelId.value),
-)
-const roomFinish = computed(() => stepSpec('room').finish?.(doc.value) ?? EMPTY_FINISH)
+const floorStep = useFloorStep(session)
+const {
+  activeFloor,
+  floorHeight,
+  floorClearHeight,
+  floorPanelKey,
+  floorAreas,
+  floorBom,
+  floorFinish,
+  showFloorLegend,
+  floorCutKind,
+  floorSummary,
+  setFloorKind,
+  setFloorMode,
+  onFloorNumber,
+  onFloorPanel,
+  onFloorLoadClass,
+  onFloorLoss,
+  onFloorVent,
+  commitFloorCut,
+  removeFloorArea,
+  commitFloorArea,
+  removeFloorPatch,
+  clearFloorPatches,
+  clearFloorAreas,
+} = floorStep
 
 /* ---------------- 第 2 步 · 静电地板 ---------------- */
 
-const activeFloor = computed(() => floorOf(activeLevel.value))
-const floorKind = computed(() => activeFloor.value.kind)
-const floorHeight = computed(() => (floorKind.value === 'none' ? 0 : activeFloor.value.height))
-const floorClearHeight = computed(() => Math.max(0, activeLevel.value.height - floorHeight.value))
-const floorPanelKey = computed(
-  () => `${activeFloor.value.panel.w}x${activeFloor.value.panel.d}x${activeFloor.value.panel.t}`,
-)
-const floorAreas = computed<FloorArea[]>(() => activeFloor.value.areas)
-const floorBom = computed(() => scene.value.floor?.bom ?? null)
-const floorFinish = computed(() => stepSpec('floor').finish?.(doc.value) ?? EMPTY_FINISH)
-/** 地板图例：只在第 2 步及以后出现（跳过地板时不出现） */
-const showFloorLegend = computed(() => {
-  if (activeStep.value === 'room') return false
-  const floor = scene.value.floor
-  return Boolean(floor && floor.kind !== 'none')
-})
 const showEquipmentLegend = computed(() => showEquipmentLayer.value)
 const showPipeLegend = computed(() => scene.value.acPipes.length > 0)
 const legendFlash = ref<{ key: string; nonce: number } | null>(null)
@@ -2707,145 +2690,6 @@ const showRowsLayer = computed(() => allSteps || stepLayers.value.rows)
 const showTraysLayer = computed(() => allSteps || (stepLayers.value.trays && show.trays))
 const showCablesLayer = computed(() => allSteps || (stepLayers.value.cables && show.cables))
 /** 画不铺区时用哪种类型：结构面 / 防静电地坪 */
-const floorCutKind = ref<FloorAreaKind>('none')
-const floorSummary = computed(() => {
-  if (floorKind.value === 'none') return `${activeLevel.value.name}：不铺地板（已跳过第 2 步）。`
-  const area = floorBom.value ? (floorBom.value.areaMm2 / 1e6).toFixed(1) : '0.0'
-  const elevation = activeLevel.value.elevation + floorHeight.value
-  return `${activeLevel.value.name}：${floorLabel(activeLevel.value)} · 有效面积 ${area} m² · 地板面标高 ${elevation} mm`
-})
-
-function floorOfActive(draft: LayoutDoc) {
-  const level = draft.levels.find((item) => item.id === draft.activeLevelId)
-  if (!level) return null
-  if (!level.floor) level.floor = floorOf(level)
-  return level.floor
-}
-
-function setFloorKind(kind: 'raised' | 'none'): void {
-  update(
-    (draft) => {
-      const floor = floorOfActive(draft)
-      if (!floor) return
-      floor.kind = kind
-      if (kind === 'raised' && floor.mode !== 'manual') floor.mode = 'full'
-    },
-    kind === 'none' ? '跳过静电地板' : '铺静电地板',
-  )
-  notify(kind === 'none' ? '已跳过本步：不铺地板，标高按楼面计算' : '已恢复铺地板')
-}
-
-function setFloorMode(mode: 'full' | 'manual'): void {
-  update(
-    (draft) => {
-      const floor = floorOfActive(draft)
-      if (!floor) return
-      floor.kind = 'raised'
-      floor.mode = mode
-    },
-    mode === 'manual' ? '切到手工铺板区' : '切到默认全铺',
-  )
-  notify(
-    mode === 'manual' ? '手工铺板区：用「画铺板区」画范围，超出墙外会自动裁掉' : '已切回默认全铺',
-  )
-}
-
-function onFloorNumber(field: 'height', event: Event): void {
-  const value = eventNumber(event)
-  if (!Number.isFinite(value)) return
-  update((draft) => {
-    const floor = floorOfActive(draft)
-    if (floor) floor.height = Math.max(0, Math.round(value / 10) * 10)
-  }, '改地板高度')
-}
-
-function onFloorPanel(event: Event): void {
-  const raw = eventText(event)
-  const [w, d, t] = raw.split('x').map((piece) => Number(piece))
-  if (!w || !d) return
-  update((draft) => {
-    const floor = floorOfActive(draft)
-    if (!floor) return
-    floor.panel = {
-      ...floor.panel,
-      w: Math.max(100, w),
-      d: Math.max(100, d),
-      t: Math.max(1, t || floor.panel.t),
-    } satisfies FloorPanelSpec
-  }, '改板块规格')
-}
-
-function onFloorLoadClass(event: Event): void {
-  const value = eventText(event) as FloorLoadClass
-  update((draft) => {
-    const floor = floorOfActive(draft)
-    if (floor) floor.loadClass = value
-  }, '改承载等级')
-}
-
-function onFloorLoss(event: Event): void {
-  const value = eventNumber(event)
-  if (!Number.isFinite(value)) return
-  update((draft) => {
-    const floor = floorOfActive(draft)
-    if (floor) floor.lossRate = Math.min(0.5, Math.max(0, Math.round(value) / 100))
-  }, '改损耗率')
-}
-
-function onFloorVent(event: Event): void {
-  const value = eventNumber(event)
-  if (!Number.isFinite(value)) return
-  update((draft) => {
-    const floor = floorOfActive(draft)
-    if (floor) floor.ventRatio = Math.min(1, Math.max(0, Math.round(value) / 100))
-  }, '改通风率')
-}
-
-function commitFloorCut(points: Point[]): void {
-  if (points.length < 3) return
-  update((draft) => {
-    const floor = floorOfActive(draft)
-    if (!floor) return
-    floor.areas = [
-      ...floor.areas,
-      {
-        id: makeId('floor-area'),
-        kind: floorCutKind.value,
-        ring: points.map((point) => ({ ...point })),
-        label: nextFloorAreaLabel(floor.areas),
-      },
-    ]
-  }, '画不铺区')
-  tool.value = 'select'
-  notify('已挖掉一块不铺区，材料表已重算')
-}
-
-function removeFloorArea(id: string): void {
-  update((draft) => {
-    const floor = floorOfActive(draft)
-    if (floor) floor.areas = floor.areas.filter((area) => area.id !== id)
-  }, '删不铺区')
-}
-
-function commitFloorArea(points: Point[]): void {
-  if (points.length < 3) return
-  let switched = false
-  update((draft) => {
-    const floor = floorOfActive(draft)
-    if (!floor) return
-    if (floor.mode !== 'manual') {
-      floor.mode = 'manual'
-      switched = true
-    }
-    floor.patches = [...floor.patches, points.map((point) => ({ ...point }))]
-  }, '画铺板区')
-  tool.value = 'select'
-  notify(
-    switched
-      ? '已切到手工铺板区并加上这一片；再画会自动合并，墙外部分自动裁掉'
-      : '铺板区已加上；多个面自动合并，墙外部分自动裁掉',
-  )
-}
 
 function commitAcPipe(points: Point[]): void {
   if (points.length < 2) return
@@ -3022,31 +2866,6 @@ function updatePipeEnd(event: Event): void {
   }, '改铜管终点')
 }
 
-function removeFloorPatch(index: number): void {
-  update((draft) => {
-    const floor = floorOfActive(draft)
-    if (floor) floor.patches = floor.patches.filter((_, position) => position !== index)
-  }, '删铺板区')
-}
-
-function clearFloorPatches(): void {
-  if (activeFloor.value.patches.length === 0) return
-  update((draft) => {
-    const floor = floorOfActive(draft)
-    if (floor) floor.patches = []
-  }, '清空铺板区')
-  notify('铺板区已清空')
-}
-
-function clearFloorAreas(): void {
-  if (floorAreas.value.length === 0) return
-  update((draft) => {
-    const floor = floorOfActive(draft)
-    if (floor) floor.areas = []
-  }, '清空不铺区')
-  notify('不铺区已清空，恢复全铺')
-}
-
 /** 模式类工具（选择/手型/尺子/量角器）任何步骤都可用 */
 const MODE_TOOL_KEYS: ToolMode[] = ['select', 'format-brush', 'pan', 'measure', 'measure-angle']
 const allowedTools = computed<ToolMode[] | undefined>(() => {
@@ -3055,47 +2874,7 @@ const allowedTools = computed<ToolMode[] | undefined>(() => {
   const base = stepSpec(activeStep.value).tools
   return [...MODE_TOOL_KEYS, ...base.filter((key) => !MODE_TOOL_KEYS.includes(key))]
 })
-const tool = ref<ToolMode>('select')
-/** 多选集合（有序，最后一个 = 主选中）；单值 `selection` 是它的兼容视图。 */
-const selectionIds = ref<string[]>([])
-const selection = computed<string | null>({
-  get: () => selectionIds.value[selectionIds.value.length - 1] ?? null,
-  set: (id: string | null) => {
-    selectionIds.value = id ? [id] : []
-  },
-})
-/** 格式刷：已拾取的规格 + 源名称（null = 未拾取） */
-const brush = ref<{ style: BrushStyle; sourceLabel: string } | null>(null)
 const cursorWorld = ref<Point | null>(null)
-const show = reactive({
-  grid: true,
-  labels: true,
-  trays: true,
-  cables: true,
-  dimensions: true,
-  angles: false,
-  guides: true,
-})
-const snapEnabled = ref(true)
-/** 正交绘制：默认关；开着时按住 Shift 临时自由角度。 */
-const orthoEnabled = ref(false)
-const canvasRef = ref<{
-  fit: () => void
-  zoomBy: (factor: number) => void
-  flashNudge: (id: string) => void
-} | null>(null)
-/** 画布内容是否越出视口（只在状态栏提示，不自动跟随） */
-const contentOverflow = ref(false)
-/** 指北针角度调节面板 */
-const northPanelOpen = ref(false)
-/**
- * 右栏与左栏同构：普通流 + 内部卡片顺序排布，随页面一起滚动。
- * （曾尝试 fixed 固定，会和左栏、图签打架；按反馈回到与左栏一致。）
- */
-/* 预览跟随：页面正常滚动，滚过网格顶部后把预览固定到头部下方（占位不塌陷） */
-const fileInput = ref<HTMLInputElement | null>(null)
-const toast = ref('')
-let toastTimer: ReturnType<typeof setTimeout> | null = null
 /** 空格临时手型：记住按下前的工具。 */
 const spacePrevTool = ref<ToolMode | null>(null)
 
@@ -3613,7 +3392,6 @@ watch(
 )
 
 onBeforeUnmount(() => {
-  if (toastTimer) clearTimeout(toastTimer)
   if (liveTimer) clearTimeout(liveTimer)
   window.removeEventListener('keydown', onGlobalKeyDown)
   window.removeEventListener('keyup', onGlobalKeyUp)
@@ -3621,14 +3399,6 @@ onBeforeUnmount(() => {
 
 watch(historyVersion, () => {
   selectionIds.value = []
-})
-
-watch(activeStep, (next) => {
-  try {
-    localStorage.setItem(STEP_STORAGE_KEY, next)
-  } catch {
-    // 存储不可用时忽略：仅内存记忆
-  }
 })
 
 function isTypingTarget(event: KeyboardEvent): boolean {
@@ -3814,14 +3584,6 @@ function resetActivePlacement(): void {
   notify(`已恢复「${activeToolLabel.value}」的默认尺寸`)
 }
 
-function notify(message: string): void {
-  toast.value = message
-  if (toastTimer) clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => {
-    toast.value = ''
-  }, 2200)
-}
-
 /* ---------------- 校核配置（阈值 / 开关） ---------------- */
 
 function onThresholdChange(key: CheckThresholdKey, event: Event): void {
@@ -3952,18 +3714,6 @@ function randomizeSupport(): void {
       plan.acWall === 'bottom' ? '下' : '上'
     }、起始 ${plan.inset}、柜距 ${plan.gap}`,
   )
-}
-
-function eventNumber(event: Event): number {
-  return Number((event.target as HTMLInputElement).value)
-}
-
-function eventText(event: Event): string {
-  return (event.target as HTMLInputElement).value
-}
-
-function eventChecked(event: Event): boolean {
-  return (event.target as HTMLInputElement).checked
 }
 
 function onGoalInput(key: keyof LayoutDoc['goals'], event: Event): void {

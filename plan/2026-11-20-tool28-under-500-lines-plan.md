@@ -168,4 +168,7 @@ npm run build-only
 
 | 批次 | 状态 | 提交 |
 |---|---|---|
-| P0 | 进行中 | — |
+| P0 | 完成 | 删死链 + maxLines 守卫 |
+| P1 | 完成 | doc/checks 拆分（doc.ts / checks.ts 变 barrel/主入口） |
+| P2 | 进行中 | 会话 + 地板步骤已抽出；剩余 workflow/tools/selection/… |
+| P3–P8 | 待做 | — |
