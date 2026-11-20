@@ -939,36 +939,18 @@
           vector-effect="non-scaling-stroke"
         />
       </g>
-      <g v-if="showCrosshair && hoverPoint" id="layer-crosshair" pointer-events="none">
-        <line
-          :x1="hoverPoint.x"
-          :y1="viewRect.y"
-          :x2="hoverPoint.x"
-          :y2="viewRect.y + viewRect.h"
-          class="crosshair-line"
-          vector-effect="non-scaling-stroke"
+      <g v-if="liveDims.length" id="layer-live-dims" pointer-events="none">
+        <LiveDimShape
+          v-for="dim in liveDims"
+          :key="dim.key"
+          :dim="dim"
+          :font-size="labelFontSize"
+          :halo-width="labelHaloWidth"
+          :tick="screen.px(4)"
+          :dot="screen.px(2.5)"
+          :text-gap="screen.px(9)"
+          :dash="dash(4, 3)"
         />
-        <line
-          :x1="viewRect.x"
-          :y1="hoverPoint.y"
-          :x2="viewRect.x + viewRect.w"
-          :y2="hoverPoint.y"
-          class="crosshair-line"
-          vector-effect="non-scaling-stroke"
-        />
-        <circle :cx="hoverPoint.x" :cy="hoverPoint.y" :r="screen.px(2.4)" class="crosshair-dot" />
-        <text
-          v-for="mark in cursorRulerLabels"
-          :key="`ruler-${mark.dir}`"
-          :x="mark.x"
-          :y="mark.y"
-          :text-anchor="mark.anchor"
-          class="ruler-label"
-          dominant-baseline="middle"
-          :style="{ fontSize: labelFontSize, strokeWidth: labelHaloWidth }"
-        >
-          {{ rulerArrow(mark.dir) }}{{ formatLength(mark.gap) }}
-        </text>
       </g>
     </svg>
   </div>
@@ -977,6 +959,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type {
+  BBox,
   ColumnItem,
   KeepoutItem,
   LayoutDoc,
@@ -1001,12 +984,12 @@ import {
   type OpeningPlacement,
   type WallEdge,
 } from '../model/levels'
-import { snapAxes, collectAxisLines, type SnapContext, type SnapKind } from '../model/snap'
+import { snapAxes, type SnapContext, type SnapKind } from '../model/snap'
 import { buildSnapContext } from '../model/snapContext'
-import { rulersAt, rulerArrow, type RulerMark } from '../model/crosshair'
 import { pairGap, boxOf } from '../model/clearance'
 import { draggedBox, itemBox } from '../model/multiSelect'
-import { bboxOfPoints } from '../model/geom'
+import { nearestObjectDims, wallDims, type LiveDim } from '../model/liveDims'
+import { bboxOfPoints, rowAABB } from '../model/geom'
 import { distanceAlongNormal, edgeFrame, stretchEdge } from '../model/edgeDrag'
 import { angleMeasure, arcPolyline, bisector, distanceMeasure } from '../model/measure'
 import { decodeSelection, encodeEdge, encodeVertex } from '../model/selection'
@@ -1023,6 +1006,7 @@ import { createScreenSpace, screenScaleOf } from './screenScale'
 import { contentBoxOf, contentOverflows, withAspect, type ViewBoxRect } from './viewMath'
 import { useViewport } from './useViewport'
 import DimensionShape from './DimensionShape.vue'
+import LiveDimShape from './LiveDimShape.vue'
 import OpeningSymbol from './OpeningSymbol.vue'
 
 const props = withDefaults(
@@ -2115,6 +2099,58 @@ const ghostRectTransform = computed(() => {
   return `rotate(${ghost.rotation} ${cx} ${cy})`
 })
 
+/* ---------------- 实时净距标尺（对标 DC：红=最近邻居，蓝=四周墙距） ---------------- */
+
+/** 当前"被参照对象"：拖动中的对象 / 整组外沿 / 绘制中的矩形 / 放置预览 */
+function liveSubjectBox(): { box: BBox; exclude: Set<string> } | null {
+  const state = drag.value
+  if (state?.type === 'item') {
+    return {
+      box: boxOf(state.current, findPose(state.id)?.angle ?? 0),
+      exclude: new Set([state.id]),
+    }
+  }
+  if (state?.type === 'group') {
+    const box = draggedBox(
+      props.doc,
+      props.scene,
+      state.ids,
+      state.delta.x,
+      state.delta.y,
+      activeLevelId.value,
+    )
+    return box ? { box, exclude: new Set(state.ids) } : null
+  }
+  if (state?.type === 'draw-item') {
+    return { box: boxOf(normalizeRect(state.start, state.current)), exclude: new Set() }
+  }
+  const ghost = ghostRect.value
+  if (ghost && isRectTool.value) {
+    return { box: boxOf(ghost.rect, ghost.rotation), exclude: new Set() }
+  }
+  return null
+}
+
+const liveDims = computed<LiveDim[]>(() => {
+  if (!props.showDimensions) return []
+  const subject = liveSubjectBox()
+  if (!subject) return []
+  const others: BBox[] = []
+  for (const item of props.scene.equipment) {
+    if (subject.exclude.has(item.id)) continue
+    others.push(boxOf(item.rect, item.rotation ?? 0))
+  }
+  for (const row of props.scene.rows) others.push(boxOf(rowAABB(row)))
+  for (const column of columns.value) others.push(boxOf(column.rect))
+  for (const stair of stairs.value) others.push(boxOf(stair.rect))
+  const near = nearestObjectDims(subject.box, others)
+  const dims: LiveDim[] = []
+  if (near.h) dims.push(near.h)
+  if (near.v) dims.push(near.v)
+  dims.push(...wallDims(subject.box, props.scene.bbox))
+  return dims
+})
+
 /**
  * 屏幕恒定虚线（单位：屏幕像素）。
  *
@@ -2149,64 +2185,6 @@ function gapBetween(a: Rect, b: Rect): { gap: number; from: Point; to: Point } |
       return { gap: a.y - (b.y + b.h), from: { x, y: b.y + b.h }, to: { x, y: a.y } }
   }
   return null
-}
-
-interface WallDistanceItem {
-  index: number
-  /** 墙上垂足 */
-  onWall: Point
-  /** 矩形上最近点 */
-  onRect: Point
-  distance: number
-  /** 从墙指向构件的方位角（0–360°） */
-  angle: number
-  /** 该墙边的方向角（0–180°，用于判平行） */
-  edgeAngle: number
-}
-
-/**
- * 构件到墙的距离：按距离升序取若干条，且**第二条必须与第一条不平行**。
- * 早先只取最近一条，矩形房间时常有两条同向 180° 的重复标注。
- */
-function wallDistancesFor(rectLike: Rect, limit = 2): WallDistanceItem[] {
-  const outline = props.scene.outline
-  if (outline.length < 3) return []
-  const center = { x: rectLike.x + rectLike.w / 2, y: rectLike.y + rectLike.h / 2 }
-  const items: WallDistanceItem[] = []
-  outline.forEach((start, index) => {
-    const end = outline[(index + 1) % outline.length]!
-    const dx = end.x - start.x
-    const dy = end.y - start.y
-    const lengthSquared = dx * dx + dy * dy
-    if (lengthSquared < 1e-6) return
-    const t = Math.min(
-      1,
-      Math.max(0, ((center.x - start.x) * dx + (center.y - start.y) * dy) / lengthSquared),
-    )
-    const onWall = { x: start.x + t * dx, y: start.y + t * dy }
-    const onRect = closestOnRect(rectLike, onWall)
-    const distance = Math.hypot(onRect.x - onWall.x, onRect.y - onWall.y)
-    if (distance < 1) return
-    const angle =
-      ((Math.atan2(onRect.y - onWall.y, onRect.x - onWall.x) * 180) / Math.PI + 360) % 360
-    const edgeAngle = ((Math.atan2(dy, dx) * 180) / Math.PI + 180) % 180
-    items.push({ index, onWall, onRect, distance, angle, edgeAngle })
-  })
-
-  const sorted = items.sort((a, b) => a.distance - b.distance)
-  const chosen: WallDistanceItem[] = []
-  for (const item of sorted) {
-    if (chosen.length === 0) {
-      chosen.push(item)
-    } else {
-      const parallel = chosen.some(
-        (other) => Math.abs(Math.cos(((item.edgeAngle - other.edgeAngle) * Math.PI) / 180)) > 0.97,
-      )
-      if (!parallel) chosen.push(item)
-    }
-    if (chosen.length >= limit) break
-  }
-  return chosen
 }
 
 /** 点到矩形的最近点（用于"设备到墙"的测量端点）。 */
@@ -2324,26 +2302,7 @@ const distanceDimensions = computed<DimensionGeometry[]>(() => {
     }
   }
 
-  // 2) 矩形预览：两条不同方向的墙距（避免两条同向 180°）
-  const ghost = ghostRect.value
-  if (ghost) {
-    const center = { x: ghost.rect.x + ghost.rect.w / 2, y: ghost.rect.y + ghost.rect.h / 2 }
-    wallDistancesFor(ghost.rect, 2).forEach((item, layer) => {
-      dims.push(
-        linearDimension({
-          key: `dist-ghost-wall-${item.index}`,
-          start: item.onWall,
-          end: item.onRect,
-          offset: screen.value.px(14 + layer * 13),
-          beyond: screen.value.px(3),
-          arrowSize: screen.value.px(5.5),
-          textGap: screen.value.px(7),
-          label: `距墙 ${formatMm(item.distance)} · ${Math.round(item.angle)}°`,
-          toward: center,
-        }),
-      )
-    })
-  }
+  // 2) 放置预览的墙距改由实时净距标尺（蓝色四向）负责，这里不再重复画
 
   // 2.5) 双选：X / Y 净距 + 中心距（与校核同用 pairGap / boxOf 口径）
   if (selectedIds.value.length === 2) {
@@ -2421,8 +2380,11 @@ const distanceDimensions = computed<DimensionGeometry[]>(() => {
     }
   }
 
-  // 3) 选中项：到最近墙 + 到最近邻居净距
-  const selectedRect = props.selection ? findRect(props.selection) : null
+  // 3) 选中项：到最近墙 + 到最近邻居净距（拖动中由实时红色/蓝色标尺接管）
+  const selectedRect =
+    props.selection && drag.value?.type !== 'item' && drag.value?.type !== 'group'
+      ? findRect(props.selection)
+      : null
   if (selectedRect) {
     const center = {
       x: selectedRect.x + selectedRect.w / 2,
@@ -2602,28 +2564,6 @@ function snapContext(): SnapContext {
   // 以 scene 为准：自动生成的配套/机柜也在里面，否则"已布放的配套"吸不到
   return buildSnapContext(props.doc, props.scene, activeLevelId.value)
 }
-
-/* ---------------- 十字光标 + 测距 ---------------- */
-
-/** 与吸附同源的参考线：吸到哪条线，测距标的就是到哪条线的距离 */
-const axisLines = computed(() => collectAxisLines(snapContext()))
-const cursorRulers = computed<RulerMark[]>(() =>
-  hoverPoint.value ? rulersAt(hoverPoint.value, axisLines.value) : [],
-)
-const showCrosshair = computed(
-  () => !!hoverPoint.value && props.tool !== 'pan' && drag.value?.type !== 'pan',
-)
-function rulerTextAt(mark: RulerMark): { x: number; y: number; anchor: 'start' | 'end' } {
-  const gap = screen.value.px(7)
-  const point = mark.to
-  if (mark.dir === 'left') return { x: point.x - gap, y: point.y - gap, anchor: 'end' }
-  if (mark.dir === 'right') return { x: point.x + gap, y: point.y - gap, anchor: 'start' }
-  if (mark.dir === 'up') return { x: point.x + gap, y: point.y - gap * 2.6, anchor: 'start' }
-  return { x: point.x + gap, y: point.y + gap * 2.6, anchor: 'start' }
-}
-const cursorRulerLabels = computed(() =>
-  cursorRulers.value.map((mark) => ({ ...mark, ...rulerTextAt(mark) })),
-)
 
 function snapAt(point: Point, event?: { shiftKey?: boolean; altKey?: boolean }): Point {
   if (event?.shiftKey) {
@@ -3537,25 +3477,6 @@ defineExpose({ fit, zoomBy, flashNudge })
   pointer-events: none;
 }
 
-/* 十字光标 + 四向测距 */
-.crosshair-line {
-  stroke: #94a3b8;
-  stroke-width: 0.5;
-  opacity: 0.8;
-}
-
-.crosshair-dot {
-  fill: #2563eb;
-  opacity: 0.85;
-}
-
-.ruler-label {
-  fill: #0f172a;
-  paint-order: stroke;
-  stroke: #ffffff;
-  pointer-events: none;
-}
-
 .tool-pan .room-svg {
   cursor: grab;
 }
@@ -3564,20 +3485,8 @@ defineExpose({ fit, zoomBy, flashNudge })
   cursor: grabbing;
 }
 
-.tool-draw-room .room-svg,
-.tool-draw-tray .room-svg,
-.tool-place-cabinet .room-svg,
-.tool-place-row .room-svg,
-.tool-place-power .room-svg,
-.tool-place-battery .room-svg,
-.tool-place-ac .room-svg,
-.tool-place-feeder .room-svg,
-.tool-place-column .room-svg,
-.tool-place-keepout .room-svg,
-.tool-place-stair .room-svg,
-.tool-place-door .room-svg,
-.tool-place-window .room-svg,
-.tool-place-feeder-window .room-svg {
+/* 鼠标图标（同 DC）：选择=箭头，手型=抓手，其余创建/绘制类=十字（系统光标） */
+.room-canvas:not(.tool-select):not(.tool-pan):not(.is-panning) .room-svg {
   cursor: crosshair;
 }
 

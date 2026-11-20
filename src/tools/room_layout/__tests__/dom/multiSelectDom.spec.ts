@@ -29,7 +29,11 @@ function press(element: Element, init: MouseEventInit = {}): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-function setup(selectionIds: string[] = [], tool = 'select') {
+function setup(
+  selectionIds: string[] = [],
+  tool = 'select',
+  placement?: { w: number; h: number; rotation: number; width: number },
+) {
   const doc: LayoutDoc = createDefaultDoc()
   doc.items = [
     cabinet('A', { x: 1000, y: 1000, w: 600, h: 1200 }),
@@ -54,6 +58,7 @@ function setup(selectionIds: string[] = [], tool = 'select') {
       showDimensions: true,
       stale: false,
       levelId: 'L1',
+      ...(placement ? { placement } : {}),
     },
   })
   return { wrapper, doc, scene }
@@ -90,15 +95,13 @@ describe('画布 · 多选指针交互', () => {
     expect(wrapper.emitted('brush-target')?.[0]).toEqual(['A'])
   })
 
-  it('指针移动显示十字光标与四向测距，离开后隐藏', async () => {
-    const { wrapper } = setup()
+  it('放置预览显示红色最近净距与蓝色四周墙距（DC 式实时标尺）', async () => {
+    const { wrapper } = setup([], 'place-power', { w: 800, h: 600, rotation: 0, width: 0 })
     const svg = wrapper.find('svg').element
     svg.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 120, clientY: 90 }))
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(wrapper.findAll('.crosshair-line')).toHaveLength(2)
-    expect(wrapper.findAll('.ruler-label').length).toBeGreaterThan(0)
-    svg.dispatchEvent(new MouseEvent('pointerleave'))
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(wrapper.findAll('.crosshair-line')).toHaveLength(0)
+    expect(wrapper.findAll('.live-dim').length).toBeGreaterThan(2)
+    expect(wrapper.findAll('.live-dim-wall').length).toBeGreaterThan(1)
+    expect(wrapper.findAll('.live-dim-near').length).toBeGreaterThan(0)
   })
 })
