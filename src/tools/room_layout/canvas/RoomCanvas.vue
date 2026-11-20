@@ -52,31 +52,6 @@
         />
       </g>
 
-      <g
-        v-if="alignGuide.x !== null || alignGuide.y !== null"
-        id="layer-align-guides"
-        pointer-events="none"
-      >
-        <line
-          v-if="alignGuide.x !== null"
-          :x1="alignGuide.x"
-          :y1="viewRect.y"
-          :x2="alignGuide.x"
-          :y2="viewRect.y + viewRect.h"
-          class="align-guide"
-          vector-effect="non-scaling-stroke"
-        />
-        <line
-          v-if="alignGuide.y !== null"
-          :x1="viewRect.x"
-          :y1="alignGuide.y"
-          :x2="viewRect.x + viewRect.w"
-          :y2="alignGuide.y"
-          class="align-guide"
-          vector-effect="non-scaling-stroke"
-        />
-      </g>
-
       <defs>
         <mask
           id="room-wall-mask"
@@ -958,20 +933,6 @@
           class="crosshair-dot"
         />
       </g>
-
-      <g v-if="liveDims.length" id="layer-live-dims" pointer-events="none">
-        <LiveDimShape
-          v-for="dim in liveDims"
-          :key="dim.key"
-          :dim="dim"
-          :font-size="labelFontSize"
-          :halo-width="labelHaloWidth"
-          :tick="screen.px(4)"
-          :dot="screen.px(2.5)"
-          :text-gap="screen.px(9)"
-          :dash="dash(4, 3)"
-        />
-      </g>
     </svg>
   </div>
 </template>
@@ -1008,9 +969,8 @@ import { snapAxes, type SnapContext, type SnapKind } from '../model/snap'
 import { buildSnapContext } from '../model/snapContext'
 import { pairGap, boxOf } from '../model/clearance'
 import { draggedBox, itemBox } from '../model/multiSelect'
-import { nearestObjectDims, wallDims, type LiveDim } from '../model/liveDims'
 import { crosshairRays, type CrosshairRay } from '../model/crosshairRays'
-import { bboxOfPoints, rowAABB } from '../model/geom'
+import { bboxOfPoints } from '../model/geom'
 import { distanceAlongNormal, edgeFrame, stretchEdge } from '../model/edgeDrag'
 import { angleMeasure, arcPolyline, bisector, distanceMeasure } from '../model/measure'
 import { decodeSelection, encodeEdge, encodeVertex } from '../model/selection'
@@ -1027,7 +987,6 @@ import { createScreenSpace, screenScaleOf } from './screenScale'
 import { contentBoxOf, contentOverflows, withAspect, type ViewBoxRect } from './viewMath'
 import { useViewport } from './useViewport'
 import DimensionShape from './DimensionShape.vue'
-import LiveDimShape from './LiveDimShape.vue'
 import OpeningSymbol from './OpeningSymbol.vue'
 
 const props = withDefaults(
@@ -1164,7 +1123,6 @@ const canvasSize = ref({ w: 0, h: 0 })
 const snapMarker = ref<Point | null>(null)
 const snapKind = ref<SnapKind | null>(null)
 /** 逐轴对齐参考线：命中时画一条贯穿画布的虚线（x=竖线坐标，y=横线坐标） */
-const alignGuide = ref<{ x: number | null; y: number | null }>({ x: null, y: null })
 /** 长按/微调气泡：名称 + 外形 + 最近净距（显隐由定时器控制） */
 const bubble = ref<{ id: string; x: number; y: number; text: string } | null>(null)
 let bubbleTimer: ReturnType<typeof setTimeout> | null = null
@@ -2120,10 +2078,10 @@ const ghostRectTransform = computed(() => {
   return `rotate(${ghost.rotation} ${cx} ${cy})`
 })
 
-/* ---------------- 实时净距标尺（对标 DC：红=最近邻居，蓝=四周墙距） ---------------- */
+/* ---------------- 十字光标射线（被墙/实体挡住就停） ---------------- */
 
-/** 当前"被参照对象"：拖动中的对象 / 整组外沿 / 绘制中的矩形 / 放置预览 */
-function liveSubjectBox(): { box: BBox; exclude: Set<string> } | null {
+/** 正在拖动/放置的对象自身：射线从它的边界出发，不从预览框内部穿过去 */
+function subjectBox(): { box: BBox; exclude: Set<string> } | null {
   const state = drag.value
   if (state?.type === 'item') {
     return {
@@ -2146,48 +2104,34 @@ function liveSubjectBox(): { box: BBox; exclude: Set<string> } | null {
     return { box: boxOf(normalizeRect(state.start, state.current)), exclude: new Set() }
   }
   const ghost = ghostRect.value
-  if (ghost && isRectTool.value) {
+  if (ghost && isRectTool.value)
     return { box: boxOf(ghost.rect, ghost.rotation), exclude: new Set() }
-  }
   return null
 }
-
-const liveDims = computed<LiveDim[]>(() => {
-  if (!props.showDimensions) return []
-  const subject = liveSubjectBox()
-  if (!subject) return []
-  const others: BBox[] = []
-  for (const item of props.scene.equipment) {
-    if (subject.exclude.has(item.id)) continue
-    others.push(boxOf(item.rect, item.rotation ?? 0))
-  }
-  for (const row of props.scene.rows) others.push(boxOf(rowAABB(row)))
-  for (const column of columns.value) others.push(boxOf(column.rect))
-  for (const stair of stairs.value) others.push(boxOf(stair.rect))
-  const near = nearestObjectDims(subject.box, others)
-  const dims: LiveDim[] = []
-  if (near.h) dims.push(near.h)
-  if (near.v) dims.push(near.v)
-  dims.push(...wallDims(subject.box, props.scene.bbox))
-  return dims
-})
-
-/* ---------------- 十字光标射线（被墙/实体挡住就停） ---------------- */
 
 const cursorRays = computed<CrosshairRay[]>(() => {
   const at = hoverPoint.value
   if (!at || props.tool === 'pan' || drag.value?.type === 'pan') return []
+  const subject = subjectBox()
+  const exclude = subject?.exclude ?? new Set<string>()
   const boxes: BBox[] = []
-  for (const item of props.scene.equipment) boxes.push(boxOf(item.rect, item.rotation ?? 0))
-  for (const row of props.scene.rows) boxes.push(boxOf(rowAABB(row)))
+  for (const item of props.scene.equipment) {
+    if (exclude.has(item.id)) continue
+    boxes.push(boxOf(item.rect, item.rotation ?? 0))
+  }
+  // 只挡"实体"：行带与禁布是布局辅助区，不是实体，射线不应在半空中停住
   for (const column of columns.value) boxes.push(boxOf(column.rect))
-  for (const keepout of keepouts.value) boxes.push(boxOf(keepout.rect))
   for (const stair of stairs.value) boxes.push(boxOf(stair.rect))
+  // 内轮廓 + 外轮廓都算墙：从室外看，射线停在外墙面，不再穿过墙带
+  const walls = [props.scene.wallOutline, props.scene.outline, ...props.scene.holes].filter(
+    (ring) => ring.length >= 3,
+  )
   const rect = viewRect.value
   return crosshairRays(
     at,
     { minX: rect.x, minY: rect.y, maxX: rect.x + rect.w, maxY: rect.y + rect.h },
-    { walls: [props.scene.outline, ...props.scene.holes], boxes },
+    { walls, boxes },
+    subject?.box,
   )
 })
 
@@ -2609,14 +2553,12 @@ function snapAt(point: Point, event?: { shiftKey?: boolean; altKey?: boolean }):
   if (event?.shiftKey) {
     snapMarker.value = null
     snapKind.value = null
-    alignGuide.value = { x: null, y: null }
     return { x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 }
   }
   const enabled = props.snap !== false && !event?.altKey
   if (!enabled) {
     snapMarker.value = null
     snapKind.value = null
-    alignGuide.value = { x: null, y: null }
     return { x: Math.round(point.x), y: Math.round(point.y) }
   }
   const radius = Math.max(1, screen.value.px(10))
@@ -2631,10 +2573,6 @@ function snapAt(point: Point, event?: { shiftKey?: boolean; altKey?: boolean }):
   const kindY = result.y.kind
   // 标签取"更像对齐线"的那一侧，便于用户知道吸到的是什么
   snapKind.value = kindX && kindX !== 'grid' ? kindX : kindY && kindY !== 'grid' ? kindY : 'grid'
-  alignGuide.value = {
-    x: kindX && kindX !== 'grid' ? result.x.line : null,
-    y: kindY && kindY !== 'grid' ? result.y.line : null,
-  }
   return result.point
 }
 
@@ -3014,7 +2952,6 @@ function onPointerUp(event: PointerEvent): void {
   drag.value = null
   snapMarker.value = null
   snapKind.value = null
-  alignGuide.value = { x: null, y: null }
   try {
     svgRef.value?.releasePointerCapture(event.pointerId)
   } catch {
@@ -3203,7 +3140,6 @@ function onKeyDown(event: KeyboardEvent): void {
     draftOutline.value = []
     drag.value = null
     snapMarker.value = null
-    alignGuide.value = { x: null, y: null }
     measurePoints.value = []
     return
   }
@@ -3553,13 +3489,6 @@ defineExpose({ fit, zoomBy, flashNudge })
 }
 
 /* 逐轴对齐参考线：与网格区分开，贯穿画布的细虚线 */
-.align-guide {
-  stroke: #e0533a;
-  stroke-width: 0.5;
-  stroke-dasharray: 6 4;
-  opacity: 0.9;
-  pointer-events: none;
-}
 
 /* 直接距离输入的实时读数 */
 .typed-length text {

@@ -56,13 +56,13 @@ function hitSegment(origin: Point, dir: RayDir, a: Point, b: Point): number | nu
     // 与射线平行的竖直墙段：共线才算挡住
     if (Math.abs(a.x - origin.x) > EPS) return null
     const y = dir === 'up' ? Math.min(a.y, b.y) : Math.max(a.y, b.y)
-    const distance = dir === 'up' ? y - origin.y : origin.y - y
+    const distance = dir === 'up' ? origin.y - y : y - origin.y
     return distance > EPS ? distance : null
   }
   const t = (origin.x - a.x) / dx
   if (t < -EPS || t > 1 + EPS) return null
   const y = a.y + t * (b.y - a.y)
-  const distance = dir === 'up' ? y - origin.y : origin.y - y
+  const distance = dir === 'up' ? origin.y - y : y - origin.y
   return distance > EPS ? distance : null
 }
 
@@ -82,11 +82,11 @@ function hitBox(origin: Point, dir: RayDir, box: BBox): number | null {
   }
   if (origin.x < box.minX || origin.x > box.maxX) return null
   if (dir === 'up') {
-    if (box.minY <= origin.y) return null
-    return box.minY - origin.y
+    if (box.maxY >= origin.y) return null
+    return origin.y - box.maxY
   }
-  if (box.maxY >= origin.y) return null
-  return origin.y - box.maxY
+  if (box.minY <= origin.y) return null
+  return box.minY - origin.y
 }
 
 function limitOf(origin: Point, dir: RayDir, bounds: RayBounds): number {
@@ -105,14 +105,29 @@ function pointAt(origin: Point, dir: RayDir, distance: number): Point {
 
 const DIRECTIONS: RayDir[] = ['left', 'right', 'up', 'down']
 
+/** 起点在盒子里时，沿该方向到盒子边界的距离（不在盒子里返回 0）。 */
+function exitDistance(box: BBox, origin: Point, dir: RayDir): number {
+  const inside =
+    origin.x >= box.minX && origin.x <= box.maxX && origin.y >= box.minY && origin.y <= box.maxY
+  if (!inside) return 0
+  if (dir === 'right') return box.maxX - origin.x
+  if (dir === 'left') return origin.x - box.minX
+  if (dir === 'up') return origin.y - box.minY
+  return box.maxY - origin.y
+}
+
 /**
  * 四个方向的遮挡射线。起点落在实体里时该方向不返回（等于被"包住"），
  * 全部被包住时返回空数组。
+ *
+ * `originBox` 是"正在拖动/放置的对象自身"：射线从它的边界出发，
+ * 避免十字光标从预览框内部穿过去。
  */
 export function crosshairRays(
   origin: Point,
   bounds: RayBounds,
   obstacles: RayObstacles = {},
+  originBox?: BBox,
 ): CrosshairRay[] {
   const rays: CrosshairRay[] = []
   const walls = obstacles.walls ?? []
@@ -150,7 +165,15 @@ export function crosshairRays(
       }
     }
     if (best <= 0.5) continue
-    rays.push({ dir, from: { ...origin }, to: pointAt(origin, dir, best), blocked })
+    const startOffset = originBox ? exitDistance(originBox, origin, dir) : 0
+    // 自身预览已经顶到遮挡物/视口边缘：该方向没有可画的射线
+    if (startOffset >= best - 0.5) continue
+    rays.push({
+      dir,
+      from: pointAt(origin, dir, startOffset),
+      to: pointAt(origin, dir, best),
+      blocked,
+    })
   }
   return rays
 }

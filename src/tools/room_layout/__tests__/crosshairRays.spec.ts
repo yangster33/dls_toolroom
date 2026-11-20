@@ -35,6 +35,37 @@ describe('十字光标射线 · 被墙挡住', () => {
   })
 })
 
+describe('十字光标射线 · 自身预览框', () => {
+  it('射线从预览框边界出发，不从框内部穿过去', () => {
+    const rays = crosshairRays({ x: 1000, y: 1000 }, room, {}, box(900, 900, 1100, 1100))
+    const right = rays.find((ray) => ray.dir === 'right')!
+    expect(right.from).toEqual({ x: 1100, y: 1000 })
+    expect(right.to).toEqual({ x: 10000, y: 1000 })
+    expect(rays.find((ray) => ray.dir === 'up')!.from).toEqual({ x: 1000, y: 900 })
+  })
+
+  it('预览框顶到遮挡物时该方向不出射线', () => {
+    const rays = crosshairRays(
+      { x: 1000, y: 1000 },
+      room,
+      { boxes: [box(1050, 800, 1400, 1200)] },
+      box(900, 900, 1100, 1100),
+    )
+    expect(rays.some((ray) => ray.dir === 'right')).toBe(false)
+  })
+})
+
+describe('十字光标射线 · 墙体双轮廓', () => {
+  it('从室外看停在外墙面，不穿过墙带', () => {
+    const outer = box(-240, -240, 10240, 8240)
+    const rays = crosshairRays({ x: -1000, y: 4000 }, room, {
+      walls: [roomRing(outer), roomRing(room)],
+    })
+    const right = rays.find((ray) => ray.dir === 'right')!
+    expect(right.to).toEqual({ x: -240, y: 4000 })
+  })
+})
+
 describe('十字光标射线 · 被实体挡住', () => {
   it('右侧有设备时停在设备左边，其它方向仍到墙', () => {
     const rays = crosshairRays({ x: 1000, y: 1000 }, room, {
