@@ -9,19 +9,28 @@
  *
  * 曾经两者叠加（nss + dash × scale），导致缩小视图时虚线变长直到整条边成为实线。
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = process.cwd()
-/** 所有画布层 SFC：虚线不变量对每个文件都成立 */
-const CANVAS_FILES = [
-  path.join('src', 'tools', 'room_layout', 'canvas', 'RoomCanvas.vue'),
-  path.join('src', 'tools', 'room_layout', 'canvas', 'DimensionShape.vue'),
-]
+const CANVAS_DIR = path.join(ROOT, 'src', 'tools', 'room_layout', 'canvas')
+
+/** 所有画布层 SFC：虚线不变量对每个文件都成立（拆图层后自动纳入新文件）。 */
+function canvasFiles(dir: string): string[] {
+  const files: string[] = []
+  for (const entry of readdirSync(dir)) {
+    const full = path.join(dir, entry)
+    if (statSync(full).isDirectory()) files.push(...canvasFiles(full))
+    else if (entry.endsWith('.vue')) files.push(full)
+  }
+  return files
+}
+
+const CANVAS_FILES = canvasFiles(CANVAS_DIR)
 
 function readCanvasSource(file: string): string {
-  return readFileSync(path.join(ROOT, file), 'utf8')
+  return readFileSync(file, 'utf8')
 }
 
 /** 模板里的起始标签（属性可跨行） */
@@ -55,18 +64,19 @@ function classTokens(tag: string): Set<string> {
   return tokens
 }
 
-/** `<style>` 里所有出现 `stroke-dasharray` 的规则及其选择器类名 */
+/** `<style>` 里所有出现 `stroke-dasharray` 的规则；逗号分隔的选择器拆开逐条比 */
 function dashRules(source: string): Array<{ selector: string; classes: string[] }> {
   const start = source.indexOf('<style')
   const end = source.lastIndexOf('</style>')
   const style = start >= 0 && end > start ? source.slice(start, end) : ''
   const rules: Array<{ selector: string; classes: string[] }> = []
   for (const match of style.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selector = match[1]!.trim()
     const body = match[2]!
     if (!/stroke-dasharray/.test(body)) continue
-    const classes = [...selector.matchAll(/\.([\w-]+)/g)].map((item) => item[1]!)
-    rules.push({ selector, classes })
+    for (const selector of match[1]!.split(',')) {
+      const classes = [...selector.matchAll(/\.([\w-]+)/g)].map((item) => item[1]!)
+      if (classes.length) rules.push({ selector: selector.trim(), classes })
+    }
   }
   return rules
 }
@@ -78,14 +88,15 @@ describe('画布虚线不变量', () => {
       const source = readCanvasSource(file)
       const graphics = templateTags(source).filter((tag) => GRAPHICS.has(tagName(tag)))
       for (const rule of dashRules(source)) {
-        for (const className of rule.classes) {
-          const hits = graphics.filter((tag) => classTokens(tag).has(className))
-          for (const tag of hits) {
-            if (!tag.includes('non-scaling-stroke')) {
-              violations.push(
-                `${path.basename(file)}: ${rule.selector} → <${tagName(tag)} class="${className}"> 缺 vector-effect`,
-              )
-            }
+        // 选择器里的类必须全部落在同一个标签上（`.op-panel.is-preview` 不命中 `.op-arrow.is-preview`）
+        const hits = graphics.filter((tag) =>
+          rule.classes.every((className) => classTokens(tag).has(className)),
+        )
+        for (const tag of hits) {
+          if (!tag.includes('non-scaling-stroke')) {
+            violations.push(
+              `${path.basename(file)}: ${rule.selector} → <${tagName(tag)}> 缺 vector-effect`,
+            )
           }
         }
       }
@@ -107,14 +118,21 @@ describe('画布虚线不变量', () => {
   })
 
   it('禁止把 dasharray 再乘 scale（反向补偿回归）', () => {
-    const source = readCanvasSource(CANVAS_FILES[0]!)
-    expect(source).not.toMatch(/strokeDasharray:\s*[^"'}]*[*]\s*(scale|factor)/)
-    expect(source).not.toMatch(/\$\{[^}]*[*]\s*(scale|factor)[^}]*\}[^"']*[}]/)
+    const violations = CANVAS_FILES.filter((file) => {
+      const source = readCanvasSource(file)
+      return (
+        /strokeDasharray:\s*[^"'}]*[*]\s*(scale|factor)/.test(source) ||
+        /\$\{[^}]*[*]\s*(scale|factor)[^}]*\}[^"']*[}]/.test(source)
+      )
+    }).map((file) => path.basename(file))
+    expect(violations).toEqual([])
   })
 
   it('画布仍大量使用 non-scaling-stroke（防止整体被删后守卫失效）', () => {
-    const source = readCanvasSource(CANVAS_FILES[0]!)
-    const count = (source.match(/non-scaling-stroke/g) ?? []).length
+    const count = CANVAS_FILES.reduce((sum, file) => {
+      const source = readCanvasSource(file)
+      return sum + (source.match(/non-scaling-stroke/g) ?? []).length
+    }, 0)
     expect(count).toBeGreaterThan(25)
   })
 })
