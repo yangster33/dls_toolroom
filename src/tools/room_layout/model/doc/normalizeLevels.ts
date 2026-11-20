@@ -18,7 +18,7 @@ import type {
   StairDirection,
   StairItem,
 } from '../types'
-import { DEFAULT_LEVEL_ID, DEFAULT_LEVEL_NAME, DEFAULT_OUTLINE } from './factory'
+import { DEFAULT_LEVEL_ID, DEFAULT_LEVEL_NAME } from './factory'
 import {
   finite,
   normalizeFloor,

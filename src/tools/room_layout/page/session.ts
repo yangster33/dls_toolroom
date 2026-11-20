@@ -92,6 +92,23 @@ export function useLayoutSession() {
   const snapEnabled = ref(true)
   const orthoEnabled = ref(false)
 
+  /** 每步该露出的画布图层（渐进式显示）。 */
+  const stepLayers = computed(() => {
+    const step = activeStep.value
+    const none = { rows: false, equipment: false, cabinets: false, trays: false, cables: false }
+    if (step === 'room' || step === 'floor') return none
+    if (step === 'support') return { ...none, equipment: true }
+    if (step === 'cabinets') return { ...none, rows: true, equipment: true, cabinets: true }
+    if (step === 'trays')
+      return { rows: true, equipment: true, cabinets: true, trays: true, cables: false }
+    return { rows: true, equipment: true, cabinets: true, trays: true, cables: true }
+  })
+  const showEquipmentLayer = computed(() => allSteps || stepLayers.value.equipment)
+  const showCabinetsLayer = computed(() => allSteps || stepLayers.value.cabinets)
+  const showRowsLayer = computed(() => allSteps || stepLayers.value.rows)
+  const showTraysLayer = computed(() => allSteps || (stepLayers.value.trays && show.trays))
+  const showCablesLayer = computed(() => allSteps || (stepLayers.value.cables && show.cables))
+
   const canvasRef = ref<CanvasApi | null>(null)
   const contentOverflow = ref(false)
   const northPanelOpen = ref(false)
@@ -151,6 +168,12 @@ export function useLayoutSession() {
     show,
     snapEnabled,
     orthoEnabled,
+    stepLayers,
+    showEquipmentLayer,
+    showCabinetsLayer,
+    showRowsLayer,
+    showTraysLayer,
+    showCablesLayer,
     canvasRef,
     contentOverflow,
     northPanelOpen,
