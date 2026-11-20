@@ -170,5 +170,5 @@ npm run build-only
 |---|---|---|
 | P0 | 完成 | 删死链 + maxLines 守卫 |
 | P1 | 完成 | doc/checks 拆分（doc.ts / checks.ts 变 barrel/主入口） |
-| P2 | 进行中 | 会话 + 地板 + 选中 + 配套 + 工具已抽出；页面 5859 → 5056，剩余 checks/status/workflow/room/item/placement/export/keyboard |
+| P2 | 进行中 | 会话 + 地板 + 选中 + 配套 + 工具 + 房间步骤已抽出；页面 5859 → 4671，剩余 checks/status/workflow/item/placement/export/keyboard |
 | P3–P8 | 待做 | — |
