@@ -914,29 +914,27 @@
           vector-effect="non-scaling-stroke"
         />
       </g>
-      <g v-if="liveDims.length" id="layer-live-dims" pointer-events="none">
-        <LiveDimShape
-          v-for="dim in liveDims"
-          :key="dim.key"
-          :dim="dim"
-          :font-size="labelFontSize"
-          :halo-width="labelHaloWidth"
-          :tick="screen.px(4)"
-          :dot="screen.px(2.5)"
-          :text-gap="screen.px(9)"
-          :dash="dash(4, 3)"
-        />
-      </g>
-
       <g v-if="hoverPoint && tool !== 'pan'" id="layer-crosshair" pointer-events="none">
         <line
           v-for="ray in cursorRays"
           :key="`ray-${ray.dir}`"
+          :data-dir="ray.dir"
           :x1="ray.from.x"
           :y1="ray.from.y"
           :x2="ray.to.x"
           :y2="ray.to.y"
           class="crosshair-ray"
+          vector-effect="non-scaling-stroke"
+        />
+        <!-- 射线末端：被墙/实体挡住的那个点，画一道短 tick 当作测点 -->
+        <line
+          v-for="tick in cursorRayTicks"
+          :key="`tick-${tick.dir}`"
+          :x1="tick.x1"
+          :y1="tick.y1"
+          :x2="tick.x2"
+          :y2="tick.y2"
+          class="crosshair-tick"
           vector-effect="non-scaling-stroke"
         />
         <!-- 光标处始终有一个小十字：即使被实体包住也看得见光标 -->
@@ -957,6 +955,19 @@
           vector-effect="non-scaling-stroke"
         />
         <circle :cx="hoverPoint.x" :cy="hoverPoint.y" :r="screen.px(2.2)" class="crosshair-dot" />
+        <!-- 距离读数就在十字光标射线上：每根射线到遮挡物的净距 -->
+        <text
+          v-for="label in cursorRayLabels"
+          :key="`label-${label.dir}`"
+          :x="label.x"
+          :y="label.y"
+          :text-anchor="label.anchor"
+          class="crosshair-label"
+          dominant-baseline="middle"
+          :style="{ fontSize: labelFontSize, strokeWidth: labelHaloWidth }"
+        >
+          {{ label.text }}
+        </text>
       </g>
     </svg>
   </div>
@@ -994,9 +1005,9 @@ import { snapAxes, type SnapContext, type SnapKind } from '../model/snap'
 import { buildSnapContext } from '../model/snapContext'
 import { pairGap, boxOf } from '../model/clearance'
 import { draggedBox, itemBox } from '../model/multiSelect'
-import { crosshairRays, type CrosshairRay } from '../model/crosshairRays'
-import { nearestObjectDims, wallDims, type LiveDim } from '../model/liveDims'
-import { bboxOfPoints, rowAABB } from '../model/geom'
+import { rectCenteredAt, visualCenter } from '../model/centerDrag'
+import { crosshairRays, type CrosshairRay, type RayDir } from '../model/crosshairRays'
+import { bboxOfPoints } from '../model/geom'
 import { distanceAlongNormal, edgeFrame, stretchEdge } from '../model/edgeDrag'
 import { angleMeasure, arcPolyline, bisector, distanceMeasure } from '../model/measure'
 import { decodeSelection, encodeEdge, encodeVertex } from '../model/selection'
@@ -1013,7 +1024,6 @@ import { createScreenSpace, screenScaleOf } from './screenScale'
 import { contentBoxOf, contentOverflows, withAspect, type ViewBoxRect } from './viewMath'
 import { useViewport } from './useViewport'
 import DimensionShape from './DimensionShape.vue'
-import LiveDimShape from './LiveDimShape.vue'
 import OpeningSymbol from './OpeningSymbol.vue'
 
 const props = withDefaults(
@@ -1121,7 +1131,18 @@ const emit = defineEmits<{
 
 type DragState =
   | { type: 'pan'; startClient: Point; startView: { x: number; y: number } }
-  | { type: 'item'; id: string; startWorld: Point; original: Rect; current: Rect }
+  | {
+      type: 'item'
+      id: string
+      /** 按下点（世界坐标）：只用来判断"点选"还是"真拖"，不作为位移基准 */
+      pressWorld: Point
+      /** 拖拽锚点 = 图元的视觉中心，跟手的是它 */
+      anchor: Point
+      original: Rect
+      current: Rect
+      /** 越过起步阈值后才开始按中心跟手，避免单击选中时图元闪一下 */
+      armed: boolean
+    }
   | { type: 'group'; ids: string[]; startWorld: Point; delta: { x: number; y: number } }
   | { type: 'box'; start: Point; current: Point }
   | { type: 'vertex'; index: number; current: Point }
@@ -2136,44 +2157,27 @@ function subjectBox(): { box: BBox; exclude: Set<string> } | null {
   return null
 }
 
-/** DC 式实时净距：红=最近邻居 X/Y，蓝=四周墙距（放置/拖动时跟随对象） */
-const liveDims = computed<LiveDim[]>(() => {
-  if (!props.showDimensions) return []
-  const subject = subjectBox()
-  if (!subject) return []
-  const others: BBox[] = []
-  for (const item of props.scene.equipment) {
-    if (subject.exclude.has(item.id)) continue
-    others.push(boxOf(item.rect, item.rotation ?? 0))
-  }
-  for (const row of props.scene.rows) others.push(boxOf(rowAABB(row)))
-  for (const column of columns.value) others.push(boxOf(column.rect))
-  for (const stair of stairs.value) others.push(boxOf(stair.rect))
-  const near = nearestObjectDims(subject.box, others)
-  const dims: LiveDim[] = []
-  if (near.h) dims.push(near.h)
-  if (near.v) dims.push(near.v)
-  dims.push(...wallDims(subject.box, props.scene.bbox))
-  return dims
-})
-
 const cursorRays = computed<CrosshairRay[]>(() => {
   const at = hoverPoint.value
   if (!at || props.tool === 'pan' || drag.value?.type === 'pan') return []
   const subject = subjectBox()
   let originBox = subject?.box
   const exclude = new Set(subject?.exclude ?? [])
+
+  /**
+   * 只让**画布上看得见**的东西挡射线。第 4 步之前的机柜、被关掉的设备图层都还在
+   * scene 里，但不渲染；拿它们当挡板，光标就会在半空中停住（"被看不见的东西挡住"）。
+   */
   const boxes: BBox[] = []
-  for (const item of props.scene.equipment) {
-    if (exclude.has(item.id)) continue
-    const box = boxOf(item.rect, item.rotation ?? 0)
-    boxes.push(box)
+  if (props.showEquipment) {
+    for (const item of visibleEquipment.value) {
+      if (exclude.has(item.id)) continue
+      boxes.push(boxOf(item.rect, item.rotation ?? 0))
+    }
   }
   // 只挡"实体"：行带与禁布是布局辅助区，不是实体，射线不应在半空中停住
-  const columnsBoxes = columns.value.map((column) => boxOf(column.rect))
-  for (const box of columnsBoxes) boxes.push(box)
-  const stairBoxes = stairs.value.map((stair) => boxOf(stair.rect))
-  for (const box of stairBoxes) boxes.push(box)
+  for (const column of columns.value) boxes.push(boxOf(column.rect))
+  for (const stair of stairs.value) boxes.push(boxOf(stair.rect))
 
   // 光标正好落在某个实体里：以该实体为起点盒（射线从它边界射出），而不是整根消失
   if (!originBox) {
@@ -2197,6 +2201,76 @@ const cursorRays = computed<CrosshairRay[]>(() => {
     { walls, boxes },
     originBox,
   )
+})
+
+/* ---------------- 十字光标上的距离读数（选择 / 放置模式同一套） ---------------- */
+
+interface RayTick {
+  dir: RayDir
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+interface RayLabel {
+  dir: RayDir
+  x: number
+  y: number
+  anchor: 'start' | 'end'
+  text: string
+}
+
+/** 文字锚点：横向射线让文字收向房间内侧，竖向射线挂在射线右侧 */
+const RAY_LABEL_ANCHOR: Record<RayDir, 'start' | 'end'> = {
+  left: 'end',
+  right: 'start',
+  up: 'start',
+  down: 'start',
+}
+
+/**
+ * 要读数的射线：只算**真被墙/实体挡住**的那些。延伸到视口边缘的射线长度随
+ * 缩放/平移变化，写上去等于报了个假尺寸。
+ *
+ * 太短的（几像素）也跳过，否则数字会和光标小十字叠在一起。
+ */
+const rayHits = computed(() =>
+  cursorRays.value
+    .filter((ray) => ray.blocked)
+    .map((ray) => ({
+      ray,
+      length: Math.hypot(ray.to.x - ray.from.x, ray.to.y - ray.from.y),
+    }))
+    .filter((hit) => hit.length >= screen.value.px(16)),
+)
+
+/** 射线末端的短 tick：把"量到哪儿"点出来 */
+const cursorRayTicks = computed<RayTick[]>(() => {
+  if (!props.showDimensions) return []
+  const half = screen.value.px(3.5)
+  return rayHits.value.map(({ ray }) => {
+    const { to } = ray
+    return ray.dir === 'left' || ray.dir === 'right'
+      ? { dir: ray.dir, x1: to.x, y1: to.y - half, x2: to.x, y2: to.y + half }
+      : { dir: ray.dir, x1: to.x - half, y1: to.y, x2: to.x + half, y2: to.y }
+  })
+})
+
+/** 距离文字（mm，整数）：射线长度 = 从光标/对象边界到遮挡物的净距 */
+const cursorRayLabels = computed<RayLabel[]>(() => {
+  if (!props.showDimensions) return []
+  const gap = screen.value.px(6)
+  return rayHits.value.map(({ ray, length }) => {
+    const { to } = ray
+    const anchor = RAY_LABEL_ANCHOR[ray.dir]
+    const text = `${Math.round(length)}`
+    // 文字落在"量到的这一侧空间里"（房间内侧），不要压到墙里
+    if (ray.dir === 'left') return { dir: ray.dir, x: to.x + gap, y: to.y - gap, anchor, text }
+    if (ray.dir === 'up') return { dir: ray.dir, x: to.x + gap, y: to.y + gap, anchor, text }
+    if (ray.dir === 'down') return { dir: ray.dir, x: to.x + gap, y: to.y - gap, anchor, text }
+    return { dir: ray.dir, x: to.x - gap, y: to.y - gap, anchor, text }
+  })
 })
 
 /**
@@ -2608,9 +2682,36 @@ function worldFromEvent(event: PointerEvent | WheelEvent | MouseEvent): Point {
   }
 }
 
+/**
+ * 吸附只认**画布上看得见**的东西。
+ *
+ * 第 4 步之前的机柜、关掉的设备图层、关掉的行带都还在 scene 里但不渲染；
+ * 拿它们当靶子，光标会贴到"看不见的线"上——和射线被看不见的东西挡住是同一类错。
+ */
+function visibleScene(): LayoutScene {
+  const equipment = props.showEquipment ? visibleEquipment.value : []
+  const rows = props.showRows ? props.scene.rows : []
+  if (equipment === props.scene.equipment && rows === props.scene.rows) return props.scene
+  return { ...props.scene, equipment, rows }
+}
+
+/**
+ * 正在拖动的东西不参与吸附：拖动预览不回写文档，它在吸附上下文里一直停在起点。
+ * 中心跟手时光标正好落在自己的中线上，不剔除就会被自己吸住、怎么拖都不动。
+ */
+const NO_DRAG_IDS: ReadonlySet<string> = new Set()
+const snapExclude = computed<ReadonlySet<string>>(() => {
+  const state = drag.value
+  if (state?.type === 'item') return new Set([state.id])
+  if (state?.type === 'group') return new Set(state.ids)
+  return NO_DRAG_IDS
+})
+
 function snapContext(): SnapContext {
   // 以 scene 为准：自动生成的配套/机柜也在里面，否则"已布放的配套"吸不到
-  return buildSnapContext(props.doc, props.scene, activeLevelId.value)
+  return buildSnapContext(props.doc, visibleScene(), activeLevelId.value, {
+    exclude: snapExclude.value,
+  })
 }
 
 function snapAt(point: Point, event?: { shiftKey?: boolean; altKey?: boolean }): Point {
@@ -2848,12 +2949,15 @@ function onPointerDown(event: PointerEvent): void {
     }, 500)
     const rect = findRect(id)
     if (rect) {
+      const pose = findPose(id)
       drag.value = {
         type: 'item',
         id,
-        startWorld: worldFromEvent(event),
+        pressWorld: worldFromEvent(event),
+        anchor: visualCenter(rect, pose?.angle ?? 0, pose?.origin),
         original: { ...rect },
         current: { ...rect },
+        armed: false,
       }
       svgRef.value?.setPointerCapture(event.pointerId)
       event.preventDefault()
@@ -2956,10 +3060,18 @@ function onPointerMove(event: PointerEvent): void {
     return
   }
   if (state.type === 'item') {
+    // 起步阈值：位移还在 4 屏幕像素内就当"点选"，不把图元挪到光标中心；
+    // 越过阈值后光标 = 图元中心（与放置新物品同一口径）。
+    if (!state.armed) {
+      if (
+        Math.hypot(world.x - state.pressWorld.x, world.y - state.pressWorld.y) < screen.value.px(4)
+      ) {
+        return
+      }
+      state.armed = true
+    }
     const point = snapAt(world, event)
-    const dx = point.x - state.startWorld.x
-    const dy = point.y - state.startWorld.y
-    state.current = { ...state.original, x: state.original.x + dx, y: state.original.y + dy }
+    state.current = rectCenteredAt(state.original, point, state.anchor)
     return
   }
   if (state.type === 'group') {
@@ -3522,6 +3634,22 @@ defineExpose({ fit, zoomBy, flashNudge })
   stroke: #475569;
   stroke-width: 0.9;
   opacity: 1;
+}
+
+/* 射线末端的测点短 tick（被墙/实体挡住的那个点） */
+.crosshair-tick {
+  stroke: #475569;
+  stroke-width: 1.1;
+}
+
+/* 十字光标上的距离读数：白底光晕，压线也读得清 */
+.crosshair-label {
+  fill: #1f2937;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: #ffffff;
+  pointer-events: none;
 }
 
 .crosshair-arm {

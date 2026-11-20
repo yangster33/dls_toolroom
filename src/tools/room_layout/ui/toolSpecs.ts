@@ -23,7 +23,7 @@ export const TOOL_SPECS: Record<ToolMode, ToolSpec> = {
   select: {
     key: 'select',
     label: '选择',
-    hint: '单击选中；Ctrl/⌘ 加选、Shift 并入；空白拖框框选；拖动集合内任一图元整组平移；滚轮缩放',
+    hint: '单击选中；Ctrl/⌘ 加选、Shift 并入；空白拖框框选；拖动图元时中心跟手（光标 = 图元中心），多选时整组平移；滚轮缩放',
     group: 'view',
   },
   'format-brush': {

@@ -112,4 +112,47 @@ describe('吸附上下文 · 已布放的配套', () => {
     const lines = collectAxisLines(buildSnapContext(doc, scene, 'L1'))
     expect(lines.x.map((line) => line.value)).toContain(2222)
   })
+
+  it('exclude 把正在拖动的图元剔出候选（否则中心跟手会被自己的中线吸住）', () => {
+    const doc = createDefaultDoc()
+    doc.items = [
+      support('P1', { x: 1000, y: 1000, w: 800, h: 600 }),
+      {
+        id: 'C1',
+        kind: 'column',
+        rect: { x: 5000, y: 3000, w: 400, h: 400 },
+        label: 'C1',
+        locked: true,
+      },
+    ]
+    const scene = compute(doc)
+    // 只留这几件手工项，避免自动布置出来的几何混进断言
+    scene.rows = []
+    scene.equipment = [
+      {
+        id: 'P1',
+        kind: 'power',
+        rect: { x: 1000, y: 1000, w: 800, h: 600 },
+        label: 'P1',
+        rotation: 0,
+        origin: 'manual',
+        locked: true,
+        props: { mount: 'floor' },
+      },
+    ]
+
+    const all = buildSnapContext(doc, scene, 'L1')
+    const xs = collectAxisLines(all).x.map((line) => line.value)
+    expect(xs).toContain(1000)
+    expect(xs).toContain(1400)
+    expect(xs).toContain(1800)
+    expect(xs).toContain(5000)
+
+    const excluded = buildSnapContext(doc, scene, 'L1', { exclude: new Set(['P1', 'C1']) })
+    const left = collectAxisLines(excluded).x.map((line) => line.value)
+    expect(left).not.toContain(1000)
+    expect(left).not.toContain(1400)
+    expect(left).not.toContain(1800)
+    expect(left).not.toContain(5000)
+  })
 })
