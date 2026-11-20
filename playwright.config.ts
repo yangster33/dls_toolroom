@@ -35,6 +35,13 @@ export default defineConfig({
 
     /* Run tests headless */
     headless: true,
+
+    /**
+     * 页面转场与主题切换动画对断言没有意义，还会带来偶发失败。
+     * 统一按"减少动效"运行：html[data-motion] 会落到 none 档，转场全部关闭。
+     * （这个 Playwright 版本把 reducedMotion 归在 contextOptions 下）
+     */
+    contextOptions: { reducedMotion: 'reduce' },
   },
 
   /* Configure projects for major browsers */

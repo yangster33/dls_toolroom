@@ -9,6 +9,7 @@ import {
   type ThemeMode,
   type ThemeModePreference,
 } from './ThemeProvider'
+import { transitionTheme } from '@/composables/usePageMotion'
 
 const family = ref<ThemeFamily>(themeProvider.getFamily())
 const modePreference = ref<ThemeModePreference>(themeProvider.getModePreference())
@@ -16,6 +17,7 @@ const resolvedMode = ref<ThemeMode>(themeProvider.getResolvedMode())
 const open = ref(false)
 const rootRef = ref<HTMLElement | null>(null)
 const triggerRef = ref<HTMLButtonElement | null>(null)
+const chipRef = ref<HTMLElement | null>(null)
 
 const familyMeta = computed(
   () => THEME_FAMILIES.find((item) => item.id === family.value) ?? THEME_FAMILIES[0]!,
@@ -41,12 +43,22 @@ function sync() {
   resolvedMode.value = themeProvider.getResolvedMode()
 }
 
+/** 遮罩扩散起点取主题色块的中心，切主题时看起来是从这块颜色里"长"出来的 */
+function maskOrigin(): { x: number; y: number } | undefined {
+  const el = chipRef.value ?? triggerRef.value
+  if (!el) return undefined
+  const rect = el.getBoundingClientRect()
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+}
+
 function selectFamily(id: ThemeFamily) {
-  themeProvider.setFamily(id)
+  if (id === family.value) return
+  transitionTheme(() => themeProvider.setFamily(id), { origin: maskOrigin(), scale: 'family' })
 }
 
 function selectMode(id: ThemeModePreference) {
-  themeProvider.setMode(id)
+  if (id === modePreference.value) return
+  transitionTheme(() => themeProvider.setMode(id), { origin: maskOrigin(), scale: 'mode' })
 }
 
 function onPointerDown(event: PointerEvent) {
@@ -89,7 +101,7 @@ onUnmounted(() => {
       aria-haspopup="dialog"
       @click="open = !open"
     >
-      <span class="theme-chip" aria-hidden="true"></span>
+      <span ref="chipRef" class="theme-chip" aria-hidden="true"></span>
       <span class="theme-trigger-text">
         <span class="theme-trigger-family">{{ familyMeta.label }}</span>
         <span class="theme-trigger-mode">{{ modeLabel }}</span>

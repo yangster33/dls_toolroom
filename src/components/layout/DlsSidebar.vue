@@ -8,9 +8,14 @@
   <div class="drawer lg:drawer-open" :class="{ 'sidebar-collapsed': collapsed }">
     <input id="my-drawer-4" type="checkbox" class="drawer-toggle" />
     <div class="drawer-content">
-      <div class="page-body">
+      <div class="page-body" :aria-busy="motionBusy">
         <router-view v-slot="{ Component, route }">
-          <component :is="Component" :key="route.path" />
+          <!-- .page-shell 是转场的唯一载体：换纸动画作用在它身上，
+               图框（header / 侧栏 / 页脚）在 router-view 之外，全程不动。
+               tabindex=-1 供导航后把焦点交给新页面 -->
+          <div :key="route.path" class="page-shell" tabindex="-1">
+            <component :is="Component" />
+          </div>
         </router-view>
       </div>
     </div>
@@ -138,12 +143,17 @@ import {
 } from '@phosphor-icons/vue'
 import { toolConfigs } from '@/tools/toolData'
 import { professions } from '@/tools/toolTaxonomy'
+import { usePageMotion } from '@/composables/usePageMotion'
 
 const SIDEBAR_COLLAPSED_KEY = 'dls.sidebar.collapsed.v1'
 const route = useRoute()
 const searchQuery = ref('')
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const toolCount = toolConfigs.length
+
+// 转场进行中给页面区一个 aria-busy，读屏知道内容正在更换
+const { running: motionRunning } = usePageMotion()
+const motionBusy = computed(() => (motionRunning.value ? 'true' : 'false'))
 
 function readCollapsed(): boolean {
   if (typeof window === 'undefined') return false

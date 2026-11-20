@@ -1,0 +1,288 @@
+/* ==========================================================================
+   动效系统：页面转场 + 主题切换
+   方案见 docs/2026-11-16-page-motion-and-theme-transition-plan.md
+
+   三档由 html[data-motion] 分派（index.html 内联脚本首帧前写入）：
+     view-transition —— 原生 View Transitions，根快照遮罩揭示
+     css             —— 页面淡入位移 + 主题"纸面置换"
+     none            —— 关闭全部动效（prefers-reduced-motion）
+
+   家族语法只靠 [data-theme^='xxx-'] 分派，不写 JS 分支。
+   原则：只动纸面，不动图框（header / 侧栏 / 页脚在页面转场中位移为 0）。
+   ========================================================================== */
+
+/* ---------- 动效令牌 ----------
+   节奏取"看得清"而不是"够快"：页面换纸 360ms，跨家族换主题 380–620ms。
+   缓动不要用 0.2/0/0/1 那种前段极陡的曲线——大部分位移会挤在前 1/3 里，
+   剩下的时间几乎不动，观感就是"一闪而过 + 帧数低"。 */
+:root {
+  --motion-fast: 180ms;
+  --motion-base: 400ms;
+  --motion-leave: 120ms;
+  --motion-scan: 400ms;
+  --motion-contour: 660ms;
+
+  --ease-out: cubic-bezier(0.3, 0.1, 0.2, 1);
+  --ease-snap: cubic-bezier(0.6, 0, 0.2, 1);
+  --ease-contour: cubic-bezier(0.25, 0.3, 0.2, 1);
+
+  /* 方向：进入（forward）= 1，返回（back）= -1 */
+  --nav-dir: 1;
+  --motion-shift: 14px;
+
+  /* 页面进场（家族可覆盖）
+     from / to 必须同一种基本形状：clip-path 在 circle 与 inset 之间不能插值，
+     混用会退化成 50% 处的硬跳变。 */
+  --page-shift: var(--motion-shift);
+  --page-duration: var(--motion-base);
+  --page-timing: var(--ease-out);
+  --page-mask-from: inset(0 0 100% 0);
+  --page-mask-to: inset(0);
+
+  /* 主题切换（家族可覆盖） */
+  --theme-mask-from: circle(0% at var(--vt-x, 50%) var(--vt-y, 50%));
+  --theme-mask-to: circle(150% at var(--vt-x, 50%) var(--vt-y, 50%));
+  --theme-mask-soft: circle(0% at var(--vt-x, 50%) var(--vt-y, 50%));
+  --theme-mask-soft-to: circle(150% at var(--vt-x, 50%) var(--vt-y, 50%));
+  --theme-duration: 480ms;
+  --theme-timing: var(--ease-out);
+
+  /* 当前 View Transition 的生效参数（按 data-vt-kind 切换） */
+  --vt-from: var(--page-mask-from);
+  --vt-to: var(--page-mask-to);
+  --vt-duration: var(--page-duration);
+  --vt-timing: var(--page-timing);
+}
+
+/* ---------- 四家族动作 ---------- */
+
+/* 工程：抽换图纸。内容自上而下展开，像图纸从图筒里抽出 */
+[data-theme^='gongcheng-'] {
+  --page-mask-from: inset(0 0 100% 0);
+  --page-mask-to: inset(0);
+  --page-shift: 14px;
+  --page-duration: var(--motion-base);
+  --theme-mask-from: circle(0% at var(--vt-x, 50%) var(--vt-y, 50%));
+  --theme-mask-to: circle(150% at var(--vt-x, 50%) var(--vt-y, 50%));
+  --theme-duration: 480ms;
+}
+
+/* 地形：等高晕开。慢扩张 + 强减速，读作等高线往外推。
+   原来的 steps(3) 是"三级环"的写法，实际观感就是掉到 3 帧，已改回连续插值。 */
+[data-theme^='dixing-'] {
+  --page-mask-from: circle(0% at 50% 45%);
+  --page-mask-to: circle(150% at 50% 45%);
+  --page-shift: 8px;
+  --page-duration: 480ms;
+  --page-timing: var(--ease-contour);
+  --theme-mask-from: circle(0% at var(--vt-x, 50%) var(--vt-y, 50%));
+  --theme-mask-to: circle(150% at var(--vt-x, 50%) var(--vt-y, 50%));
+  --theme-duration: var(--motion-contour);
+  --theme-timing: var(--ease-contour);
+}
+
+/* CAD：视口框选。矩形从画面中心生长 */
+[data-theme^='cad-'] {
+  --page-mask-from: inset(48%);
+  --page-mask-to: inset(0);
+  --page-shift: 0px;
+  --page-duration: 420ms;
+  --page-timing: var(--ease-snap);
+  --theme-mask-from: inset(50%);
+  --theme-mask-to: inset(0);
+  --theme-duration: 420ms;
+  --theme-timing: var(--ease-snap);
+}
+
+/* 仪表：自检扫描。左侧起一条横向扫描带推过 */
+[data-theme^='yibiao-'] {
+  --page-mask-from: inset(0 100% 0 0);
+  --page-mask-to: inset(0);
+  --page-shift: 0px;
+  --page-duration: var(--motion-scan);
+  --theme-mask-from: inset(0 100% 0 0);
+  --theme-mask-to: inset(0);
+  --theme-duration: var(--motion-scan);
+}
+
+/* ---------- 页面转场 · CSS 档 ----------
+   只在没有 View Transitions 的浏览器生效。
+   用淡入 + 位移表达"换了张纸"，动画结束不保留 clip-path：
+   常驻裁切会截断工具页的浮层与 fixed 元素，所以遮罩形状只在 VT 档使用。 */
+.page-shell {
+  animation: page-rise var(--page-duration) var(--page-timing) both;
+}
+
+@keyframes page-rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--page-shift) * var(--nav-dir)));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 首帧不重放转场；VT 档与关闭档各自有机制接管 */
+html:not([data-booted]) .page-shell,
+html[data-motion='view-transition'] .page-shell,
+html[data-motion='none'] .page-shell {
+  animation: none;
+}
+
+/* 返回（浅层 ← 深层）时位移反向 */
+html[data-navdir='back'] {
+  --nav-dir: -1;
+}
+
+/* ---------- 页面转场 / 主题切换 · View Transitions 档 ----------
+   只对 ::view-transition-new(root) 施加遮罩，旧快照保持静止：
+   图框（header / 侧栏 / 页脚）在两张快照里像素一致，所以看起来完全不动。
+   注意伪元素挂在 html 上，必须是 html[...]::view-transition-*(...) 这种写法。 */
+html[data-vt-kind='nav'] {
+  --vt-from: var(--page-mask-from);
+  --vt-to: var(--page-mask-to);
+  --vt-duration: var(--page-duration);
+  --vt-timing: var(--page-timing);
+}
+
+html[data-vt-kind='theme'] {
+  --vt-from: var(--theme-mask-from);
+  --vt-to: var(--theme-mask-to);
+  --vt-duration: var(--theme-duration);
+  --vt-timing: var(--theme-timing);
+}
+
+/* 同家族明暗切换：轻量档，统一用圆形淡化 */
+html[data-vt-kind='theme-light'] {
+  --vt-from: var(--theme-mask-soft);
+  --vt-to: var(--theme-mask-soft-to);
+  --vt-duration: 260ms;
+  --vt-timing: var(--ease-out);
+}
+
+html[data-vt-kind]::view-transition-old(root),
+html[data-vt-kind]::view-transition-group(root) {
+  animation: none;
+}
+
+html[data-vt-kind]::view-transition-new(root) {
+  /* 遮罩是整屏快照的裁切，逐帧都要重绘；提前提升成独立图层，少一次合成降级 */
+  will-change: clip-path;
+  animation: vt-reveal var(--vt-duration) var(--vt-timing) both;
+}
+
+@keyframes vt-reveal {
+  from {
+    clip-path: var(--vt-from);
+  }
+  to {
+    clip-path: var(--vt-to);
+  }
+}
+
+/* ---------- 图框静止（仅页面转场） ----------
+   把 header / 侧栏 / 页脚从根快照里摘出来，各自成组且不做动画：
+   遮罩就只作用在纸面上，图框像素不动，"换纸不换框"。
+   主题切换不摘——整站配色要一起揭示，图框必须跟着遮罩走。 */
+html[data-vt-kind='nav'] .site-top {
+  view-transition-name: nav-top;
+}
+
+html[data-vt-kind='nav'] .drawer-side {
+  view-transition-name: nav-side;
+}
+
+html[data-vt-kind='nav'] .site-footer {
+  view-transition-name: nav-foot;
+}
+
+html[data-vt-kind]::view-transition-group(nav-top),
+html[data-vt-kind]::view-transition-old(nav-top),
+html[data-vt-kind]::view-transition-new(nav-top),
+html[data-vt-kind]::view-transition-group(nav-side),
+html[data-vt-kind]::view-transition-old(nav-side),
+html[data-vt-kind]::view-transition-new(nav-side),
+html[data-vt-kind]::view-transition-group(nav-foot),
+html[data-vt-kind]::view-transition-old(nav-foot),
+html[data-vt-kind]::view-transition-new(nav-foot) {
+  animation: none;
+}
+
+/* 主题面板是控件不是纸面：切换期间保持清晰、即时更新，不参与遮罩 */
+html[data-vt-kind='theme'] .theme-panel,
+html[data-vt-kind='theme-light'] .theme-panel {
+  view-transition-name: theme-panel;
+}
+
+html[data-vt-kind]::view-transition-group(theme-panel),
+html[data-vt-kind]::view-transition-old(theme-panel),
+html[data-vt-kind]::view-transition-new(theme-panel) {
+  animation: none;
+}
+
+/* ---------- 主题切换 · CSS 档降级 ----------
+   没有 VT 时不做遮罩，用一层"新纸"淡出盖住硬切，并让首页网格重新对位。 */
+html[data-motion='css'].is-theme-switching .paper-grid {
+  animation: grid-realign 420ms var(--ease-out) both;
+}
+
+@keyframes grid-realign {
+  from {
+    background-position:
+      12px 12px,
+      12px 12px,
+      12px 12px,
+      12px 12px;
+  }
+  to {
+    background-position:
+      0 0,
+      0 0,
+      0 0,
+      0 0;
+  }
+}
+
+html[data-motion='css'].is-theme-switching::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  background-color: var(--color-base-100);
+  animation: theme-flash 240ms var(--ease-out) both;
+}
+
+@keyframes theme-flash {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* ---------- 减弱动效 ----------
+   全局规则（main.css）用 * 选择器，覆盖不到 View Transition 伪元素，这里补齐。 */
+@media (prefers-reduced-motion: reduce) {
+  html::view-transition-group(*),
+  html::view-transition-old(*),
+  html::view-transition-new(*) {
+    animation: none !important;
+    animation-duration: 1ms !important;
+  }
+
+  .page-shell {
+    animation: none !important;
+  }
+
+  html[data-motion='css'].is-theme-switching .paper-grid {
+    animation: none !important;
+  }
+
+  html[data-motion='css'].is-theme-switching::after {
+    animation: none !important;
+  }
+}

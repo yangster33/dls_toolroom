@@ -45,6 +45,20 @@
           root.setAttribute('data-theme', family + '-' + resolved)
           root.setAttribute('data-mode', resolved)
 
+          // 动效档位：首帧前定好，避免 CSS 已经画出第一张纸后才发现该用哪套语法
+          var reduce = !!(
+            window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          )
+          var canViewTransition = typeof document.startViewTransition === 'function'
+          root.setAttribute(
+            'data-motion',
+            reduce ? 'none' : canViewTransition ? 'view-transition' : 'css',
+          )
+
+          // 预渲染产物会把构建时的 data-booted 一起序列化进来，首帧要先摘掉，
+          // 否则静态页一加载就会把"换纸"进场重放一遍（由 app 初始化后再补回）。
+          root.removeAttribute('data-booted')
+
           var chromeColor = {
             gongcheng: { light: '#f5f4ed', dark: '#1d2736' },
             dixing: { light: '#f2ecdd', dark: '#131f19' },
@@ -58,6 +72,7 @@
         } catch (e) {
           document.documentElement.setAttribute('data-theme', 'gongcheng-light')
           document.documentElement.setAttribute('data-mode', 'light')
+          document.documentElement.setAttribute('data-motion', 'css')
         }
       })()
     </script>

@@ -5,6 +5,8 @@ import { trackPageview } from '@/utils/baiduAnalytics'
 import DlsSidebar from '@/components/layout/DlsSidebar.vue'
 
 // 定义路由配置
+// meta.depth 表示页面在信息层级里的深度（0 首页 / 1 索引 / 2 详情），
+// 转场方向据此判断：进入深层为 forward，返回浅层为 back。
 const routes = [
   {
     path: '/',
@@ -13,16 +15,19 @@ const routes = [
       {
         path: '',
         name: 'Index',
+        meta: { depth: 0 },
         component: () => import('@/views/pages/home/IndexPage.vue'),
       },
       {
         path: 'tools',
         name: 'Tools',
+        meta: { depth: 1 },
         component: () => import('@/views/pages/home/ToolsView.vue'),
       },
       {
         name: 'About',
         path: 'about',
+        meta: { depth: 1 },
         component: () => import('@/views/pages/about/AboutView.vue'),
       },
       {
@@ -32,26 +37,31 @@ const routes = [
       {
         path: 'tools/:toolId',
         name: 'ToolDetail',
+        meta: { depth: 2 },
         component: () => import('@/views/layouts/ToolDetailView.vue'),
       },
       {
         path: 'donate',
         name: 'Donate',
+        meta: { depth: 1 },
         component: () => import('@/views/pages/donate/DonatePage.vue'),
       },
       {
         path: 'standards',
         name: 'Standards',
+        meta: { depth: 1 },
         component: () => import('@/features/standards/pages/StandardsListPage.vue'),
       },
       {
         path: 'standards/:sourceId',
         name: 'StandardDetail',
+        meta: { depth: 2 },
         component: () => import('@/features/standards/pages/StandardDetailPage.vue'),
       },
       {
         path: ':pathMatch(.*)*',
         name: 'NotFound',
+        meta: { depth: 1 },
         component: () => import('@/views/pages/404/NotFoundPage.vue'),
       },
     ],
