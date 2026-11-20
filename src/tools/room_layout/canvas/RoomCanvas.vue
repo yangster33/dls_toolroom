@@ -914,6 +914,20 @@
           vector-effect="non-scaling-stroke"
         />
       </g>
+      <g v-if="liveDims.length" id="layer-live-dims" pointer-events="none">
+        <LiveDimShape
+          v-for="dim in liveDims"
+          :key="dim.key"
+          :dim="dim"
+          :font-size="labelFontSize"
+          :halo-width="labelHaloWidth"
+          :tick="screen.px(4)"
+          :dot="screen.px(2.5)"
+          :text-gap="screen.px(9)"
+          :dash="dash(4, 3)"
+        />
+      </g>
+
       <g v-if="hoverPoint && tool !== 'pan'" id="layer-crosshair" pointer-events="none">
         <line
           v-for="ray in cursorRays"
@@ -981,7 +995,8 @@ import { buildSnapContext } from '../model/snapContext'
 import { pairGap, boxOf } from '../model/clearance'
 import { draggedBox, itemBox } from '../model/multiSelect'
 import { crosshairRays, type CrosshairRay } from '../model/crosshairRays'
-import { bboxOfPoints } from '../model/geom'
+import { nearestObjectDims, wallDims, type LiveDim } from '../model/liveDims'
+import { bboxOfPoints, rowAABB } from '../model/geom'
 import { distanceAlongNormal, edgeFrame, stretchEdge } from '../model/edgeDrag'
 import { angleMeasure, arcPolyline, bisector, distanceMeasure } from '../model/measure'
 import { decodeSelection, encodeEdge, encodeVertex } from '../model/selection'
@@ -998,6 +1013,7 @@ import { createScreenSpace, screenScaleOf } from './screenScale'
 import { contentBoxOf, contentOverflows, withAspect, type ViewBoxRect } from './viewMath'
 import { useViewport } from './useViewport'
 import DimensionShape from './DimensionShape.vue'
+import LiveDimShape from './LiveDimShape.vue'
 import OpeningSymbol from './OpeningSymbol.vue'
 
 const props = withDefaults(
@@ -2120,6 +2136,27 @@ function subjectBox(): { box: BBox; exclude: Set<string> } | null {
   return null
 }
 
+/** DC 式实时净距：红=最近邻居 X/Y，蓝=四周墙距（放置/拖动时跟随对象） */
+const liveDims = computed<LiveDim[]>(() => {
+  if (!props.showDimensions) return []
+  const subject = subjectBox()
+  if (!subject) return []
+  const others: BBox[] = []
+  for (const item of props.scene.equipment) {
+    if (subject.exclude.has(item.id)) continue
+    others.push(boxOf(item.rect, item.rotation ?? 0))
+  }
+  for (const row of props.scene.rows) others.push(boxOf(rowAABB(row)))
+  for (const column of columns.value) others.push(boxOf(column.rect))
+  for (const stair of stairs.value) others.push(boxOf(stair.rect))
+  const near = nearestObjectDims(subject.box, others)
+  const dims: LiveDim[] = []
+  if (near.h) dims.push(near.h)
+  if (near.v) dims.push(near.v)
+  dims.push(...wallDims(subject.box, props.scene.bbox))
+  return dims
+})
+
 const cursorRays = computed<CrosshairRay[]>(() => {
   const at = hoverPoint.value
   if (!at || props.tool === 'pan' || drag.value?.type === 'pan') return []
@@ -2391,9 +2428,9 @@ const distanceDimensions = computed<DimensionGeometry[]>(() => {
     }
   }
 
-  // 3) 选中项：到最近墙 + 到最近邻居净距（拖动中由实时红色/蓝色标尺接管）
+  // 3) 选中项：到最近墙 + 到最近邻居净距（拖动/放置中由红色/蓝色实时标尺接管）
   const selectedRect =
-    props.selection && drag.value?.type !== 'item' && drag.value?.type !== 'group'
+    props.selection && !subjectBox() && drag.value?.type !== 'vertex' && drag.value?.type !== 'edge'
       ? findRect(props.selection)
       : null
   if (selectedRect) {

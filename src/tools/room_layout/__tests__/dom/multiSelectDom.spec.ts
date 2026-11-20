@@ -105,6 +105,18 @@ describe('画布 · 多选指针交互', () => {
     expect(wrapper.findAll('#layer-crosshair text')).toHaveLength(0)
   })
 
+  it('放置预览显示 DC 式红/蓝实时净距（最近邻居 + 四周墙距）', async () => {
+    const { wrapper } = setup([], 'place-power', { w: 800, h: 600, rotation: 0, width: 0 })
+    const svg = wrapper.find('svg').element
+    svg.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 120, clientY: 90 }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(wrapper.findAll('.live-dim').length).toBeGreaterThan(2)
+    expect(wrapper.findAll('.live-dim-wall').length).toBeGreaterThan(1)
+    expect(wrapper.findAll('.live-dim-near').length).toBeGreaterThan(0)
+    // 射线与光标小十字仍在，且互不替代
+    expect(wrapper.findAll('.crosshair-arm')).toHaveLength(2)
+  })
+
   it('十字光标是会被挡住的射线：移动时出现、离开后消失、不带距离数字', async () => {
     const { wrapper } = setup()
     const svg = wrapper.find('svg').element
