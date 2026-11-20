@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { createDefaultDoc } from '../model/doc'
 import { compute } from '../engine/compute'
 import { applyBrush, brushLabel, extractBrush, openingFamily } from '../model/formatBrush'
-import type { EquipmentItem, LayoutDoc, OpeningItem, SceneEquipment } from '../model/types'
+import type {
+  EquipmentItem,
+  LayoutDoc,
+  LayoutItem,
+  OpeningItem,
+  SceneEquipment,
+} from '../model/types'
 import type { Rect } from '../types'
 
 let seq = 0
@@ -12,7 +18,7 @@ function cabinet(id: string, rect: Rect, extra: Partial<EquipmentItem> = {}): Eq
   return { id, kind: 'cabinet', rect, label: id, rotation: 0, locked: true, ...extra }
 }
 
-function docWith(items: EquipmentItem[], openings: OpeningItem[] = []): LayoutDoc {
+function docWith(items: LayoutItem[], openings: OpeningItem[] = []): LayoutDoc {
   const doc = createDefaultDoc()
   doc.items = items
   doc.openings = openings
@@ -60,12 +66,7 @@ describe('格式刷 · 拾取', () => {
     )
     const scene = compute(doc)
     const cab = extractBrush(doc, scene, 'A')!
-    expect(cab.type).toBe('equipment')
-    if (cab.type === 'equipment') {
-      expect(cab.w).toBe(600)
-      expect(cab.rotation).toBe(90)
-      expect(cab.props?.powerKw).toBe(4)
-    }
+    expect(cab).toMatchObject({ type: 'equipment', w: 600, rotation: 90, props: { powerKw: 4 } })
     expect(extractBrush(doc, scene, 'D1')).toMatchObject({ type: 'opening', width: 1000 })
     expect(extractBrush(doc, scene, 'C1')).toMatchObject({ type: 'rect', w: 400 })
   })

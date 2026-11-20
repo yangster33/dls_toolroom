@@ -113,7 +113,6 @@ export function runChecks(
       item.kind !== 'ac-outdoor' &&
       !rectInRoom(item.rect, item.rotation, room),
   )
-  const outsideIds = outside.map((item) => item.id)
 
   /** 汇总 + 逐条。pass 由 issues 里 error/warning 决定（info 不影响通过）。 */
   function add(

@@ -14,7 +14,13 @@ import {
   selectionBox,
   toggleInSelection,
 } from '../model/multiSelect'
-import type { EquipmentItem, LayoutDoc, OpeningItem, SceneEquipment } from '../model/types'
+import type {
+  EquipmentItem,
+  LayoutDoc,
+  LayoutItem,
+  OpeningItem,
+  SceneEquipment,
+} from '../model/types'
 import type { Rect } from '../types'
 
 let seq = 0
@@ -24,7 +30,7 @@ function cabinet(id: string, rect: Rect, extra: Partial<EquipmentItem> = {}): Eq
   return { id, kind: 'cabinet', rect, label: id, rotation: 0, locked: true, ...extra }
 }
 
-function docWith(items: EquipmentItem[], openings: OpeningItem[] = []): LayoutDoc {
+function docWith(items: LayoutItem[], openings: OpeningItem[] = []): LayoutDoc {
   const doc = createDefaultDoc()
   doc.items = items
   doc.openings = openings
@@ -130,7 +136,8 @@ describe('多选 · 批量平移', () => {
     const result = moveItemsBy(doc, scene, ['A', 'D1'], 200, -100, nextId)
     expect(result.moved).toEqual(['A'])
     expect(result.skipped).toEqual(['D1'])
-    expect(doc.items[0]!.rect).toMatchObject({ x: 1200, y: 900 })
+    const moved = doc.items[0]!
+    expect('rect' in moved ? moved.rect : null).toMatchObject({ x: 1200, y: 900 })
     expect(doc.openings[0]!.point).toMatchObject({ x: 2000, y: 0 })
   })
 
