@@ -78,7 +78,7 @@ function dragItem(wrapper: Wrapper, from: Point, to: Point): Rect | undefined {
     new MouseEvent('pointerup', { bubbles: true, button: 0, clientX: to.x, clientY: to.y }),
   )
   const events = wrapper.emitted('commit-move') as Array<[string, Rect]> | undefined
-  return events?.at(-1)?.[1]
+  return events?.[events.length - 1]?.[1]
 }
 
 function centerOf(rect: Rect): Point {

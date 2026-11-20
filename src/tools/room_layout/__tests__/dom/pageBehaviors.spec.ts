@@ -219,8 +219,9 @@ describe('页面 · 键盘', () => {
     expect(wrapper.find('.place-panel').exists()).toBe(false)
 
     const input = wrapper.find('.level-fields input')
-    input.element.focus()
-    input.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }))
+    const inputElement = input.element as HTMLInputElement
+    inputElement.focus()
+    inputElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }))
     await nextTick()
     expect(wrapper.find('.place-panel').exists()).toBe(false)
     wrapper.unmount()
