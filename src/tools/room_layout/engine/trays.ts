@@ -2,7 +2,6 @@
  * 走线架阶段：手工 tray 保留，自动 tray 由 engine/router 在房间内重新布线。
  */
 import type { LayoutDoc, Issue, SceneEquipment, SceneRow, SceneTray } from '../model/types'
-import { rectCenter } from '../model/geom'
 import type { RoomModel } from './room'
 import { routeTrays } from './router'
 
@@ -15,7 +14,7 @@ export function buildTrays(
   doc: LayoutDoc,
   room: RoomModel,
   rows: SceneRow[],
-  support: SceneEquipment[],
+  _support: SceneEquipment[],
 ): TrayBuild {
   const manualTrays: SceneTray[] = doc.items
     .filter((item) => item.kind === 'tray')
@@ -29,12 +28,11 @@ export function buildTrays(
       locked: true,
     }))
 
-  const feeder = support.find((item) => item.kind === 'feeder')
   return routeTrays({
     doc,
     room,
     rows,
-    feeder: feeder ? rectCenter(feeder.rect) : null,
+    feeder: null,
     manualTrays,
   })
 }

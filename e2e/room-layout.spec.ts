@@ -1,16 +1,18 @@
 import { test, expect } from '@playwright/test'
 
-test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) => {
+test('机房平面图：默认开放第 1、2 步（基础 + 静电地板）', async ({ page }) => {
   await page.goto('/tools/room_layout')
 
   await expect(page.getByRole('heading', { level: 1, name: /机房平面图/ })).toBeVisible()
   await expect(page.locator('.room-canvas svg')).toBeVisible()
   await expect(page.getByText('工作流')).toBeVisible()
 
-  // 只出现第 1 步；后续步骤不是“禁用”，而是不渲染
-  await expect(page.locator('.step-item')).toHaveCount(1)
-  await expect(page.locator('.step-item').first()).toContainText('房间轮廓')
-  await expect(page.getByText(/当前仅开放第 1 步/)).toBeVisible()
+  // 已实现的前三步露出来；第 4 步及以后不渲染（不是禁用）
+  await expect(page.locator('.step-item')).toHaveCount(3)
+  await expect(page.locator('.step-item').first()).toContainText('基础')
+  await expect(page.locator('.step-item').nth(1)).toContainText('静电地板')
+  await expect(page.locator('.step-item').nth(2)).toContainText('配套设备')
+  await expect(page.getByText(/还有 \d+ 步按验收逐步开放/)).toBeVisible()
 
   // 下游的模式、生成、目标、配套/机柜/走线工具都不应出现
   await expect(page.getByRole('button', { name: '手动生成' })).toHaveCount(0)
@@ -24,6 +26,8 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
   await expect(page.locator('.stage-actions .btn').filter({ hasText: /^加柱$/ })).toBeVisible()
   await expect(page.locator('.stage-actions .btn').filter({ hasText: /^加禁布$/ })).toBeVisible()
   await expect(page.locator('.tool-button').filter({ hasText: /^手型$/ })).toBeVisible()
+  // 基础步没有图例
+  await expect(page.locator('.floor-legend')).toHaveCount(0)
 
   // 操作卡按钮体现当前工具，并露出放置参数
   await page.getByRole('button', { name: '加柱', exact: true }).click()
@@ -251,12 +255,197 @@ test('机房平面图：默认只开放第 1 步房间轮廓', async ({ page }) 
 
   // 开发预览：同一个页面上下文里加 ?allSteps=1，避免额外启动浏览器上下文
   await page.goto('/tools/room_layout?allSteps=1')
-  await expect(page.locator('.step-item').first()).toContainText('房间轮廓')
-  await expect(page.locator('.step-item').nth(1)).toContainText('配套设备')
-  await expect(page.locator('.step-item').nth(2)).toContainText('机柜')
+  await expect(page.locator('.step-item').first()).toContainText('基础')
+  await expect(page.locator('.step-item').nth(1)).toContainText('静电地板')
+  await expect(page.locator('.step-item').nth(2)).toContainText('配套设备')
+  await expect(page.locator('.step-item').nth(3)).toContainText('机柜')
   await expect(page.getByRole('button', { name: '手动生成' })).toBeVisible()
   // 工具栏不再重复绘制工具：只剩「选择/手型」模式组
   await expect(page.locator('.canvas-toolbar .tool-group-tools')).toHaveCount(0)
   await expect(page.locator('.tool-button').filter({ hasText: /^选择$/ })).toBeVisible()
   await expect(page.locator('.tool-button').filter({ hasText: /^手型$/ })).toBeVisible()
+})
+
+test('静电地板：正式入口（不带 ?allSteps）也能进第 2 步', async ({ page }) => {
+  await page.goto('/tools/room_layout')
+  await page.locator('.step-item').filter({ hasText: '静电地板' }).click()
+
+  await expect(page.locator('.floor-card')).toBeVisible()
+  await expect(page.locator('.floor-bom')).toContainText('96.00 m²')
+  await expect(page.getByRole('button', { name: '画不铺区' })).toBeVisible()
+  // 地板图例：第 2 步及以后才出现，基础步不出现
+  await expect(page.locator('.floor-legend')).toBeVisible()
+  await expect(page.locator('.floor-legend')).toContainText('铺静电地板')
+  await expect(page.locator('.floor-legend')).toContainText('不铺静电地板')
+  // 第 2 步不出现下游的生成/目标/规则面板
+  await expect(page.getByRole('button', { name: '手动生成' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '完成本步' })).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/room-layout-step2-default.png', fullPage: true })
+})
+
+test('静电地板：默认全铺能算料，可跳过，可挖不铺区', async ({ page }) => {
+  await page.goto('/tools/room_layout?allSteps=1')
+  await page.locator('.step-item').filter({ hasText: '静电地板' }).click()
+
+  // 默认全铺：进入即出材料表，且不铺区为空
+  await expect(page.getByRole('button', { name: '全铺', exact: true })).toHaveClass(/btn-primary/)
+  const bom = page.locator('.floor-bom')
+  await expect(bom).toBeVisible()
+  await expect(bom).toContainText('有效铺装面积')
+  await expect(bom).toContainText('96.00 m²')
+  await expect(bom).toContainText('采购板块')
+  await expect(page.locator('.floor-area-row')).toHaveCount(0)
+
+  // 跳过本步：材料表消失，提示按楼面计算
+  await page.getByRole('button', { name: '跳过本步（不铺）' }).click()
+  await expect(page.locator('.floor-bom')).toHaveCount(0)
+  await expect(page.locator('.floor-card')).toContainText('已跳过本步')
+  // 跳过地板后，石板图例项消失（设备图例在开发预览里仍可能在）
+  await expect(
+    page.locator('.floor-legend').filter({ hasText: '铺静电地板' }),
+  ).toHaveCount(0)
+
+  // 回到全铺，画一块不铺区：材料表里的采购板块数下降
+  await page.getByRole('button', { name: '全铺', exact: true }).click()
+  const buyBefore = await bom.locator('tr').filter({ hasText: '采购板块' }).locator('td').innerText()
+
+  await page.getByRole('button', { name: '画不铺区' }).click()
+  const svg = page.locator('.room-canvas svg')
+  const box = await svg.boundingBox()
+  if (!box) throw new Error('画布不可见')
+  const points: Array<[number, number]> = [
+    [box.x + box.width * 0.3, box.y + box.height * 0.3],
+    [box.x + box.width * 0.45, box.y + box.height * 0.3],
+    [box.x + box.width * 0.45, box.y + box.height * 0.45],
+    [box.x + box.width * 0.3, box.y + box.height * 0.45],
+  ]
+  for (const [x, y] of points) await page.mouse.click(x, y)
+  await page.keyboard.press('Enter')
+
+  await expect(page.locator('.floor-area-row')).toHaveCount(1)
+  const buyAfter = await bom.locator('tr').filter({ hasText: '采购板块' }).locator('td').innerText()
+  expect(Number(buyAfter.replace(/[^\d]/g, ''))).toBeLessThan(
+    Number(buyBefore.replace(/[^\d]/g, '')),
+  )
+
+  // 画铺板区：自动切到手工铺板区，面积只算所画范围
+  await page.getByRole('button', { name: '全铺', exact: true }).click()
+  await page.getByRole('button', { name: '画铺板区' }).click()
+  const patchPoints: Array<[number, number]> = [
+    [box.x + box.width * 0.4, box.y + box.height * 0.55],
+    [box.x + box.width * 0.6, box.y + box.height * 0.55],
+    [box.x + box.width * 0.6, box.y + box.height * 0.75],
+    [box.x + box.width * 0.4, box.y + box.height * 0.75],
+  ]
+  for (const [x, y] of patchPoints) await page.mouse.click(x, y)
+  await page.keyboard.press('Enter')
+
+  await expect(page.getByRole('button', { name: '手工铺板区' })).toHaveClass(/btn-primary/)
+  await expect(page.locator('.floor-area-row').first()).toContainText('铺板区1')
+  const manualArea = await bom.locator('tr').filter({ hasText: '有效铺装面积' }).locator('td').innerText()
+  expect(Number(manualArea.replace(/[^\d.]/g, ''))).toBeLessThan(96)
+
+  await page.screenshot({ path: 'test-results/room-layout-step2-floor.png', fullPage: true })
+})
+
+test('配套设备：自动布置、家族、铜管算量', async ({ page }) => {
+  await page.goto('/tools/room_layout')
+  await page.locator('.step-item').filter({ hasText: '配套设备' }).click()
+
+  await expect(page.locator('.support-card')).toBeVisible()
+  await expect(page.locator('.support-card')).toContainText('新建电源家族')
+
+  // 手动模式下先“生成本步”，配套才会进场景
+  await page.getByRole('button', { name: '生成本步' }).click()
+  await expect(page.locator('.support-row').first()).toBeVisible()
+  // 画布上真的画出了设备框，图例也带设备项
+  await expect(page.locator('#layer-equipment .equipment')).not.toHaveCount(0)
+  await expect(page.locator('.floor-legend')).toContainText('整流柜')
+  await expect(page.locator('.floor-legend')).toContainText('电池')
+  await expect(page.locator('.floor-legend')).toContainText('接地排')
+  await expect(page.locator('.support-row').filter({ hasText: '整流柜' })).toHaveCount(4)
+  await expect(page.locator('.support-row').filter({ hasText: '配电柜' })).toHaveCount(1)
+
+  // 画一条冷媒铜管：长度与冷媒追加量进入清单
+  await page.getByRole('button', { name: '画铜管' }).click()
+  const svg = page.locator('.room-canvas svg')
+  const box = await svg.boundingBox()
+  if (!box) throw new Error('画布不可见')
+  await page.mouse.click(box.x + box.width * 0.42, box.y + box.height * 0.5)
+  await page.mouse.click(box.x + box.width * 0.58, box.y + box.height * 0.62)
+  await page.keyboard.press('Enter')
+
+  await expect(page.locator('.support-card')).toContainText('Φ9.52')
+  await expect(page.locator('.support-card')).toContainText('冷媒')
+  await expect(page.locator('.support-card')).toContainText('铜管合计')
+
+  // 铜管可选中并可改参数
+  await page.locator('.ac-pipe-hit').first().click()
+  const selectionCard = page.locator('.selection-card')
+  await expect(selectionCard).toContainText('冷媒铜管')
+  const liquid = selectionCard.locator('label.field').filter({ hasText: '液管 φ' }).locator('input')
+  await expect(liquid).toHaveValue('9.52')
+  await liquid.fill('12.7')
+  await liquid.blur()
+  await expect(liquid).toHaveValue('12.7')
+
+  // 室外机可以放在房间外（画布左上角在房间外侧）
+  await page.getByRole('button', { name: '加室外机' }).click()
+  await page.mouse.click(box.x + box.width * 0.08, box.y + box.height * 0.12)
+  await expect(page.locator('.support-row').filter({ hasText: '空调室外机' })).toHaveCount(1)
+
+  // 设备清单：带具体参数，可导出 CSV
+  const list = page.locator('.equipment-list-card')
+  await expect(list).toContainText('设备清单')
+  await expect(list).toContainText('规格参数')
+  await expect(list.locator('tbody tr').first()).toBeVisible()
+  await expect(list).toContainText('整流柜')
+  // 第 3 步画布不显示机柜，清单里也不该出现机柜行，只给一行摘要
+  await expect(list.locator('tbody tr').filter({ hasText: '机柜' })).toHaveCount(0)
+  await expect(list).toContainText('台机柜不计入本步清单')
+  await expect(list).toContainText('48V')
+  await expect(list).toContainText('冷媒铜管')
+
+  // 随机新方案：方案号变化 + 仍是完整一套
+  const schemeChip = page.locator('.support-plan-seed')
+  const firstSeed = await schemeChip.innerText()
+  await page.getByRole('button', { name: '随机新方案' }).click()
+  await expect(schemeChip).not.toHaveText(firstSeed)
+  await expect(page.getByText(/新方案 #/)).toBeVisible()
+  await expect(page.locator('.support-row').filter({ hasText: '整流柜' })).toHaveCount(4)
+
+  // 重置本步：手工项清空、目标回默认
+  await page.getByRole('button', { name: '重置本步' }).click()
+  await expect(page.getByText(/配套设备已重置/)).toBeVisible()
+  await expect(schemeChip).toContainText('20261118')
+
+  // 放置参数里可以预置设备参数，放出来的电池就带这些参数
+  await page.getByRole('button', { name: '加电池' }).click()
+  const placeCard = page.locator('.rl-card').filter({ hasText: '放置参数 · 电池' })
+  const ahInput = placeCard.locator('label.field').filter({ hasText: '单只 Ah' }).locator('input')
+  await ahInput.fill('800')
+  await ahInput.blur()
+  await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.4)
+  await expect(page.locator('.equipment-list-card')).toContainText('800Ah')
+
+  const listDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: '导出设备清单 CSV' }).click()
+  const csv = await listDownload
+  expect(csv.suggestedFilename()).toBe('room-layout-equipment.csv')
+
+  // 图例点击 → 对应图元闪烁两下
+  await page.locator('.floor-legend').getByRole('button', { name: '整流柜' }).click()
+  await expect
+    .poll(async () => page.locator('#layer-equipment .is-flashing').count(), { timeout: 2000 })
+    .toBeGreaterThan(0)
+  await expect(page.locator('.floor-legend').getByRole('button', { name: '不铺静电地板' })).toBeVisible()
+
+  // 图例可以收起/展开（记在本地）
+  await page.locator('.floor-legend').getByRole('button', { name: /图例/ }).click()
+  await expect(page.locator('.floor-legend')).toHaveClass(/is-collapsed/)
+  await expect(page.locator('.floor-legend').getByRole('button', { name: '整流柜' })).toHaveCount(0)
+  await page.locator('.floor-legend').getByRole('button', { name: /图例/ }).click()
+  await expect(page.locator('.floor-legend').getByRole('button', { name: '整流柜' })).toBeVisible()
+
+  await page.screenshot({ path: 'test-results/room-layout-step3-support.png', fullPage: true })
 })

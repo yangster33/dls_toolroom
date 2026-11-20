@@ -7,7 +7,15 @@
  */
 
 export type RoomShape = 'rect' | 'L'
-export type EquipmentKind = 'cabinet' | 'power' | 'battery' | 'ac' | 'column' | 'feeder'
+export type EquipmentKind =
+  | 'cabinet'
+  | 'power'
+  | 'battery'
+  | 'ac'
+  | 'column'
+  | 'generator'
+  | 'ground-bar'
+  | 'ac-outdoor'
 export type CableKind = 'ac' | 'dc' | 'fiber' | 'signal'
 
 export interface Rect {
@@ -131,4 +139,26 @@ export interface LayoutRules {
   trayWidth: number
   branchTrayWidth: number
   trayFillRatio: number
+  /** 落地配套距墙（mm） */
+  supportWallGap: number
+  /** 列头柜 宽×深 */
+  columnHeadW: number
+  columnHeadD: number
+  /** 配电柜 宽×深 */
+  distributionW: number
+  distributionD: number
+  /** 油机 宽×深 */
+  generatorW: number
+  generatorD: number
+  /** 接地排长度×厚度 */
+  groundBarL: number
+  groundBarW: number
+  /** 空调铜管：路由高度、液管/气管默认管径、冷媒追加系数 kg/m */
+  acPipeElevation: number
+  acPipeLiquid: number
+  acPipeGas: number
+  acPipeChargePerM: number
+  /** 空调室外机 宽×深 */
+  outdoorW: number
+  outdoorD: number
 }

@@ -7,12 +7,16 @@
  * `ready` 表示该步骤的前端是否已经完成到可以露出的程度：
  * - true：可被解锁后显示；
  * - false：只在计划里存在，前端不渲染。
+ *
+ * 第 2 步「静电地板」目前只有占位：`stages: []` / `ready: false`，
+ * 等 `StageKey` 增加 `'floor'`、`Level.floor` 与 `compute()` 的 floor 阶段后再打开。
  */
-import type { LayoutDoc, StageKey, ToolMode } from './types'
-import { finishRoomStep, type FinishResult } from './finish'
+import type { LayoutDoc, LayoutScene, StageKey, ToolMode } from './types'
+import { finishFloorStep, finishRoomStep, finishSupportStep, type FinishResult } from './finish'
 
 export type StepKey =
   | 'room'
+  | 'floor'
   | 'support'
   | 'cabinets'
   | 'trays'
@@ -28,12 +32,13 @@ export interface StepSpec {
   stages: StageKey[]
   tools: ToolMode[]
   ready: boolean
-  /** 完成判据：blockers 必须处理，warnings 可确认后继续。 */
-  finish?: (doc: LayoutDoc) => FinishResult
+  /** 完成判据：blockers 必须处理，warnings 可确认后继续；scene 用于读取派生结果。 */
+  finish?: (doc: LayoutDoc, scene?: LayoutScene) => FinishResult
 }
 
 export const STEP_ORDER: StepKey[] = [
   'room',
+  'floor',
   'support',
   'cabinets',
   'trays',
@@ -46,8 +51,8 @@ export const STEP_SPECS: StepSpec[] = [
   {
     key: 'room',
     no: 1,
-    label: '房间轮廓',
-    short: '轮廓',
+    label: '基础',
+    short: '基础',
     stages: ['room'],
     tools: [
       'select',
@@ -67,17 +72,38 @@ export const STEP_SPECS: StepSpec[] = [
     finish: finishRoomStep,
   },
   {
-    key: 'support',
+    key: 'floor',
     no: 2,
+    label: '静电地板',
+    short: '地板',
+    // 地板是 room 阶段的派生图层：不进 STAGE_ORDER，避免旧 through 计数错位。
+    stages: ['room'],
+    tools: ['select', 'draw-floor-cut', 'pan'],
+    ready: true,
+    finish: finishFloorStep,
+  },
+  {
+    key: 'support',
+    no: 3,
     label: '配套设备',
     short: '配套',
     stages: ['support'],
-    tools: ['select', 'place-power', 'place-battery', 'place-ac', 'place-feeder', 'pan'],
+    tools: [
+      'select',
+      'place-power',
+      'place-battery',
+      'place-ac',
+      'place-generator',
+      'place-ground-bar',
+      'draw-ac-pipe',
+      'pan',
+    ],
     ready: true,
+    finish: finishSupportStep,
   },
   {
     key: 'cabinets',
-    no: 3,
+    no: 4,
     label: '机柜',
     short: '机柜',
     stages: ['rows', 'cabinets'],
@@ -86,7 +112,7 @@ export const STEP_SPECS: StepSpec[] = [
   },
   {
     key: 'trays',
-    no: 4,
+    no: 5,
     label: '走线架',
     short: '走线',
     stages: ['trays'],
@@ -95,7 +121,7 @@ export const STEP_SPECS: StepSpec[] = [
   },
   {
     key: 'fixtures',
-    no: 5,
+    no: 6,
     label: '其他配套',
     short: '其他',
     stages: [],
@@ -104,7 +130,7 @@ export const STEP_SPECS: StepSpec[] = [
   },
   {
     key: 'cables',
-    no: 6,
+    no: 7,
     label: '线缆',
     short: '线缆',
     stages: ['cables'],
@@ -113,7 +139,7 @@ export const STEP_SPECS: StepSpec[] = [
   },
   {
     key: 'annotations',
-    no: 7,
+    no: 8,
     label: '标注',
     short: '标注',
     stages: [],
@@ -153,6 +179,8 @@ export function stepOfStage(stage: StageKey): StepKey {
 /** 用户步骤 → 默认引擎阶段（用于画布/属性面板）。 */
 export function stageOfStep(step: StepKey): StageKey {
   if (step === 'room') return 'room'
+  // 静电地板是 room 的派生图层，沿用 room 阶段。
+  if (step === 'floor') return 'room'
   if (step === 'support') return 'support'
   if (step === 'cabinets') return 'cabinets'
   if (step === 'trays') return 'trays'

@@ -136,7 +136,9 @@ export function mergeScenes(
     power: equipment.filter((item) => item.kind === 'power').length,
     battery: equipment.filter((item) => item.kind === 'battery').length,
     ac: equipment.filter((item) => item.kind === 'ac').length,
-    feeder: equipment.filter((item) => item.kind === 'feeder').length,
+    'ac-outdoor': equipment.filter((item) => item.kind === 'ac-outdoor').length,
+    generator: equipment.filter((item) => item.kind === 'generator').length,
+    'ground-bar': equipment.filter((item) => item.kind === 'ground-bar').length,
   }
   const metrics: Metrics = {
     cabinetCount: cabinets.length,
@@ -150,6 +152,9 @@ export function mergeScenes(
     handlingAisle: doc.rules.handlingAisle,
     score: cableLength / 1000 + (trayLength / 1000) * 0.5 - utilization * 20,
     supportCounts,
+    floorArea: (draft.floor?.bom.areaMm2 ?? 0) / 1e6,
+    floorPanelCount: draft.floor?.bom.buyPanels ?? 0,
+    acPipeLengthM: (draft.acPipes ?? []).reduce((sum, pipe) => sum + pipe.length, 0) / 1000,
   }
 
   return {
@@ -165,6 +170,8 @@ export function mergeScenes(
     stairs: draft.stairs,
     openings: draft.openings,
     guides: draft.guides,
+    floor: draft.floor ?? null,
+    acPipes: draft.acPipes ?? [],
     rows,
     equipment,
     trays,

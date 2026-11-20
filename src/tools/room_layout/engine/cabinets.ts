@@ -86,7 +86,12 @@ function freeLabel(rowLabel: string, used: Set<string>): string {
   return `${rowLabel}-${String(used.size + 1).padStart(2, '0')}`
 }
 
-export function placeCabinets(doc: LayoutDoc, room: RoomModel, sourceRows: SceneRow[]): CabinetBuild {
+export function placeCabinets(
+  doc: LayoutDoc,
+  room: RoomModel,
+  sourceRows: SceneRow[],
+  extraObstacles: Rect[] = [],
+): CabinetBuild {
   const rows = sourceRows.map((row) => ({
     ...row,
     slots: row.slots.map((slot) => ({ ...slot, polygon: slot.polygon.map((point) => ({ ...point })) })),
@@ -123,6 +128,7 @@ export function placeCabinets(doc: LayoutDoc, room: RoomModel, sourceRows: Scene
         label: item.label,
         rowId: row.id,
         slotKey: slot.key,
+        props: item.props,
         rotation,
         origin: 'manual',
         locked: true,
@@ -144,6 +150,7 @@ export function placeCabinets(doc: LayoutDoc, room: RoomModel, sourceRows: Scene
         kind: 'cabinet',
         rect: { ...item.rect },
         label: item.label,
+        props: item.props,
         rotation,
         origin: 'manual',
         locked: true,
@@ -181,11 +188,14 @@ export function placeCabinets(doc: LayoutDoc, room: RoomModel, sourceRows: Scene
         item.kind === 'power' ||
         item.kind === 'battery' ||
         item.kind === 'ac' ||
-        item.kind === 'feeder',
+        item.kind === 'generator' ||
+        item.kind === 'ground-bar',
     )
+    .filter((item) => (item.props?.mount ?? 'floor') === 'floor')
     .map((item) => equipmentPolygon(item))
   const obstaclePolygons = [
     ...room.obstacles.map((rect) => polygonOfRect(rect, 0)),
+    ...extraObstacles.map((rect) => polygonOfRect(rect, 0)),
     ...manualSupport,
   ]
   const occupiedPolygons: Point[][] = [

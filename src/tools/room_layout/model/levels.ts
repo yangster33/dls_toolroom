@@ -156,6 +156,7 @@ export function nextLevelElevation(doc: LayoutDoc): number {
 export function createLevel(doc: LayoutDoc, fromLevelId?: string): Level {
   const source = levelById(doc, fromLevelId) ?? doc.levels[0]
   const outline = source ? source.outline : []
+  const sourceFloor = source?.floor
   return {
     id: nextLevelId(doc),
     name: nextLevelName(doc),
@@ -164,6 +165,10 @@ export function createLevel(doc: LayoutDoc, fromLevelId?: string): Level {
     outline: outline.map((point) => ({ ...point })),
     wallThickness: source?.wallThickness ?? DEFAULT_WALL_THICKNESS,
     voids: [],
+    // 2F 继承 1F 的地板参数（高度/板块/承载/损耗），不铺区不继承。
+    floor: sourceFloor
+      ? { ...sourceFloor, panel: { ...sourceFloor.panel }, areas: [], cutouts: [] }
+      : undefined,
   }
 }
 

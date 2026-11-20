@@ -37,6 +37,24 @@
         <p><span class="check-key">要求</span>{{ check.required }}</p>
         <p><span class="check-key">实际</span>{{ check.actual }}</p>
         <p class="check-message">{{ check.message }}</p>
+        <p v-if="check.clause" class="check-clause">依据：{{ clauseLabel(check.clause) }}</p>
+        <ul v-if="check.issues?.length" class="check-issue-list">
+          <li
+            v-for="(item, index) in check.issues.slice(0, 30)"
+            :key="`${check.key}-${index}`"
+            class="check-issue"
+            :class="`severity-${item.level}`"
+          >
+            <button type="button" class="check-issue-text" @click="locate(item.elementIds)">
+              <span class="issue-dot" aria-hidden="true"></span>
+              <span>{{ item.message }}</span>
+            </button>
+            <span class="check-issue-value">{{ item.actual }} / {{ item.expect }}</span>
+          </li>
+        </ul>
+        <p v-if="check.issues && check.issues.length > 30" class="check-more">
+          另有 {{ check.issues.length - 30 }} 条已折叠
+        </p>
         <button
           v-if="check.elementIds.length"
           type="button"
@@ -52,6 +70,7 @@
 
 <script setup lang="ts">
 import type { Issue, SceneCheck } from '../model/types'
+import { clauseLabel } from '../model/checkConfig'
 
 defineProps<{
   checks: SceneCheck[]
@@ -126,6 +145,79 @@ function locate(ids: string[]): void {
   font-size: 0.7rem;
   border: 1px solid var(--color-base-300);
   border-radius: 0.25rem;
+}
+
+/* 逐条问题：缩进在检查项内部，点击即定位到画布 */
+.check-issue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0;
+  margin: 0.25rem 0 0;
+  list-style: none;
+}
+
+.check-issue {
+  display: flex;
+  gap: 0.3rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 0.2rem 0.3rem;
+  background: var(--color-base-200);
+  border-radius: 0.2rem;
+}
+
+.check-issue.severity-error {
+  border-left: 2px solid var(--color-error);
+}
+
+.check-issue.severity-warning {
+  border-left: 2px solid var(--color-warning);
+}
+
+.check-issue.severity-info {
+  border-left: 2px solid var(--color-base-300);
+}
+
+.check-issue-text {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 0.3rem;
+  align-items: flex-start;
+  padding: 0;
+  font-size: 0.66rem;
+  line-height: 1.35;
+  color: var(--color-base-content);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.check-issue-text:hover {
+  text-decoration: underline;
+}
+
+.check-issue-value {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  white-space: nowrap;
+  opacity: 0.55;
+}
+
+.check-more {
+  margin: 0.2rem 0 0;
+  font-size: 0.62rem;
+  opacity: 0.55;
+}
+
+.check-clause {
+  margin: 0.2rem 0 0;
+  font-size: 0.62rem;
+  line-height: 1.4;
+  color: var(--color-base-content);
+  opacity: 0.6;
 }
 
 .check-item.is-fail {

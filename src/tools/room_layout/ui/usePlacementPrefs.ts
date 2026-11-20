@@ -4,7 +4,7 @@
  * 按图元种类记忆（改一次下次沿用），存 localStorage，独立于 LayoutDoc。
  */
 import { reactive, watch } from 'vue'
-import type { ToolMode } from '../model/types'
+import type { SupportProps, ToolMode } from '../model/types'
 
 export type PlaceKind =
   | 'column'
@@ -14,7 +14,9 @@ export type PlaceKind =
   | 'power'
   | 'battery'
   | 'ac'
-  | 'feeder'
+  | 'ac-outdoor'
+  | 'generator'
+  | 'ground-bar'
   | 'door'
   | 'window'
   | 'feeder-window'
@@ -38,7 +40,9 @@ export const PLACE_KIND_BY_TOOL: Partial<Record<ToolMode, PlaceKind>> = {
   'place-power': 'power',
   'place-battery': 'battery',
   'place-ac': 'ac',
-  'place-feeder': 'feeder',
+  'place-ac-outdoor': 'ac-outdoor',
+  'place-generator': 'generator',
+  'place-ground-bar': 'ground-bar',
   'place-door': 'door',
   'place-window': 'window',
   'place-feeder-window': 'feeder-window',
@@ -52,7 +56,9 @@ export const PLACE_KIND_LABELS: Record<PlaceKind, string> = {
   power: '电源',
   battery: '电池',
   ac: '空调',
-  feeder: '馈线窗',
+  'ac-outdoor': '空调室外机',
+  generator: '油机',
+  'ground-bar': '接地排',
   door: '门',
   window: '窗',
   'feeder-window': '外墙洞',
@@ -66,13 +72,16 @@ export const DEFAULT_PLACEMENTS: Record<PlaceKind, PlacementSize> = {
   power: { w: 800, h: 600, rotation: 0, width: 800 },
   battery: { w: 800, h: 600, rotation: 0, width: 800 },
   ac: { w: 800, h: 800, rotation: 0, width: 800 },
-  feeder: { w: 300, h: 300, rotation: 0, width: 300 },
+  'ac-outdoor': { w: 1000, h: 800, rotation: 0, width: 1000 },
+  generator: { w: 3000, h: 1200, rotation: 0, width: 3000 },
+  'ground-bar': { w: 2000, h: 40, rotation: 0, width: 2000 },
   door: { w: 900, h: 200, rotation: 0, width: 900 },
   window: { w: 1200, h: 200, rotation: 0, width: 1200 },
   'feeder-window': { w: 600, h: 200, rotation: 0, width: 600 },
 }
 
 const STORAGE_KEY = 'dls.room_layout.place.v1'
+const PROP_STORAGE_KEY = 'dls.room_layout.place.props.v1'
 
 function finite(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
@@ -106,8 +115,54 @@ function loadPrefs(): Record<PlaceKind, PlacementSize> {
   return result
 }
 
+function loadPropPrefs(): Partial<Record<PlaceKind, Partial<SupportProps>>> {
+  try {
+    if (typeof localStorage === 'undefined') return {}
+    const raw = localStorage.getItem(PROP_STORAGE_KEY)
+    if (!raw) return {}
+    return JSON.parse(raw) as Partial<Record<PlaceKind, Partial<SupportProps>>>
+  } catch {
+    return {}
+  }
+}
+
 export function usePlacementPrefs() {
   const prefs = reactive<Record<PlaceKind, PlacementSize>>(loadPrefs())
+  const propPrefs = reactive<Partial<Record<PlaceKind, Partial<SupportProps>>>>(loadPropPrefs())
+
+  watch(
+    propPrefs,
+    (value) => {
+      try {
+        if (typeof localStorage === 'undefined') return
+        localStorage.setItem(PROP_STORAGE_KEY, JSON.stringify(value))
+      } catch {
+        // 存储不可用时只保留内存
+      }
+    },
+    { deep: true },
+  )
+
+  /** 该图元已记住的设备参数（放置时套用）。 */
+  function propFor(kind: PlaceKind): Partial<SupportProps> {
+    return propPrefs[kind] ?? {}
+  }
+
+  function setProp(kind: PlaceKind, key: keyof SupportProps, value: string | number | boolean): void {
+    const bucket = propPrefs[kind] ?? {}
+    if (value === '' || value === undefined) {
+      delete bucket[key]
+    } else {
+      ;(bucket as Record<string, unknown>)[key] = value
+    }
+    propPrefs[kind] = bucket
+  }
+
+  function resetProps(tool: ToolMode): void {
+    const kind = placeKindOf(tool)
+    if (!kind) return
+    delete propPrefs[kind]
+  }
 
   watch(
     prefs,
@@ -143,5 +198,5 @@ export function usePlacementPrefs() {
     Object.assign(prefs[kind], DEFAULT_PLACEMENTS[kind])
   }
 
-  return { prefs, placeKindOf, placementFor, setField, reset }
+  return { prefs, propPrefs, placeKindOf, placementFor, setField, propFor, setProp, reset, resetProps }
 }

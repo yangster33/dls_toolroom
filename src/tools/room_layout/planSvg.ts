@@ -19,8 +19,10 @@ const COLORS: Record<Equipment['kind'], string> = {
   power: '#f7c873',
   battery: '#9ad0c2',
   ac: '#b9c2ff',
+  'ac-outdoor': '#c7d2fe',
   column: '#8b8b8b',
-  feeder: '#e07a5f',
+  generator: '#f4a261',
+  'ground-bar': '#a3b18a',
 }
 
 const CABLE_COLORS = {
@@ -101,14 +103,9 @@ export function planToSvg(solution: LayoutSolution, options: PlanViewOptions = {
       parts.push(
         `<rect x="${item.x}" y="${item.y}" width="${item.w}" height="${item.h}" fill="${fill}" stroke="#374151" stroke-width="10" rx="20"/>`,
       )
-      if (opts.labels && item.kind !== 'feeder') {
+      if (opts.labels) {
         parts.push(
           `<text x="${item.x + item.w / 2}" y="${item.y + item.h / 2}" text-anchor="middle" dominant-baseline="middle" font-size="180" fill="#111827">${escapeXml(item.label)}</text>`,
-        )
-      }
-      if (item.kind === 'feeder') {
-        parts.push(
-          `<text x="${item.x + item.w / 2}" y="${item.y - 80}" text-anchor="middle" font-size="160" fill="#b91c1c">馈线窗</text>`,
         )
       }
     }

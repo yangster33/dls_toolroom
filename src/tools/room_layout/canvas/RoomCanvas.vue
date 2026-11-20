@@ -2,10 +2,7 @@
   <div
     ref="rootRef"
     class="room-canvas"
-    :class="[
-      `tool-${tool}`,
-      { 'is-drawing': isDrawing, 'is-panning': drag?.type === 'pan' },
-    ]"
+    :class="[`tool-${tool}`, { 'is-drawing': isDrawing, 'is-panning': drag?.type === 'pan' }]"
   >
     <svg
       ref="svgRef"
@@ -40,7 +37,7 @@
           :y1="viewRect.y"
           :x2="x"
           :y2="viewRect.y + viewRect.h"
-          :class="['grid-line', { 'grid-major': x % (gridStep * 5) === 0 }]"
+          :class="['grid-line', { 'grid-major': isGridMajor(x) }]"
           vector-effect="non-scaling-stroke"
         />
         <line
@@ -50,7 +47,32 @@
           :y1="y"
           :x2="viewRect.x + viewRect.w"
           :y2="y"
-          :class="['grid-line', { 'grid-major': y % (gridStep * 5) === 0 }]"
+          :class="['grid-line', { 'grid-major': isGridMajor(y) }]"
+          vector-effect="non-scaling-stroke"
+        />
+      </g>
+
+      <g
+        v-if="alignGuide.x !== null || alignGuide.y !== null"
+        id="layer-align-guides"
+        pointer-events="none"
+      >
+        <line
+          v-if="alignGuide.x !== null"
+          :x1="alignGuide.x"
+          :y1="viewRect.y"
+          :x2="alignGuide.x"
+          :y2="viewRect.y + viewRect.h"
+          class="align-guide"
+          vector-effect="non-scaling-stroke"
+        />
+        <line
+          v-if="alignGuide.y !== null"
+          :x1="viewRect.x"
+          :y1="alignGuide.y"
+          :x2="viewRect.x + viewRect.w"
+          :y2="alignGuide.y"
+          class="align-guide"
           vector-effect="non-scaling-stroke"
         />
       </g>
@@ -122,6 +144,63 @@
         />
       </g>
 
+      <g v-if="showFloor && floorRings.length" id="layer-floor" pointer-events="none">
+        <path :d="floorPath" class="floor-fill" fill-rule="evenodd" data-legend="paved" />
+        <path :d="floorPath" class="floor-line" fill-rule="evenodd" fill="none" />
+        <polygon
+          v-for="(ring, index) in floorCutRings"
+          :key="`floor-cut-${index}`"
+          :points="pointsAttr(ring)"
+          class="floor-cut"
+          data-legend="unpaved"
+          :style="{ strokeDasharray: dash(10, 6) }"
+          vector-effect="non-scaling-stroke"
+        />
+      </g>
+
+      <g v-if="scene.acPipes.length > 0" id="layer-ac-pipes">
+        <g
+          v-for="pipe in scene.acPipes"
+          :key="`ac-pipe-${pipe.id}`"
+          :data-id="pipe.id"
+          :class="['ac-pipe', { 'is-selected': isSelected(pipe.id) }]"
+        >
+          <!-- 命中层：透明粗线，保证细线也能点中 -->
+          <polyline
+            :points="pointsAttr(pipe.points)"
+            class="ac-pipe-hit"
+            fill="none"
+            vector-effect="non-scaling-stroke"
+          />
+          <polyline
+            :points="pointsAttr(pipe.points)"
+            class="ac-pipe-liquid"
+            data-legend="pipe-liquid"
+            fill="none"
+            vector-effect="non-scaling-stroke"
+          />
+          <polyline
+            :points="pointsAttr(pipe.points)"
+            class="ac-pipe-gas"
+            data-legend="pipe-gas"
+            fill="none"
+            :style="{ strokeDasharray: dash(12, 6) }"
+            vector-effect="non-scaling-stroke"
+          />
+          <text
+            v-if="showLabels"
+            :x="pipe.points[0]!.x"
+            :y="pipe.points[0]!.y - 120"
+            class="ac-pipe-label"
+            :style="{ fontSize: labelFontSize }"
+            text-anchor="middle"
+            pointer-events="none"
+          >
+            {{ pipe.label }} · {{ (pipe.length / 1000).toFixed(1) }}m
+          </text>
+        </g>
+      </g>
+
       <g v-if="showGuides" id="layer-guides">
         <line
           v-for="guide in guides"
@@ -132,7 +211,7 @@
           :y1="guide.points[0].y"
           :x2="guide.points[1].x"
           :y2="guide.points[1].y"
-          :class="['guide-line', { 'is-selected': guide.id === selection }]"
+          :class="['guide-line', { 'is-selected': isSelected(guide.id) }]"
           vector-effect="non-scaling-stroke"
         />
       </g>
@@ -142,7 +221,7 @@
           v-for="stair in stairs"
           :key="stair.id"
           :data-id="stair.id"
-          :class="['stair', { 'is-selected': stair.id === selection }]"
+          :class="['stair', { 'is-selected': isSelected(stair.id) }]"
         >
           <rect
             :x="stair.rect.x"
@@ -190,7 +269,7 @@
             :swing="opening.swing"
             :side="opening.side"
             :sign="openingFrame(opening.point, opening.angle).sign"
-            :selected="opening.id === selection"
+            :selected="isSelected(opening.id)"
           />
           <circle :cx="opening.point.x" :cy="opening.point.y" r="160" class="opening-hit" />
         </g>
@@ -387,12 +466,20 @@
         </text>
       </g>
 
+      <g v-if="typedLength && hoverPoint" class="typed-length" pointer-events="none">
+        <text :x="hoverPoint.x + 120" :y="hoverPoint.y - 40">{{ typedLength }} mm · 回车落点</text>
+      </g>
+
+      <g v-if="bubble" class="item-bubble" pointer-events="none">
+        <text :x="bubble.x" :y="bubble.y - 90">{{ bubble.text }}</text>
+      </g>
+
       <g id="layer-keepouts">
         <g
           v-for="item in keepouts"
           :key="item.id"
           :data-id="item.id"
-          :class="['keepout', { 'is-selected': item.id === selection }]"
+          :class="['keepout', { 'is-selected': isSelected(item.id) }]"
         >
           <rect
             :x="item.rect.x"
@@ -425,7 +512,7 @@
           :class="[
             'row-band',
             {
-              'is-selected': row.id === selection,
+              'is-selected': isSelected(row.id),
               'is-stale': stale && row.origin === 'auto',
               'is-dragging': drag?.type === 'item' && drag.id === row.id,
             },
@@ -465,23 +552,24 @@
           :y="item.rect.y"
           :width="item.rect.w"
           :height="item.rect.h"
-          :class="['column-rect', { 'is-selected': item.id === selection }]"
+          :class="['column-rect', { 'is-selected': isSelected(item.id) }]"
           vector-effect="non-scaling-stroke"
         />
       </g>
 
       <g v-if="showEquipment" id="layer-equipment">
         <g
-          v-for="item in scene.equipment"
+          v-for="item in visibleEquipment"
           :key="item.id"
           :data-id="item.id"
+          :data-legend="legendKeyOf(item)"
           :transform="equipmentTransform(item)"
           :class="[
             'equipment',
             `equipment-${item.kind}`,
             {
               'is-locked': item.locked,
-              'is-selected': item.id === selection,
+              'is-selected': isSelected(item.id),
               'is-changed': changedIds.includes(item.id),
               'is-outside': outsideIds.has(item.id),
               'is-stale': stale && item.origin === 'auto',
@@ -494,12 +582,12 @@
             :y="item.rect.y"
             :width="item.rect.w"
             :height="item.rect.h"
-            :fill="equipmentColor(item.kind)"
+            :fill="equipmentColor(item.kind, item.props?.family)"
             class="equipment-rect"
             vector-effect="non-scaling-stroke"
           />
           <text
-            v-if="showLabels && item.kind !== 'feeder'"
+            v-if="showLabels"
             :x="item.rect.x + item.rect.w / 2"
             :y="item.rect.y + item.rect.h / 2"
             class="equipment-label"
@@ -509,10 +597,10 @@
             {{ item.label }}
           </text>
           <text
-            v-if="showLabels && item.kind === 'feeder'"
+            v-if="false"
             :x="item.rect.x + item.rect.w / 2"
             :y="item.rect.y - 80"
-            class="equipment-label feeder-label"
+            class="equipment-label"
             text-anchor="middle"
           >
             {{ item.label }}
@@ -537,7 +625,7 @@
             'tray',
             `tray-${tray.role}`,
             {
-              'is-selected': tray.id === selection,
+              'is-selected': isSelected(tray.id),
               'is-stale': stale && tray.origin === 'auto',
               'is-outside': outsideIds.has(tray.id),
             },
@@ -553,7 +641,7 @@
           />
           <circle
             v-for="(point, index) in tray.points"
-            v-show="tray.id === selection"
+            v-show="props.selection === tray.id"
             :key="`${tray.id}-point-${index}`"
             :data-tray-point="tray.id"
             :data-tray-index="index"
@@ -692,8 +780,21 @@
         </text>
       </g>
       <g id="layer-selection" pointer-events="none">
+        <!-- 多选：每个选中项一个外接虚线框（主选中实线加粗） -->
+        <rect
+          v-for="extent in selectedBoxes"
+          :key="`sel-${extent.id}`"
+          :x="extent.box.minX - 30"
+          :y="extent.box.minY - 30"
+          :width="extent.box.width + 60"
+          :height="extent.box.height + 60"
+          :class="['selection-rect', { 'is-primary': extent.primary }]"
+          :style="extent.primary ? undefined : { strokeDasharray: dash(8, 5) }"
+          vector-effect="non-scaling-stroke"
+        />
         <g v-if="selectedPose" :transform="poseTransform(selectedPose.angle, selectedPose.origin)">
           <rect
+            v-if="selectedIds.length <= 1"
             :x="selectedPose.rect.x - 30"
             :y="selectedPose.rect.y - 30"
             :width="selectedPose.rect.w + 60"
@@ -703,6 +804,27 @@
             vector-effect="non-scaling-stroke"
           />
         </g>
+        <!-- 多选整组拖动：跟随指针的联合预览框 -->
+        <rect
+          v-if="groupDragBox"
+          :x="groupDragBox.minX - 30"
+          :y="groupDragBox.minY - 30"
+          :width="groupDragBox.width + 60"
+          :height="groupDragBox.height + 60"
+          class="selection-rect is-group"
+          :style="{ strokeDasharray: dash(12, 6) }"
+          vector-effect="non-scaling-stroke"
+        />
+        <!-- 框选矩形 -->
+        <rect
+          v-if="boxRect"
+          :x="boxRect.x"
+          :y="boxRect.y"
+          :width="boxRect.w"
+          :height="boxRect.h"
+          class="select-box"
+          vector-effect="non-scaling-stroke"
+        />
       </g>
 
       <g v-if="stage === 'room'" id="layer-room-handles">
@@ -746,7 +868,10 @@
           :class="[
             'handle',
             'vertex-handle',
-            { 'is-active': activeVertexIndex === index, 'is-selected': selectedVertexIndex === index },
+            {
+              'is-active': activeVertexIndex === index,
+              'is-selected': selectedVertexIndex === index,
+            },
           ]"
           pointer-events="none"
           vector-effect="non-scaling-stroke"
@@ -828,6 +953,7 @@ import type {
   OpeningKind,
   OpeningSide,
   OpeningSwing,
+  PowerFamily,
   StageKey,
   ToolMode,
 } from '../model/types'
@@ -844,7 +970,9 @@ import {
   type OpeningPlacement,
   type WallEdge,
 } from '../model/levels'
-import { snapPoint, type SnapContext, type SnapKind } from '../model/snap'
+import { snapAxes, type SnapContext, type SnapKind } from '../model/snap'
+import { pairGap, boxOf } from '../model/clearance'
+import { draggedBox, itemBox } from '../model/multiSelect'
 import { bboxOfPoints } from '../model/geom'
 import { distanceAlongNormal, edgeFrame, stretchEdge } from '../model/edgeDrag'
 import { angleMeasure, arcPolyline, bisector, distanceMeasure } from '../model/measure'
@@ -857,6 +985,7 @@ import {
   type DimensionGeometry,
 } from '../model/dimensions'
 import type { PlacementSize } from '../ui/usePlacementPrefs'
+import { equipmentFill } from '../ui/equipmentColors'
 import { createScreenSpace, screenScaleOf } from './screenScale'
 import { contentBoxOf, contentOverflows, withAspect, type ViewBoxRect } from './viewMath'
 import { useViewport } from './useViewport'
@@ -870,14 +999,22 @@ const props = withDefaults(
     stage: StageKey
     tool: ToolMode
     selection: string | null
+    /** 多选集合（含主选中）；缺省按 `selection` 单值处理 */
+    selectionIds?: string[]
     changedIds: string[]
     showGrid: boolean
     showLabels: boolean
     showRows: boolean
     showEquipment: boolean
+    /** 机柜是否显示（配套步骤只看配套） */
+    showCabinets?: boolean
+    /** 图例点击后的高亮请求（nonce 变化即重播动画） */
+    flash?: { key: string; nonce: number } | null
     showTrays: boolean
     showCables: boolean
     showDimensions: boolean
+    /** 静电地板图层开关（默认开） */
+    showFloor?: boolean
     stale: boolean
     /** 当前编辑楼层 */
     levelId?: string
@@ -897,11 +1034,15 @@ const props = withDefaults(
   {
     showRows: true,
     showEquipment: true,
+    showCabinets: true,
+    flash: null,
+    showFloor: true,
     snap: true,
     showAngles: false,
     showGuides: true,
     ortho: false,
     snapGrid: DEFAULT_SNAP_GRID,
+    selectionIds: () => [],
   },
 )
 
@@ -917,6 +1058,16 @@ interface OpeningPlacementPayload {
 
 const emit = defineEmits<{
   select: [id: string | null]
+  /** Ctrl 单击：在集合里切换去留 */
+  'toggle-select': [id: string]
+  /** Shift 单击：并入集合 */
+  'add-select': [id: string]
+  /** 框选：世界坐标矩形 */
+  'select-box': [rect: Rect]
+  /** 多选拖动松手：整组位移 */
+  'commit-move-many': [ids: string[], dx: number, dy: number]
+  /** 格式刷：点中的目标 */
+  'brush-target': [id: string]
   'commit-outline': [points: Point[]]
   'commit-vertex': [index: number, point: Point]
   'commit-edge': [payload: { index: number; outline: Point[] }]
@@ -925,6 +1076,7 @@ const emit = defineEmits<{
   'commit-move': [id: string, rect: Rect]
   'commit-tray-point': [id: string, index: number, point: Point]
   'commit-tray': [points: Point[]]
+  'commit-ac-pipe': [points: Point[]]
   'place-opening': [payload: OpeningPlacementPayload]
   'commit-opening': [id: string, point: Point, angle: number, wallEdgeIndex: number]
   place: [tool: ToolMode, point: Point]
@@ -932,8 +1084,10 @@ const emit = defineEmits<{
   'place-rejected': [message: string]
   'commit-merge': [points: Point[]]
   'commit-cut': [points: Point[]]
+  'commit-floor-cut': [points: Point[]]
+  'commit-floor-area': [points: Point[]]
   'commit-guide': [points: Point[]]
-  'cursor': [point: Point]
+  cursor: [point: Point]
   'delete-selection': []
   /** 内容越出当前视图（供状态栏提示"适应"） */
   overflow: [value: boolean]
@@ -944,6 +1098,8 @@ const emit = defineEmits<{
 type DragState =
   | { type: 'pan'; startClient: Point; startView: { x: number; y: number } }
   | { type: 'item'; id: string; startWorld: Point; original: Rect; current: Rect }
+  | { type: 'group'; ids: string[]; startWorld: Point; delta: { x: number; y: number } }
+  | { type: 'box'; start: Point; current: Point }
   | { type: 'vertex'; index: number; current: Point }
   | { type: 'edge'; index: number; distance: number }
   | { type: 'tray-point'; id: string; index: number; current: Point }
@@ -962,11 +1118,62 @@ const svgRef = ref<SVGSVGElement | null>(null)
 const rootRef = ref<HTMLElement | null>(null)
 const drag = ref<DragState | null>(null)
 const draftOutline = ref<Point[]>([])
+/** 直接距离输入的缓冲区：绘制墙/走线架时敲数字，回车按该长度落点（CAD 直接距离输入） */
+const typedLength = ref('')
 const draftTray = ref<Point[]>([])
 const hoverPoint = ref<Point | null>(null)
 const canvasSize = ref({ w: 0, h: 0 })
 const snapMarker = ref<Point | null>(null)
 const snapKind = ref<SnapKind | null>(null)
+/** 逐轴对齐参考线：命中时画一条贯穿画布的虚线（x=竖线坐标，y=横线坐标） */
+const alignGuide = ref<{ x: number | null; y: number | null }>({ x: null, y: null })
+/** 长按/微调气泡：名称 + 外形 + 最近净距（显隐由定时器控制） */
+const bubble = ref<{ id: string; x: number; y: number; text: string } | null>(null)
+let bubbleTimer: ReturnType<typeof setTimeout> | null = null
+let pressTimer: ReturnType<typeof setTimeout> | null = null
+let pressAt: { x: number; y: number } | null = null
+
+function cancelLongPress(): void {
+  if (pressTimer) {
+    clearTimeout(pressTimer)
+    pressTimer = null
+  }
+  pressAt = null
+}
+
+/** 显示对象气泡：长按 500ms、或页面在微调后调用（1s）。 */
+function showBubble(id: string, duration = 2600, tag = ''): void {
+  const item = props.scene.equipment.find((entry) => entry.id === id)
+  if (!item) return
+  let nearest = Number.POSITIVE_INFINITY
+  for (const other of props.scene.equipment) {
+    if (other.id === id) continue
+    const gap = pairGap(
+      { id: item.id, rect: item.rect, rotation: item.rotation ?? 0 },
+      { id: other.id, rect: other.rect, rotation: other.rotation ?? 0 },
+    )
+    nearest = Math.min(nearest, Math.max(gap.x, gap.y))
+  }
+  const parts = [item.label, `${Math.round(item.rect.w)}×${Math.round(item.rect.h)}`]
+  if (Number.isFinite(nearest)) parts.push(`净距 ${Math.round(nearest)}mm`)
+  if (tag) parts.push(tag)
+  bubble.value = {
+    id,
+    x: item.rect.x + item.rect.w / 2,
+    y: item.rect.y,
+    text: parts.join('｜'),
+  }
+  if (bubbleTimer) clearTimeout(bubbleTimer)
+  bubbleTimer = setTimeout(() => {
+    bubble.value = null
+    bubbleTimer = null
+  }, duration)
+}
+
+/** 微调后 1s 隐去：方向键微调时短暂显示同一气泡。 */
+function flashNudge(id: string): void {
+  showBubble(id, 1000, '微调')
+}
 const snapKindLabel = computed(() => {
   const labels: Record<SnapKind, string> = {
     'guide-end': '辅助线',
@@ -975,18 +1182,11 @@ const snapKindLabel = computed(() => {
     midpoint: '中点',
     edge: '边',
     grid: '网格',
+    'edge-line': '对齐边',
+    'center-line': '中线',
   }
   return snapKind.value ? labels[snapKind.value] : ''
 })
-
-const EQUIPMENT_COLORS: Record<string, string> = {
-  cabinet: '#dbe7f3',
-  power: '#f7c873',
-  battery: '#9ad0c2',
-  ac: '#b9c2ff',
-  column: '#8b8b8b',
-  feeder: '#e07a5f',
-}
 
 const CABLE_COLORS: Record<string, string> = {
   ac: '#e63946',
@@ -1015,15 +1215,20 @@ const openings = computed(() => openingsOnLevel(props.doc, activeLevelId.value))
 const guides = computed(() =>
   (props.doc.guides ?? []).filter((guide) => guide.levelId === activeLevelId.value),
 )
+const visibleEquipment = computed(() =>
+  props.showCabinets
+    ? props.scene.equipment
+    : props.scene.equipment.filter((item) => item.kind !== 'cabinet'),
+)
 const isOpeningTool = computed(() => OPENING_TOOLS.includes(props.tool))
 const isPolygonTool = computed(() =>
-  ['draw-room', 'draw-room-merge', 'draw-room-cut'].includes(props.tool),
+  ['draw-room', 'draw-room-merge', 'draw-room-cut', 'draw-floor-cut', 'draw-floor-area'].includes(
+    props.tool,
+  ),
 )
 
 const levelWallThickness = computed(() => activeLevel(props.doc, props.levelId).wallThickness)
-const wallBandPath = computed(() =>
-  polygonPath([props.scene.wallOutline, props.scene.outline]),
-)
+const wallBandPath = computed(() => polygonPath([props.scene.wallOutline, props.scene.outline]))
 
 const maskRect = computed(() => {
   const bbox = props.scene.bbox
@@ -1047,7 +1252,10 @@ function roomCentroid(): Point {
   }
 }
 
-function openingFrame(point: Point, angle: number): {
+function openingFrame(
+  point: Point,
+  angle: number,
+): {
   dir: Point
   normal: Point
   sign: number
@@ -1056,8 +1264,7 @@ function openingFrame(point: Point, angle: number): {
   const dir = { x: Math.cos(rad), y: Math.sin(rad) }
   const normal = { x: -Math.sin(rad), y: Math.cos(rad) }
   const center = roomCentroid()
-  const sign =
-    (point.x - center.x) * normal.x + (point.y - center.y) * normal.y >= 0 ? 1 : -1
+  const sign = (point.x - center.x) * normal.x + (point.y - center.y) * normal.y >= 0 ? 1 : -1
   return { dir, normal, sign }
 }
 
@@ -1110,10 +1317,7 @@ const previewOpeningLabel = computed<Point>(() => {
 function polygonPath(rings: Point[][]): string {
   return rings
     .filter((ring) => ring.length >= 3)
-    .map(
-      (ring) =>
-        `M${ring.map((point) => `${point.x} ${point.y}`).join(' L')} Z`,
-    )
+    .map((ring) => `M${ring.map((point) => `${point.x} ${point.y}`).join(' L')} Z`)
     .join(' ')
 }
 
@@ -1258,7 +1462,10 @@ watch(contentOverflow, (value) => emit('overflow', value), { immediate: true })
  * 冻结时机：切楼层，以及父组件在导入/重置后显式调用 fit()。
  * 不能 watch props.doc 的引用：文档每次编辑都是新对象，那样等于"改一笔就重排视图"。
  */
-watch(() => props.levelId, () => freezeBase())
+watch(
+  () => props.levelId,
+  () => freezeBase(),
+)
 
 /** 屏幕尺度：所有"屏幕恒定"的线宽/虚线/命中带都从这里取，见 canvas/screenScale.ts。 */
 const screen = computed(() => {
@@ -1279,6 +1486,15 @@ const viewBox = computed(() => {
 })
 
 const outlinePoints = computed(() => pointsAttr(activeOutline.value))
+
+/** 静电地板：铺装面环（外环 + 洞）与不铺区环，均为当前层。 */
+const floorRings = computed<Point[][]>(() => {
+  const floor = props.scene.floor
+  if (!floor || floor.kind === 'none') return []
+  return floor.rings.filter((ring) => ring.length >= 3)
+})
+const floorCutRings = computed<Point[][]>(() => props.scene.floor?.cutRings ?? [])
+const floorPath = computed(() => polygonPath(floorRings.value))
 const isDrawing = computed(() => draftOutline.value.length > 0 || draftTray.value.length > 0)
 const draftLinePoints = computed(() => {
   const points = draftOutline.value.length ? draftOutline.value : draftTray.value
@@ -1287,6 +1503,13 @@ const draftLinePoints = computed(() => {
 })
 
 const gridStep = computed(() => renderGridStep(snapGrid.value, scale.value))
+
+/** 600 模数粗线（机房地板模数）：网格细线负责"整"，粗线负责"量" */
+const GRID_MAJOR_MODULE = 600
+function isGridMajor(value: number): boolean {
+  const mod = Math.abs(value % GRID_MAJOR_MODULE)
+  return mod < 1e-6 || Math.abs(mod - GRID_MAJOR_MODULE) < 1e-6
+}
 
 const gridXs = computed(() => {
   const step = gridStep.value
@@ -1323,7 +1546,11 @@ const measureResult = computed(() => {
   }
   if (props.tool === 'measure-angle' && points.length >= 3) {
     const [a, vertex, c] = points as [Point, Point, Point]
-    return { kind: 'angle' as const, ...angleMeasure(a, vertex, c), points: [a, vertex, c] as Point[] }
+    return {
+      kind: 'angle' as const,
+      ...angleMeasure(a, vertex, c),
+      points: [a, vertex, c] as Point[],
+    }
   }
   return null
 })
@@ -1389,7 +1616,10 @@ const measureGeometry = computed(() => {
       rays: [{ start: a, end: b }],
       arc: null as Point[] | null,
       label: `${formatLength(result.length)} · ${result.angle.toFixed(1)}°`,
-      labelAt: { x: mid.x + normal.x * screen.value.px(12), y: mid.y + normal.y * screen.value.px(12) },
+      labelAt: {
+        x: mid.x + normal.x * screen.value.px(12),
+        y: mid.y + normal.y * screen.value.px(12),
+      },
     }
   }
   const [a, vertex, c] = result.points as [Point, Point, Point]
@@ -1637,6 +1867,61 @@ const selectedPose = computed<Pose | null>(() => {
   return findPose(props.selection)
 })
 
+/** 当前选中集合：优先 props.selectionIds，缺省回落到单值 `selection`。 */
+const selectedIds = computed<string[]>(() => {
+  if (props.selectionIds && props.selectionIds.length > 0) return props.selectionIds
+  return props.selection ? [props.selection] : []
+})
+
+function isSelected(id: string): boolean {
+  return selectedIds.value.includes(id)
+}
+
+/** 多选时主选中（右栏单值面板认它）用实线加粗区分。 */
+function isPrimary(id: string): boolean {
+  return selectedIds.value.length > 1 && props.selection === id
+}
+
+/** 多选时每个选中项的外接框（单选仍用跟随角度的姿态框）。 */
+const selectedBoxes = computed(() => {
+  if (selectedIds.value.length <= 1) return []
+  const out: Array<{ id: string; box: NonNullable<ReturnType<typeof itemBox>>; primary: boolean }> =
+    []
+  for (const id of selectedIds.value) {
+    const box = itemBox(props.doc, props.scene, id, activeLevelId.value)
+    if (box) out.push({ id, box, primary: isPrimary(id) })
+  }
+  return out
+})
+
+/** 多选拖动时的整体预览框（世界坐标）。 */
+const groupDragBox = computed(() => {
+  const state = drag.value
+  if (!state || state.type !== 'group') return null
+  return draggedBox(
+    props.doc,
+    props.scene,
+    state.ids,
+    state.delta.x,
+    state.delta.y,
+    activeLevelId.value,
+  )
+})
+
+/** 框选矩形（世界坐标，已归一化）。 */
+const boxRect = computed<Rect | null>(() => {
+  const state = drag.value
+  if (!state || state.type !== 'box') return null
+  const x = Math.min(state.start.x, state.current.x)
+  const y = Math.min(state.start.y, state.current.y)
+  return {
+    x,
+    y,
+    w: Math.abs(state.current.x - state.start.x),
+    h: Math.abs(state.current.y - state.start.y),
+  }
+})
+
 const rowTransform = (row: { x: number; y: number; angle: number }): string | undefined =>
   Math.abs(row.angle) < 1e-6 ? undefined : `rotate(${row.angle} ${row.x} ${row.y})`
 
@@ -1752,7 +2037,8 @@ const RECT_TOOLS: ToolMode[] = [
   'place-power',
   'place-battery',
   'place-ac',
-  'place-feeder',
+  'place-generator',
+  'place-ground-bar',
 ]
 const isRectTool = computed(() => RECT_TOOLS.includes(props.tool))
 
@@ -1817,13 +2103,17 @@ function gapBetween(a: Rect, b: Rect): { gap: number; from: Point; to: Point } |
   const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)
   if (overlapY > 0) {
     const y = Math.max(a.y, b.y) + overlapY / 2
-    if (b.x >= a.x + a.w) return { gap: b.x - (a.x + a.w), from: { x: a.x + a.w, y }, to: { x: b.x, y } }
-    if (a.x >= b.x + b.w) return { gap: a.x - (b.x + b.w), from: { x: b.x + b.w, y }, to: { x: a.x, y } }
+    if (b.x >= a.x + a.w)
+      return { gap: b.x - (a.x + a.w), from: { x: a.x + a.w, y }, to: { x: b.x, y } }
+    if (a.x >= b.x + b.w)
+      return { gap: a.x - (b.x + b.w), from: { x: b.x + b.w, y }, to: { x: a.x, y } }
   }
   if (overlapX > 0) {
     const x = Math.max(a.x, b.x) + overlapX / 2
-    if (b.y >= a.y + a.h) return { gap: b.y - (a.y + a.h), from: { x, y: a.y + a.h }, to: { x, y: b.y } }
-    if (a.y >= b.y + b.h) return { gap: a.y - (b.y + b.h), from: { x, y: b.y + b.h }, to: { x, y: a.y } }
+    if (b.y >= a.y + a.h)
+      return { gap: b.y - (a.y + a.h), from: { x, y: a.y + a.h }, to: { x, y: b.y } }
+    if (a.y >= b.y + b.h)
+      return { gap: a.y - (b.y + b.h), from: { x, y: b.y + b.h }, to: { x, y: a.y } }
   }
   return null
 }
@@ -1856,12 +2146,16 @@ function wallDistancesFor(rectLike: Rect, limit = 2): WallDistanceItem[] {
     const dy = end.y - start.y
     const lengthSquared = dx * dx + dy * dy
     if (lengthSquared < 1e-6) return
-    const t = Math.min(1, Math.max(0, ((center.x - start.x) * dx + (center.y - start.y) * dy) / lengthSquared))
+    const t = Math.min(
+      1,
+      Math.max(0, ((center.x - start.x) * dx + (center.y - start.y) * dy) / lengthSquared),
+    )
     const onWall = { x: start.x + t * dx, y: start.y + t * dy }
     const onRect = closestOnRect(rectLike, onWall)
     const distance = Math.hypot(onRect.x - onWall.x, onRect.y - onWall.y)
     if (distance < 1) return
-    const angle = ((Math.atan2(onRect.y - onWall.y, onRect.x - onWall.x) * 180) / Math.PI + 360) % 360
+    const angle =
+      ((Math.atan2(onRect.y - onWall.y, onRect.x - onWall.x) * 180) / Math.PI + 360) % 360
     const edgeAngle = ((Math.atan2(dy, dx) * 180) / Math.PI + 180) % 180
     items.push({ index, onWall, onRect, distance, angle, edgeAngle })
   })
@@ -1947,15 +2241,29 @@ const distanceDimensions = computed<DimensionGeometry[]>(() => {
       const rightPoint = along(half)
       const leftRun = centerAlong - half
       const rightRun = (1 - edge.t) * edge.length - half
-      pushWallRun('dist-open-left', edgeStart, leftPoint, `距左角 ${formatMm(leftRun)}`, 0, centroid)
-      pushWallRun('dist-open-right', rightPoint, edgeEnd, `距右角 ${formatMm(rightRun)}`, 1, centroid)
+      pushWallRun(
+        'dist-open-left',
+        edgeStart,
+        leftPoint,
+        `距左角 ${formatMm(leftRun)}`,
+        0,
+        centroid,
+      )
+      pushWallRun(
+        'dist-open-right',
+        rightPoint,
+        edgeEnd,
+        `距右角 ${formatMm(rightRun)}`,
+        1,
+        centroid,
+      )
 
       let nearest: { gap: number; start: Point; end: Point; side: -1 | 1 } | null = null
       for (const other of props.scene.openings) {
         const otherEdge = nearestWallEdge(outline, other.point)
         if (!otherEdge || otherEdge.index !== edge.index) continue
-        const otherLeft = (otherEdge.t * edge.length - other.width / 2)
-        const otherRight = (otherEdge.t * edge.length + other.width / 2)
+        const otherLeft = otherEdge.t * edge.length - other.width / 2
+        const otherRight = otherEdge.t * edge.length + other.width / 2
         const currentLeft = centerAlong - half
         const currentRight = centerAlong + half
         if (otherRight <= currentLeft) {
@@ -1971,7 +2279,14 @@ const distanceDimensions = computed<DimensionGeometry[]>(() => {
         }
       }
       if (nearest) {
-        pushWallRun('dist-open-neighbor', nearest.start, nearest.end, `距洞口 ${formatMm(nearest.gap)}`, 2, centroid)
+        pushWallRun(
+          'dist-open-neighbor',
+          nearest.start,
+          nearest.end,
+          `距洞口 ${formatMm(nearest.gap)}`,
+          2,
+          centroid,
+        )
       }
     }
   }
@@ -1997,10 +2312,89 @@ const distanceDimensions = computed<DimensionGeometry[]>(() => {
     })
   }
 
+  // 2.5) 双选：X / Y 净距 + 中心距（与校核同用 pairGap / boxOf 口径）
+  if (selectedIds.value.length === 2) {
+    const [first, second] = selectedIds.value
+    const poseA = first ? findPose(first) : null
+    const poseB = second ? findPose(second) : null
+    if (poseA && poseB) {
+      const boxA = boxOf(poseA.rect, poseA.angle)
+      const boxB = boxOf(poseB.rect, poseB.angle)
+      const centerA = { x: (boxA.minX + boxA.maxX) / 2, y: (boxA.minY + boxA.maxY) / 2 }
+      const centerB = { x: (boxB.minX + boxB.maxX) / 2, y: (boxB.minY + boxB.maxY) / 2 }
+      const gap = pairGap(
+        { id: first!, rect: poseA.rect, rotation: poseA.angle },
+        { id: second!, rect: poseB.rect, rotation: poseB.angle },
+      )
+      const centerLine = { x: (centerA.x + centerB.x) / 2, y: (centerA.y + centerB.y) / 2 }
+      if (gap.x > 0.5) {
+        const aLeft = boxA.maxX <= boxB.minX
+        const left = aLeft ? boxA : boxB
+        const right = aLeft ? boxB : boxA
+        const overlapLow = Math.max(boxA.minY, boxB.minY)
+        const overlapHigh = Math.min(boxA.maxY, boxB.maxY)
+        const y = overlapLow <= overlapHigh ? (overlapLow + overlapHigh) / 2 : centerLine.y
+        dims.push(
+          linearDimension({
+            key: 'pair-gap-x',
+            start: { x: left.maxX, y },
+            end: { x: right.minX, y },
+            offset: screen.value.px(18),
+            beyond: screen.value.px(3),
+            arrowSize: screen.value.px(5),
+            textGap: screen.value.px(7),
+            label: `水平净距 ${formatMm(gap.x)}`,
+            toward: centerLine,
+          }),
+        )
+      }
+      if (gap.y > 0.5) {
+        const aTop = boxA.maxY <= boxB.minY
+        const top = aTop ? boxA : boxB
+        const bottom = aTop ? boxB : boxA
+        const overlapLow = Math.max(boxA.minX, boxB.minX)
+        const overlapHigh = Math.min(boxA.maxX, boxB.maxX)
+        const x = overlapLow <= overlapHigh ? (overlapLow + overlapHigh) / 2 : centerLine.x
+        dims.push(
+          linearDimension({
+            key: 'pair-gap-y',
+            start: { x, y: top.maxY },
+            end: { x, y: bottom.minY },
+            offset: screen.value.px(18),
+            beyond: screen.value.px(3),
+            arrowSize: screen.value.px(5),
+            textGap: screen.value.px(7),
+            label: `垂直净距 ${formatMm(gap.y)}`,
+            toward: centerLine,
+          }),
+        )
+      }
+      const centerDistance = Math.hypot(centerB.x - centerA.x, centerB.y - centerA.y)
+      if (centerDistance > 1) {
+        dims.push(
+          linearDimension({
+            key: 'pair-center',
+            start: centerA,
+            end: centerB,
+            offset: screen.value.px(26),
+            beyond: screen.value.px(2),
+            arrowSize: screen.value.px(4.5),
+            textGap: screen.value.px(7),
+            label: `中心距 ${formatMm(centerDistance)}`,
+            toward: centerLine,
+          }),
+        )
+      }
+    }
+  }
+
   // 3) 选中项：到最近墙 + 到最近邻居净距
   const selectedRect = props.selection ? findRect(props.selection) : null
   if (selectedRect) {
-    const center = { x: selectedRect.x + selectedRect.w / 2, y: selectedRect.y + selectedRect.h / 2 }
+    const center = {
+      x: selectedRect.x + selectedRect.w / 2,
+      y: selectedRect.y + selectedRect.h / 2,
+    }
     const edge = nearestWallEdge(outline, center)
     if (edge) {
       dims.push(
@@ -2115,8 +2509,13 @@ function pointsAttr(points: Point[]): string {
   return points.map((point) => `${point.x},${point.y}`).join(' ')
 }
 
-function equipmentColor(kind: string): string {
-  return EQUIPMENT_COLORS[kind] ?? '#e5e7eb'
+function legendKeyOf(item: { kind: string; props?: { family?: string } }): string {
+  if (item.kind === 'power') return item.props?.family ?? 'rectifier'
+  return item.kind
+}
+
+function equipmentColor(kind: string, family?: string): string {
+  return equipmentFill(kind, family as PowerFamily | undefined)
 }
 
 function cableColor(kind: string): string {
@@ -2171,7 +2570,7 @@ function snapContext(): SnapContext {
   for (const item of props.doc.items) {
     if (item.kind === 'column' || item.kind === 'keepout') {
       rects.push({ rect: item.rect })
-    } else if (item.kind !== 'row' && item.kind !== 'tray') {
+    } else if (item.kind !== 'row' && item.kind !== 'tray' && item.kind !== 'ac-pipe') {
       rects.push({ rect: item.rect, rotation: item.rotation ?? 0 })
     }
   }
@@ -2188,30 +2587,36 @@ function snapContext(): SnapContext {
   }
 }
 
-function snapAt(
-  point: Point,
-  event?: { shiftKey?: boolean; altKey?: boolean },
-): Point {
+function snapAt(point: Point, event?: { shiftKey?: boolean; altKey?: boolean }): Point {
   if (event?.shiftKey) {
     snapMarker.value = null
     snapKind.value = null
+    alignGuide.value = { x: null, y: null }
     return { x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 }
   }
   const enabled = props.snap !== false && !event?.altKey
   if (!enabled) {
     snapMarker.value = null
     snapKind.value = null
+    alignGuide.value = { x: null, y: null }
     return { x: Math.round(point.x), y: Math.round(point.y) }
   }
   const radius = Math.max(1, screen.value.px(10))
-  const result = snapPoint(snapContext(), point, {
+  const result = snapAxes(snapContext(), point, {
     enabled: true,
     radius,
     // 吸附步长与缩放解耦：始终是用户设定的 snapGrid
     gridStep: snapGrid.value,
   })
-  snapMarker.value = result.snapped ? result.point : null
-  snapKind.value = result.snapped ? result.kind : null
+  snapMarker.value = result.point
+  const kindX = result.x.kind
+  const kindY = result.y.kind
+  // 标签取"更像对齐线"的那一侧，便于用户知道吸到的是什么
+  snapKind.value = kindX && kindX !== 'grid' ? kindX : kindY && kindY !== 'grid' ? kindY : 'grid'
+  alignGuide.value = {
+    x: kindX && kindX !== 'grid' ? result.x.line : null,
+    y: kindY && kindY !== 'grid' ? result.y.line : null,
+  }
   return result.point
 }
 
@@ -2255,6 +2660,8 @@ function closeOutline(): void {
     const points = draftOutline.value.map((point) => ({ ...point }))
     if (props.tool === 'draw-room-merge') emit('commit-merge', points)
     else if (props.tool === 'draw-room-cut') emit('commit-cut', points)
+    else if (props.tool === 'draw-floor-cut') emit('commit-floor-cut', points)
+    else if (props.tool === 'draw-floor-area') emit('commit-floor-area', points)
     else emit('commit-outline', points)
   }
   draftOutline.value = []
@@ -2270,11 +2677,24 @@ function closeTray(): void {
   draftTray.value = []
 }
 
+function closeAcPipe(): void {
+  if (draftTray.value.length >= 2) {
+    emit(
+      'commit-ac-pipe',
+      draftTray.value.map((point) => ({ ...point })),
+    )
+  }
+  draftTray.value = []
+}
+
 function onPointerDown(event: PointerEvent): void {
   const element = event.target as Element | null
   const trayPoint = element?.closest('[data-tray-point]')
   const vertex = element?.closest('[data-vertex]')
   const item = element?.closest('[data-id]')
+  const edgeElement = element?.closest('[data-edge]')
+  const guideElement = element?.closest('[data-guide]')
+  const openingElement = element?.closest('[data-opening]')
 
   if (event.button === 0 && (props.tool === 'measure' || props.tool === 'measure-angle')) {
     const point = snapAt(worldFromEvent(event), event)
@@ -2282,6 +2702,19 @@ function onPointerDown(event: PointerEvent): void {
     const next = measurePoints.value.length >= limit ? [] : [...measurePoints.value]
     next.push(point)
     measurePoints.value = next
+    event.preventDefault()
+    return
+  }
+
+  // 格式刷：点谁刷谁（空点 = 退出由页面处理）
+  if (event.button === 0 && props.tool === 'format-brush') {
+    const targetId =
+      item?.getAttribute('data-id') ??
+      openingElement?.getAttribute('data-opening') ??
+      guideElement?.getAttribute('data-guide') ??
+      null
+    if (targetId) emit('brush-target', targetId)
+    else emit('select', null)
     event.preventDefault()
     return
   }
@@ -2321,7 +2754,6 @@ function onPointerDown(event: PointerEvent): void {
     }
   }
 
-  const edgeElement = element?.closest('[data-edge]')
   if (edgeElement && props.tool === 'select' && props.stage === 'room') {
     const index = Number(edgeElement.getAttribute('data-edge'))
     if (Number.isFinite(index)) {
@@ -2334,15 +2766,14 @@ function onPointerDown(event: PointerEvent): void {
     }
   }
 
-  const guideElement = element?.closest('[data-guide]')
   if (guideElement && props.tool === 'select') {
     const id = guideElement.getAttribute('data-guide')
     if (id) emit('select', id)
     return
   }
 
-  const openingElement = element?.closest('[data-opening]')
-  if (openingElement && props.tool === 'select') {    const id = openingElement.getAttribute('data-opening')
+  if (openingElement && props.tool === 'select') {
+    const id = openingElement.getAttribute('data-opening')
     const opening = id ? props.doc.openings.find((item) => item.id === id) : undefined
     if (id && opening) {
       emit('select', id)
@@ -2362,7 +2793,39 @@ function onPointerDown(event: PointerEvent): void {
   if (item && props.tool === 'select') {
     const id = item.getAttribute('data-id')
     if (!id) return
+    // Ctrl：切换去留；Shift：并入集合；都不进入拖动
+    if (event.ctrlKey || event.metaKey) {
+      emit('toggle-select', id)
+      event.preventDefault()
+      return
+    }
+    if (event.shiftKey && !isPolygonTool.value) {
+      emit('add-select', id)
+      event.preventDefault()
+      return
+    }
+    const ids = selectedIds.value
+    if (ids.length > 1 && ids.includes(id)) {
+      // 整组拖动：保持集合不变，松手一次提交
+      cancelLongPress()
+      drag.value = {
+        type: 'group',
+        ids: [...ids],
+        startWorld: worldFromEvent(event),
+        delta: { x: 0, y: 0 },
+      }
+      svgRef.value?.setPointerCapture(event.pointerId)
+      event.preventDefault()
+      return
+    }
     emit('select', id)
+    // 长按 500ms（未拖动）显示尺寸/净距气泡
+    cancelLongPress()
+    pressAt = { x: event.clientX, y: event.clientY }
+    pressTimer = setTimeout(() => {
+      pressTimer = null
+      showBubble(id)
+    }, 500)
     const rect = findRect(id)
     if (rect) {
       drag.value = {
@@ -2425,7 +2888,7 @@ function onPointerDown(event: PointerEvent): void {
     event.preventDefault()
     return
   }
-  if (props.tool === 'draw-tray') {
+  if (props.tool === 'draw-tray' || props.tool === 'draw-ac-pipe') {
     draftTray.value = [...draftTray.value, point]
     return
   }
@@ -2433,10 +2896,26 @@ function onPointerDown(event: PointerEvent): void {
     emit('place', props.tool, point)
     return
   }
+  if (props.tool === 'select') {
+    // 空白处按下：拖框多选；松手时位移太小按"点空白清空"处理
+    const start = worldFromEvent(event)
+    drag.value = { type: 'box', start, current: start }
+    svgRef.value?.setPointerCapture(event.pointerId)
+    event.preventDefault()
+    return
+  }
   emit('select', null)
 }
 
 function onPointerMove(event: PointerEvent): void {
+  // 长按判定：指针移动超过 4px 即视为拖动，取消气泡
+  if (
+    pressTimer &&
+    pressAt &&
+    Math.hypot(event.clientX - pressAt.x, event.clientY - pressAt.y) > 4
+  ) {
+    cancelLongPress()
+  }
   const world = worldFromEvent(event)
   const snapped = snapAt(world, event)
   const preview =
@@ -2463,6 +2942,18 @@ function onPointerMove(event: PointerEvent): void {
     state.current = { ...state.original, x: state.original.x + dx, y: state.original.y + dy }
     return
   }
+  if (state.type === 'group') {
+    const point = snapAt(world, event)
+    state.delta = {
+      x: point.x - state.startWorld.x,
+      y: point.y - state.startWorld.y,
+    }
+    return
+  }
+  if (state.type === 'box') {
+    state.current = world
+    return
+  }
   if (state.type === 'vertex') {
     state.current = snapAt(world, event)
     return
@@ -2471,9 +2962,7 @@ function onPointerMove(event: PointerEvent): void {
     const raw = distanceAlongNormal(activeOutline.value, state.index, world)
     const grid = snapGrid.value
     const snapped =
-      props.snap !== false && !event.altKey && grid > 0
-        ? Math.round(raw / grid) * grid
-        : raw
+      props.snap !== false && !event.altKey && grid > 0 ? Math.round(raw / grid) * grid : raw
     state.distance = snapped
     return
   }
@@ -2502,10 +2991,12 @@ function onPointerMove(event: PointerEvent): void {
 }
 
 function onPointerUp(event: PointerEvent): void {
+  cancelLongPress()
   const state = drag.value
   drag.value = null
   snapMarker.value = null
   snapKind.value = null
+  alignGuide.value = { x: null, y: null }
   try {
     svgRef.value?.releasePointerCapture(event.pointerId)
   } catch {
@@ -2514,6 +3005,20 @@ function onPointerUp(event: PointerEvent): void {
   if (!state) return
   if (state.type === 'item') {
     if (!sameRect(state.original, state.current)) emit('commit-move', state.id, state.current)
+  } else if (state.type === 'group') {
+    if (Math.abs(state.delta.x) > 0.5 || Math.abs(state.delta.y) > 0.5) {
+      emit('commit-move-many', state.ids, state.delta.x, state.delta.y)
+    }
+  } else if (state.type === 'box') {
+    const x = Math.min(state.start.x, state.current.x)
+    const y = Math.min(state.start.y, state.current.y)
+    const w = Math.abs(state.current.x - state.start.x)
+    const h = Math.abs(state.current.y - state.start.y)
+    if (w >= screen.value.px(4) && h >= screen.value.px(4)) {
+      emit('select-box', { x, y, w, h })
+    } else {
+      emit('select', null)
+    }
   } else if (state.type === 'vertex') {
     const original = activeOutline.value[state.index]
     if (original && !samePoint(original, state.current)) {
@@ -2538,8 +3043,7 @@ function onPointerUp(event: PointerEvent): void {
     const opening = props.doc.openings.find((item) => item.id === state.id)
     if (
       opening &&
-      (!samePoint(opening.point, state.current) ||
-        Math.abs(opening.angle - state.angle) > 1e-6)
+      (!samePoint(opening.point, state.current) || Math.abs(opening.angle - state.angle) > 1e-6)
     ) {
       emit('commit-opening', state.id, state.current, state.angle, state.wallEdgeIndex)
     }
@@ -2572,6 +3076,7 @@ function onPointerUp(event: PointerEvent): void {
 
 function onPointerLeave(): void {
   hoverPoint.value = null
+  cancelLongPress()
 }
 
 function onDoubleClick(event: MouseEvent): void {
@@ -2581,6 +3086,10 @@ function onDoubleClick(event: MouseEvent): void {
   }
   if (props.tool === 'draw-tray') {
     closeTray()
+    return
+  }
+  if (props.tool === 'draw-ac-pipe') {
+    closeAcPipe()
     return
   }
   if (props.tool !== 'select' || props.stage !== 'room') return
@@ -2626,20 +3135,69 @@ function zoomBy(factor: number): void {
   viewport.zoomBy(factor)
 }
 
+/** 直接距离输入：以最后一点为基准，沿当前鼠标方向（正交开启时吸附主轴）落下一段实测长度。 */
+function commitTypedSegment(): void {
+  const length = Number.parseFloat(typedLength.value)
+  typedLength.value = ''
+  if (!Number.isFinite(length) || length <= 0) return
+  const polygon = isPolygonTool.value
+  const points = polygon ? draftOutline.value : draftTray.value
+  const last = points[points.length - 1]
+  if (!last) return
+  const target = hoverPoint.value ?? last
+  let dx = target.x - last.x
+  let dy = target.y - last.y
+  if (props.ortho) {
+    if (Math.abs(dx) >= Math.abs(dy)) dy = 0
+    else dx = 0
+  }
+  const distance = Math.hypot(dx, dy)
+  if (distance < 1e-6) return
+  const next = {
+    x: Math.round(last.x + (dx / distance) * length),
+    y: Math.round(last.y + (dy / distance) * length),
+  }
+  if (polygon) draftOutline.value = [...draftOutline.value, next]
+  else draftTray.value = [...draftTray.value, next]
+}
+
 function onKeyDown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement | null
   if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+  const drawingChain = isPolygonTool.value || props.tool === 'draw-tray'
+  // 直接距离输入：绘制中敲数字（支持小数点），回车按该长度落下一段
+  if (
+    drawingChain &&
+    /^[0-9.]$/.test(event.key) &&
+    (draftOutline.value.length || draftTray.value.length)
+  ) {
+    event.preventDefault()
+    typedLength.value = `${typedLength.value}${event.key}`.slice(0, 8)
+    return
+  }
+  if (drawingChain && event.key === 'Backspace' && typedLength.value) {
+    event.preventDefault()
+    typedLength.value = typedLength.value.slice(0, -1)
+    return
+  }
   if (event.key === 'Escape') {
+    typedLength.value = ''
     draftOutline.value = []
-    draftTray.value = []
     drag.value = null
     snapMarker.value = null
+    alignGuide.value = { x: null, y: null }
     measurePoints.value = []
     return
   }
   if (event.key === 'Enter') {
+    if (drawingChain && typedLength.value) {
+      event.preventDefault()
+      commitTypedSegment()
+      return
+    }
     if (isPolygonTool.value) closeOutline()
     if (props.tool === 'draw-tray') closeTray()
+    if (props.tool === 'draw-ac-pipe') closeAcPipe()
     return
   }
   if (event.key === 'Backspace' && isPolygonTool.value && draftOutline.value.length) {
@@ -2655,11 +3213,30 @@ function onKeyDown(event: KeyboardEvent): void {
 watch(
   () => props.tool,
   () => {
+    typedLength.value = ''
     draftOutline.value = []
     draftTray.value = []
     drag.value = null
     measurePoints.value = []
   },
+)
+
+/** 图例点击：命中的图元闪烁两下（同键连点也重播）。 */
+watch(
+  () => props.flash,
+  (value) => {
+    if (!value) return
+    const root = svgRef.value
+    if (!root) return
+    const nodes = Array.from(root.querySelectorAll<SVGElement>(`[data-legend="${value.key}"]`))
+    for (const node of nodes) {
+      node.classList.remove('is-flashing')
+      void node.getBoundingClientRect()
+      node.classList.add('is-flashing')
+      window.setTimeout(() => node.classList.remove('is-flashing'), 1000)
+    }
+  },
+  { deep: true },
 )
 
 let resizeObserver: ResizeObserver | null = null
@@ -2690,7 +3267,7 @@ onBeforeUnmount(() => {
   resizeObserver = null
 })
 
-defineExpose({ fit, zoomBy })
+defineExpose({ fit, zoomBy, flashNudge })
 </script>
 
 <style scoped>
@@ -2722,6 +3299,71 @@ defineExpose({ fit, zoomBy })
 .room-fill {
   fill: #fbfaf6;
   stroke: none;
+}
+
+.floor-fill {
+  fill: rgb(148 163 184 / 22%);
+  stroke: none;
+}
+
+.floor-line {
+  stroke: rgb(100 116 139 / 45%);
+  stroke-width: 1;
+}
+
+.floor-cut {
+  fill: rgb(248 250 252 / 60%);
+  stroke: rgb(148 163 184 / 80%);
+  stroke-width: 1;
+}
+
+/* 图例点击后的闪烁 */
+@keyframes legend-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.12;
+  }
+}
+
+[data-legend].is-flashing {
+  animation: legend-blink 380ms ease-in-out 2;
+}
+
+/* 空调冷媒铜管：透明命中层 + 液管实线 + 气管虚线 */
+.ac-pipe-hit {
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.ac-pipe.is-selected .ac-pipe-liquid {
+  stroke-width: 3;
+  stroke: #b45309;
+}
+
+.ac-pipe.is-selected .ac-pipe-hit {
+  stroke: rgb(180 83 9 / 18%);
+}
+
+.ac-pipe-liquid {
+  stroke: #0f766e;
+  stroke-width: 1.6;
+  pointer-events: none;
+}
+
+.ac-pipe-gas {
+  stroke: #14b8a6;
+  stroke-width: 1.2;
+  pointer-events: none;
+}
+
+.ac-pipe-label {
+  fill: #0f766e;
+  font-weight: 600;
 }
 
 .room-hole-fill {
@@ -2890,6 +3532,38 @@ defineExpose({ fit, zoomBy })
 .grid-major {
   stroke: #d1d5db;
   stroke-width: 0.9;
+}
+
+/* 逐轴对齐参考线：与网格区分开，贯穿画布的细虚线 */
+.align-guide {
+  stroke: #e0533a;
+  stroke-width: 0.5;
+  stroke-dasharray: 6 4;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* 直接距离输入的实时读数 */
+.typed-length text {
+  font-family: var(--font-mono);
+  font-size: 220px;
+  font-weight: 600;
+  fill: #e0533a;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 40px;
+}
+
+/* 长按 / 微调气泡 */
+.item-bubble text {
+  font-family: var(--font-mono);
+  font-size: 190px;
+  font-weight: 600;
+  text-anchor: middle;
+  fill: #1f2937;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 46px;
 }
 
 .room-outline {
@@ -3124,6 +3798,23 @@ defineExpose({ fit, zoomBy })
   stroke: #2563eb;
   stroke-width: 2;
   stroke-dasharray: 8 5;
+}
+
+.selection-rect.is-primary {
+  stroke-width: 2.8;
+  stroke-dasharray: none;
+}
+
+.selection-rect.is-group {
+  stroke: #0ea5e9;
+  stroke-width: 1.6;
+}
+
+.select-box {
+  fill: rgba(37, 99, 235, 0.08);
+  stroke: #2563eb;
+  stroke-width: 1.2;
+  stroke-dasharray: 6 4;
 }
 
 .vertex-hit {

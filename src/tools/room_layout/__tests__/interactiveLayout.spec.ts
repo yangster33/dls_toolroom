@@ -34,7 +34,14 @@ describe('交互式机房布局引擎', () => {
     expect(scene.equipment.some((item) => item.kind === 'ac')).toBe(true)
     expect(scene.trays.length).toBeGreaterThan(0)
     expect(scene.cables.length).toBe(scene.metrics.cabinetCount)
-    expect(scene.metrics.supportCounts).toEqual({ power: 4, battery: 4, ac: 4, feeder: 1 })
+    expect(scene.metrics.supportCounts).toEqual({
+      power: 5,
+      battery: 4,
+      ac: 4,
+      'ac-outdoor': 0,
+      generator: 0,
+      'ground-bar': 0,
+    })
     expect(scene.issues.filter((issue) => issue.severity === 'error')).toHaveLength(0)
   })
 

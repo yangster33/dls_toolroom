@@ -86,8 +86,10 @@ function collectManualObstacles(
       item.kind === 'power' ||
       item.kind === 'battery' ||
       item.kind === 'ac' ||
-      item.kind === 'feeder'
+      item.kind === 'generator'
     ) {
+      // 挂墙设备不占地面（接地排/挂墙配电箱），不参与行带避让
+      if ((item.props?.mount ?? 'floor') === 'wall') continue
       // 手工机柜不参与行带避让：它们应落到槽位里，而不是把行带截短。
       const box = bboxOfPoints(polygonOfRect(item.rect, item.rotation ?? 0))
       equipmentObstacles.push({ x: box.minX, y: box.minY, w: box.width, h: box.height })
@@ -132,8 +134,8 @@ function reservedZones(doc: LayoutDoc, room: RoomModel): Rect[] {
       h: bbox.height,
     })
   }
-  const hasManualFeeder = doc.items.some((item) => item.kind === 'feeder')
-  if (!hasManualFeeder) {
+  const reserveFeederZone = false
+  if (reserveFeederZone) {
     zones.push({
       x: bbox.maxX - rules.perimeter - 300,
       y: bbox.minY + rules.perimeter,
@@ -144,12 +146,16 @@ function reservedZones(doc: LayoutDoc, room: RoomModel): Rect[] {
   return zones
 }
 
-export function buildRows(doc: LayoutDoc, room: RoomModel): RowBuild {
+export function buildRows(
+  doc: LayoutDoc,
+  room: RoomModel,
+  extraObstacles: Rect[] = [],
+): RowBuild {
   const issues: Issue[] = []
   const rows: SceneRow[] = []
   const labels: string[] = []
   const { rowObstacles, equipmentObstacles } = collectManualObstacles(doc, room)
-  const autoRowObstacles = [...rowObstacles, ...reservedZones(doc, room)]
+  const autoRowObstacles = [...rowObstacles, ...reservedZones(doc, room), ...extraObstacles]
 
   for (const item of doc.items) {
     if (item.kind !== 'row') continue

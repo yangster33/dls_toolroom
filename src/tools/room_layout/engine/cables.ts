@@ -183,7 +183,8 @@ export function buildCables(
   const cables: SceneCable[] = []
   const issues: Issue[] = []
   const main = trays.find((tray) => tray.role === 'main')
-  const feeder = support.find((item) => item.kind === 'feeder')
+  // 馈线窗已并入第 1 步外墙洞：这里没有洞口信息时按房间右上角兜底
+  const feeder = null as SceneEquipment | null
   if (!main) {
     issues.push({
       id: 'cable-no-main',

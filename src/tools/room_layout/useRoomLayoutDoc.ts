@@ -18,7 +18,13 @@ import {
 } from './model/doc'
 import { activeLevel } from './model/levels'
 import { diffScene } from './model/diff'
+import { nudgeItem } from './model/nudge'
 import { compute } from './engine/compute'
+import {
+  loadCheckConfig,
+  saveCheckConfig,
+  type CheckConfig,
+} from './model/checkConfig'
 import { mergeScenes } from './engine/view'
 import { STAGE_ORDER, generatedThrough } from './model/stage'
 import type { LayoutDoc, LayoutScene, SceneDiff, StageKey } from './model/types'
@@ -93,9 +99,9 @@ function loadDoc(): LayoutDoc {
   }
 }
 
-function safeScene(doc: LayoutDoc): LayoutScene {
+function safeScene(doc: LayoutDoc, checks: CheckConfig): LayoutScene {
   try {
-    return compute(doc)
+    return compute(doc, { checks })
   } catch {
     const level = activeLevel(doc)
     return {
@@ -111,6 +117,8 @@ function safeScene(doc: LayoutDoc): LayoutScene {
       stairs: [],
       openings: [],
       guides: [],
+      floor: null,
+      acPipes: [],
       rows: [],
       equipment: [],
       trays: [],
@@ -136,7 +144,10 @@ function safeScene(doc: LayoutDoc): LayoutScene {
         hotAisle: 0,
         handlingAisle: 0,
         score: 0,
-        supportCounts: { power: 0, battery: 0, ac: 0, feeder: 0 },
+        supportCounts: { power: 0, battery: 0, ac: 0, 'ac-outdoor': 0, generator: 0, 'ground-bar': 0 },
+        floorArea: 0,
+        floorPanelCount: 0,
+        acPipeLengthM: 0,
       },
     }
   }
@@ -163,13 +174,20 @@ export function useRoomLayoutDoc() {
   const lastChange = ref<ChangeSummary | null>(null)
   /** 撤销/重做后自增：页面据此清空选中项。 */
   const historyVersion = ref(0)
+  /** 校核配置（阈值 + 开关）：改它即时重算 scene，独立于文档与撤销栈 */
+  const checkConfig = ref<CheckConfig>(loadCheckConfig())
+
+  function setCheckConfig(next: CheckConfig): void {
+    checkConfig.value = next
+    saveCheckConfig(next)
+  }
   const canUndo = computed(() => past.value.length > 0)
   const canRedo = computed(() => future.value.length > 0)
   const undoLabel = computed(() => past.value[past.value.length - 1]?.label ?? '')
   const redoLabel = computed(() => future.value[future.value.length - 1]?.label ?? '')
 
-  const generatedScene = computed(() => safeScene(generatedDoc.value))
-  const draftScene = computed(() => safeScene(doc.value))
+  const generatedScene = computed(() => safeScene(generatedDoc.value, checkConfig.value))
+  const draftScene = computed(() => safeScene(doc.value, checkConfig.value))
   const scene = computed(() =>
     mode.value === 'auto'
       ? draftScene.value
@@ -178,6 +196,8 @@ export function useRoomLayoutDoc() {
   const dirty = computed(() => contentKey(doc.value) !== contentKey(generatedDoc.value))
 
   let changeTimer: ReturnType<typeof setTimeout> | null = null
+  /** 连续微调的合并键：同 key 且间隔 ≤1s 只压一次撤销栈（方向键连点回到一步） */
+  let lastCoalesce: { key: string; at: number } | null = null
 
   function save(next: LayoutDoc): void {
     try {
@@ -225,6 +245,7 @@ export function useRoomLayoutDoc() {
   function pushHistory(label: string): void {
     past.value = [...past.value.slice(-99), snapshot(label)]
     future.value = []
+    lastCoalesce = null
   }
 
   function applyEntry(entry: HistoryEntry): void {
@@ -235,17 +256,25 @@ export function useRoomLayoutDoc() {
     save(doc.value)
     saveUi()
     historyVersion.value += 1
+    lastCoalesce = null
   }
 
   function commit(
     next: LayoutDoc,
     label = '编辑',
-    options: { record?: boolean } = {},
+    options: { record?: boolean; coalesce?: string } = {},
   ): void {
     const normalized = normalizeDoc(next)
     if (contentKey(normalized) === contentKey(doc.value)) return
     const before = scene.value
-    if (options.record !== false) pushHistory(label)
+    // 合并连续同类操作（如方向键连点）：同 key 且间隔 ≤1s 只压一次撤销栈
+    const now = Date.now()
+    const merged =
+      !!options.coalesce &&
+      lastCoalesce?.key === options.coalesce &&
+      now - lastCoalesce.at <= 1000
+    if (options.record !== false && !merged) pushHistory(label)
+    lastCoalesce = options.coalesce ? { key: options.coalesce, at: now } : null
     doc.value = normalized
     save(normalized)
     flashDiff(label, before, scene.value)
@@ -257,9 +286,16 @@ export function useRoomLayoutDoc() {
     commit(draft, label)
   }
 
+  /** 方向键微调：同一次连续操作（1s 内）合并为一步撤销。 */
+  function nudge(id: string, dx: number, dy: number): boolean {
+    const draft = cloneDoc(doc.value)
+    if (!nudgeItem(draft, id, dx, dy)) return false
+    commit(draft, '微调', { coalesce: `nudge:${id}` })
+    return true
+  }
+
   /** 切换楼层：只换当前层，不进撤销栈。 */
-  function setActiveLevel(levelId: string): void {
-    if (doc.value.activeLevelId === levelId) return
+  function setActiveLevel(levelId: string): void {    if (doc.value.activeLevelId === levelId) return
     const draft = cloneDoc(doc.value)
     draft.activeLevelId = levelId
     const generated = cloneDoc(generatedDoc.value)
@@ -375,10 +411,13 @@ export function useRoomLayoutDoc() {
     undoLabel,
     redoLabel,
     historyVersion,
+    checkConfig,
+    setCheckConfig,
     changedIds,
     lastChange,
     commit,
     update,
+    nudge,
     undo,
     redo,
     reset,

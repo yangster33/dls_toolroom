@@ -20,12 +20,15 @@ import { activeLevel, levelHoles } from '../model/levels'
 import { grossArea, wallGeometry } from '../model/polygons'
 import { bboxOfPoints, polygonArea } from '../model/geom'
 import { buildRoom, type RoomModel } from './room'
+import { buildFloor, type FloorBuild } from './floor'
+import { doorKeepoutRects, placeSupport, supportClearanceZones, supportFootprints } from './support'
+import { buildAcPipes } from './acpipes'
 import { buildRows } from './rows'
 import { placeCabinets } from './cabinets'
-import { placeSupport } from './support'
 import { buildTrays, trayTotalLength } from './trays'
 import { buildCables } from './cables'
 import { runChecks } from './checks'
+import type { CheckConfig } from '../model/checkConfig'
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -126,27 +129,61 @@ export function checksToIssues(checks: SceneCheck[]): Issue[] {
     }))
 }
 
-export function compute(input: LayoutDoc): LayoutScene {
+export interface ComputeOptions {
+  /** 校核配置（阈值 + 开关）；缺省用默认值 */
+  checks?: CheckConfig
+}
+
+export function compute(input: LayoutDoc, options: ComputeOptions = {}): LayoutScene {
   const doc = normalizeDoc(input)
   const issues: Issue[] = []
   const level = activeLevel(doc)
 
   const room = guard('room', issues, () => buildRoom(doc, level.id), fallbackRoom(level))
-  const rowBuild = guard('rows', issues, () => buildRows(doc, room), { rows: [], issues: [] })
-  const cabinetBuild = guard('cabinets', issues, () => placeCabinets(doc, room, rowBuild.rows), {
-    rows: [],
-    equipment: [],
-    target: 0,
-    issues: [],
-  })
+  const floorBuild = guard<FloorBuild | null>('room', issues, () => buildFloor(doc, room), null)
+  // 顺序倒置（第 3 步）：配套先放，行带/机柜反过来避让配套。
   const supportBuild = guard(
     'support',
     issues,
-    () => placeSupport(doc, room, cabinetBuild.equipment, cabinetBuild.rows),
+    () =>
+      placeSupport(
+        doc,
+        room,
+        floorBuild?.floor?.rings ?? [],
+        Boolean(floorBuild?.floor && floorBuild.floor.kind !== 'none'),
+      ),
+    { equipment: [], issues: [] },
+  )
+  // 机柜/行带要同时避开：配套本体、配套维护面、门口通道
+  const roomCenter = {
+    x: room.bbox.minX + room.bbox.width / 2,
+    y: room.bbox.minY + room.bbox.height / 2,
+  }
+  const supportObstacles = [
+    ...supportFootprints(supportBuild.equipment),
+    ...supportClearanceZones(doc, supportBuild.equipment, room.outline),
+    ...doorKeepoutRects(doc, room.levelId, roomCenter),
+  ]
+  const rowBuild = guard('rows', issues, () => buildRows(doc, room, supportObstacles), {
+    rows: [],
+    issues: [],
+  })
+  const cabinetBuild = guard(
+    'cabinets',
+    issues,
+    () => placeCabinets(doc, room, rowBuild.rows, supportObstacles),
     {
+      rows: [],
       equipment: [],
+      target: 0,
       issues: [],
     },
+  )
+  const pipeBuild = guard(
+    'support',
+    issues,
+    () => buildAcPipes(doc, room.outline, supportBuild.equipment),
+    { pipes: [], issues: [] },
   )
   const trayBuild = guard(
     'trays',
@@ -169,22 +206,27 @@ export function compute(input: LayoutDoc): LayoutScene {
     'cables',
     issues,
     () =>
-      runChecks({
-        doc,
-        room,
-        rows: cabinetBuild.rows,
-        equipment,
-        trays: trayBuild.trays,
-        targetCabinets: cabinetBuild.target,
-      }),
+      runChecks(
+        {
+          doc,
+          room,
+          rows: cabinetBuild.rows,
+          equipment,
+          trays: trayBuild.trays,
+          targetCabinets: cabinetBuild.target,
+        },
+        options.checks,
+      ),
     [],
   )
 
   issues.push(
     ...room.issues,
+    ...(floorBuild?.issues ?? []),
     ...rowBuild.issues,
     ...cabinetBuild.issues,
     ...supportBuild.issues,
+    ...pipeBuild.issues,
     ...trayBuild.issues,
     ...cableBuild.issues,
     ...checksToIssues(checks),
@@ -200,8 +242,11 @@ export function compute(input: LayoutDoc): LayoutScene {
     power: equipment.filter((item) => item.kind === 'power').length,
     battery: equipment.filter((item) => item.kind === 'battery').length,
     ac: equipment.filter((item) => item.kind === 'ac').length,
-    feeder: equipment.filter((item) => item.kind === 'feeder').length,
+    'ac-outdoor': equipment.filter((item) => item.kind === 'ac-outdoor').length,
+    generator: equipment.filter((item) => item.kind === 'generator').length,
+    'ground-bar': equipment.filter((item) => item.kind === 'ground-bar').length,
   }
+  const acPipeLength = pipeBuild.pipes.reduce((sum, pipe) => sum + pipe.length, 0)
 
   return {
     outline: room.outline,
@@ -231,6 +276,8 @@ export function compute(input: LayoutDoc): LayoutScene {
       ] as [Point, Point],
       origin: 'manual' as const,
     })),
+    floor: floorBuild?.floor ?? null,
+    acPipes: pipeBuild.pipes,
     rows: cabinetBuild.rows,
     equipment,
     trays: trayBuild.trays,
@@ -249,6 +296,9 @@ export function compute(input: LayoutDoc): LayoutScene {
       handlingAisle: doc.rules.handlingAisle,
       score,
       supportCounts,
+      floorArea: (floorBuild?.floor?.bom.areaMm2 ?? 0) / 1e6,
+      floorPanelCount: floorBuild?.floor?.bom.buyPanels ?? 0,
+      acPipeLengthM: acPipeLength / 1000,
     },
   }
 }
@@ -269,6 +319,8 @@ export function emptyScene(points: Point[] = []): LayoutScene {
     stairs: [],
     openings: [],
     guides: [],
+    floor: null,
+    acPipes: [],
     rows: [],
     equipment: [],
     trays: [],
@@ -286,7 +338,10 @@ export function emptyScene(points: Point[] = []): LayoutScene {
       hotAisle: 0,
       handlingAisle: 0,
       score: 0,
-      supportCounts: { power: 0, battery: 0, ac: 0, feeder: 0 },
+      supportCounts: { power: 0, battery: 0, ac: 0, 'ac-outdoor': 0, generator: 0, 'ground-bar': 0 },
+      floorArea: 0,
+      floorPanelCount: 0,
+      acPipeLengthM: 0,
     },
   }
 }

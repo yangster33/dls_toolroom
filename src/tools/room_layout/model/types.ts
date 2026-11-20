@@ -13,16 +13,22 @@ export type Axis = 'x' | 'y'
 export type Origin = 'manual' | 'auto'
 export type ToolMode =
   | 'select'
+  | 'format-brush'
   | 'draw-room'
   | 'draw-room-merge'
   | 'draw-room-cut'
   | 'draw-guide'
+  | 'draw-floor-cut'
+  | 'draw-floor-area'
   | 'place-row'
   | 'place-cabinet'
   | 'place-power'
   | 'place-battery'
   | 'place-ac'
-  | 'place-feeder'
+  | 'place-ac-outdoor'
+  | 'place-generator'
+  | 'place-ground-bar'
+  | 'draw-ac-pipe'
   | 'place-column'
   | 'place-keepout'
   | 'place-stair'
@@ -34,8 +40,68 @@ export type ToolMode =
   | 'measure'
   | 'measure-angle'
 
-export type SupportKind = 'power' | 'battery' | 'ac' | 'feeder'
+export type SupportKind = 'power' | 'battery' | 'ac' | 'ac-outdoor' | 'generator' | 'ground-bar'
 export type PlaceKind = 'cabinet' | SupportKind | 'column' | 'keepout'
+
+/** 电源类细分：整流柜 / 列头柜 / 配电柜（箱） */
+export type PowerFamily = 'rectifier' | 'column-head' | 'distribution'
+/** 安装方式：落地 / 挂墙 */
+export type MountKind = 'floor' | 'wall'
+export type TerminalKind = 'ac-in' | 'dc-out' | 'battery' | 'ground' | 'signal'
+
+export interface Terminal {
+  id: string
+  kind: TerminalKind
+  /** 出线面 */
+  side: 'N' | 'S' | 'E' | 'W'
+  /** 沿该边偏移比例 0~1 */
+  offset: number
+  capacityA?: number
+}
+
+/** 配套设备属性（第 3 步）。缺省值见 model/support.ts。 */
+export interface SupportProps {
+  family?: PowerFamily
+  mount: MountKind
+  /** 挂墙安装高度（底边距地板面） */
+  wallHeight?: number
+  /** 落地设备基础高度 */
+  baseHeight?: number
+  weightKg?: number
+  powerKw?: number
+  heatKw?: number
+  capacityKw?: number
+  /** 列头柜服务哪些行带（第 4 步回填） */
+  servedRowIds?: string[]
+  terminals?: Terminal[]
+  /** 油机 */
+  tankLitres?: number
+  fuelType?: 'diesel' | 'gas'
+  /** 空调 */
+  condensate?: boolean
+
+  /* ---- 设备清单用的具体参数（第 3 步补充） ---- */
+  /** 厂家型号，如 "ZXD-3000" */
+  model?: string
+  /** 额定电压 V（直流 -48 / 交流 380 / 220） */
+  ratedVoltage?: number
+  /** 额定电流 A（整流/配电/列头柜） */
+  ratedCurrentA?: number
+  /** 输出/馈电回路数 */
+  circuits?: number
+  /** 电池组数 / 每组只数 / 单只容量 Ah */
+  groups?: number
+  cells?: number
+  capacityAh?: number
+  /** 空调制冷量 kW / 风量 m³/h / 冷媒类型 */
+  coolingKw?: number
+  airflowM3h?: number
+  refrigerant?: string
+  /** 配电箱/落地柜体外形高度 mm（清单里标注） */
+  heightMm?: number
+  /** 备注 */
+  remark?: string
+}
 
 export interface BBox {
   minX: number
@@ -71,6 +137,8 @@ export interface EquipmentItem {
   rotation?: number
   /** 所属楼层；缺省为第一层 */
   levelId?: string
+  /** 配套属性（第 3 步；机柜不使用） */
+  props?: SupportProps
   locked: boolean
 }
 
@@ -106,7 +174,43 @@ export interface TrayItem {
   locked: true
 }
 
-export type LayoutItem = RowItem | EquipmentItem | ColumnItem | KeepoutItem | TrayItem
+export type LayoutItem = RowItem | EquipmentItem | ColumnItem | KeepoutItem | TrayItem | AcPipeItem
+
+/** 空调冷媒铜管：折线，和 tray 同一套交互（冷凝水管本期不做） */
+export type AcPipeMedium = 'refrigerant'
+
+export interface AcPipeItem {
+  id: string
+  kind: 'ac-pipe'
+  levelId: string
+  /** 折线：空调接管点 → 穿墙点 → 室外 */
+  points: Point[]
+  medium: AcPipeMedium
+  /** 液管管径 mm */
+  liquidDiameter: number
+  /** 气管管径 mm */
+  gasDiameter: number
+  /** 保温层厚度 mm */
+  insulation: number
+  /** 路由高度（相对地板面）mm */
+  elevation: number
+  /** 起点室内机 */
+  fromEquipmentId?: string
+  /** 出口外墙洞 */
+  toOpeningId?: string
+  /** 出口室外机（优先于外墙洞） */
+  toEquipmentId?: string
+  label: string
+  locked: true
+}
+
+export interface SceneAcPipe extends AcPipeItem {
+  /** 折线长 + 两端垂直段（mm） */
+  length: number
+  /** 冷媒追加量 kg（液管长 × 系数） */
+  refrigerantKg: number
+  origin: Origin
+}
 
 /** 楼层（首版 1~2 层）。 */
 export interface Level {
@@ -122,6 +226,8 @@ export interface Level {
   wallThickness: number
   /** 房间洞环（楼板洞/井道/永久障碍）：面积扣减、设备禁入 */
   voids?: Point[][]
+  /** 静电地板（第 2 步）；缺省按 DEFAULT_FLOOR 迁移为“全铺 350” */
+  floor?: FloorDoc
 }
 
 /** 辅助线：仅两点线段，按层归属；只作吸附目标，不参与正交。 */
@@ -220,6 +326,105 @@ export interface SceneOpening extends OpeningItem {
   origin: Origin
 }
 
+/* ------------------------------------------------------------------ *
+ * 第 2 步 · 静电地板（架空活动地板）
+ * ------------------------------------------------------------------ */
+
+/** 地板类型：raised 架空活动地板 / mat 防静电地坪 / none 跳过 */
+export type FloorKind = 'raised' | 'mat' | 'none'
+/** 不铺区类型：none 结构面（无地板）/ mat 防静电地坪 */
+export type FloorAreaKind = 'none' | 'mat'
+/** 承载等级：低/中/高（对应不同集中荷载档） */
+export type FloorLoadClass = 'low' | 'mid' | 'high'
+export type FloorPanelMaterial = 'steel' | 'calcium' | 'ceramic' | 'alu' | 'wood'
+export type FloorPanelFinish = 'hpl' | 'pvc'
+export type FloorCutoutKind = 'cable' | 'vent' | 'socket' | 'base'
+
+export interface FloorPanelSpec {
+  /** 板宽 mm，默认 600 */
+  w: number
+  /** 板深 mm，默认 600 */
+  d: number
+  /** 板厚 mm，默认 35 */
+  t: number
+  material: FloorPanelMaterial
+  finish: FloorPanelFinish
+}
+
+/** 不铺区：从全铺里挖掉的闭合环 */
+export interface FloorArea {
+  id: string
+  kind: FloorAreaKind
+  ring: Point[]
+  label: string
+}
+
+/** 地板开孔：走线口 / 风口 / 地插 / 设备基础 */
+export interface FloorCutout {
+  id: string
+  kind: FloorCutoutKind
+  point: Point
+  w: number
+  h: number
+}
+
+/** 一层的静电地板定义（挂在 Level 上）。 */
+export interface FloorDoc {
+  kind: FloorKind
+  /** 铺装模式：full 默认全铺 / manual 手工画铺板区 */
+  mode: 'full' | 'manual'
+  /** 架空高度 mm；kind='none' 时按 0 参与标高 */
+  height: number
+  panel: FloorPanelSpec
+  loadClass: FloorLoadClass
+  /** 损耗率，默认 0.05 */
+  lossRate: number
+  /** 通风率 0 / 0.17 / 0.25 / 0.5；>0 视为兼作空调静压箱 */
+  ventRatio: number
+  /** 手工铺板区（mode='manual' 时生效；与房间求交、互相合并） */
+  patches: Point[][]
+  /** 手工不铺区（可画到墙外，最终只取与房间相交部分；重叠自动合并） */
+  areas: FloorArea[]
+  cutouts: FloorCutout[]
+}
+
+/** 算料结果：只出数量/长度，不含价格 */
+export interface FloorBom {
+  /** 有效铺装面积 mm² */
+  areaMm2: number
+  /** 整板数 */
+  fullPanels: number
+  /** 切割板（异形板）数 */
+  cutPanels: number
+  /** 采购板块数 = ceil(整板 × (1+损耗)) + 切割板 */
+  buyPanels: number
+  /** 支架数（用到的网格角点去重） */
+  stands: number
+  /** 横梁总长 mm */
+  beamLengthMm: number
+  /** 踢脚/收边长度 mm（外环周长 − 门洞宽） */
+  edgeTrimMm: number
+  /** 通风地板数（按 ventRatio 占位） */
+  ventPanels: number
+  lossRate: number
+  panelAreaMm2: number
+}
+
+/** 场景层：渲染与面板读数只需要环 + 数字 */
+export interface SceneFloor {
+  levelId: string
+  kind: FloorKind
+  height: number
+  /** 地板面标高 = level.elevation + height */
+  elevation: number
+  /** 铺装面环（外环 + 洞，洞含楼板洞/禁布/柱/不铺区） */
+  rings: Point[][]
+  /** 不铺区环，渲染成虚线 */
+  cutRings: Point[][]
+  bom: FloorBom
+  bbox: BBox
+}
+
 /** RESERVE(step7): 轴网；首版只落字段，不参与计算与渲染。 */
 export interface AxisGrid {
   spacingX: number
@@ -248,8 +453,10 @@ export interface LayoutDoc {
   goals: {
     cabinetCount: number
     powerCount: number
+    distributionCount: number
     batteryCount: number
     acCount: number
+    generatorCount: number
     reservedRatio: number
   }
   rules: LayoutRules
@@ -258,6 +465,8 @@ export interface LayoutDoc {
     perRow: number
     powerSide: 'auto' | 'left' | 'right'
     batterySide: 'auto' | 'left' | 'right'
+    /** 配套布置方案种子：换一个数就是一套新设计（可复现） */
+    supportSeed?: number
     seed: number
     autoAddRow: boolean
   }
@@ -303,6 +512,10 @@ export interface SceneEquipment {
   rotation: number
   origin: Origin
   locked: boolean
+  /** 配套属性 */
+  props?: SupportProps
+  /** 安装标高（mm，绝对）：落地 = 地板面 + 基础，挂墙 = 地板面 + 安装高度 */
+  elevation?: number
 }
 
 export interface SceneTray {
@@ -323,6 +536,39 @@ export interface SceneCable {
   length: number
 }
 
+/** 规范出处（参考）：只记录标准号与主题，条号待与规范库逐条对照后再写。 */
+export interface ClauseRef {
+  /** 标准号，如 GB 50174-2017；经验值写「经验值」 */
+  code: string
+  /** 标准名称 */
+  title?: string
+  /** 条款号（可为空） */
+  article?: string
+  /** 主题 / 说明 */
+  note?: string
+}
+
+/** 校核问题（逐条）：一条 = 一个可定位的具体问题，用于面板清单与报告导出。 */
+export interface SceneIssue {
+  level: 'error' | 'warning' | 'info'
+  /** 所属校核项 key（与 SceneCheck.key 对齐） */
+  key: string
+  /** 分类：布局 / 净距 / 电力 / 制冷 / 消防 / 承重 / 土建 */
+  category: IssueCategory
+  /** 一句话说明（含实测值与建议值） */
+  message: string
+  actual: string
+  expect: string
+  elementIds: string[]
+  /** 定位点（世界坐标 mm） */
+  x?: number
+  y?: number
+  /** 规范出处（参考） */
+  clause?: ClauseRef
+}
+
+export type IssueCategory = '布局' | '净距' | '电力' | '制冷' | '消防' | '承重' | '土建'
+
 export interface SceneCheck {
   key: string
   label: string
@@ -332,6 +578,12 @@ export interface SceneCheck {
   severity: 'error' | 'warning' | 'info'
   message: string
   elementIds: string[]
+  /** 逐条问题（新）：面板可逐条定位，报告按条导出。不填 = 该检查项只有汇总结论。 */
+  issues?: SceneIssue[]
+  /** 分类：面板分组与报告分组用 */
+  category?: IssueCategory
+  /** 阈值来源（参考） */
+  clause?: ClauseRef
 }
 
 export interface Issue {
@@ -354,6 +606,12 @@ export interface Metrics {
   handlingAisle: number
   score: number
   supportCounts: Record<SupportKind, number>
+  /** 有效铺装面积 m² */
+  floorArea: number
+  /** 采购板块数（整板 + 切割板） */
+  floorPanelCount: number
+  /** 空调铜管总长 m */
+  acPipeLengthM: number
 }
 
 export interface LayoutScene {
@@ -375,6 +633,10 @@ export interface LayoutScene {
   stairs: SceneStair[]
   openings: SceneOpening[]
   guides: SceneGuide[]
+  /** 静电地板（当前层）；无地板时为 null，kind='none' 时仍返回结构（bom 全 0） */
+  floor: SceneFloor | null
+  /** 空调冷媒铜管（第 3 步） */
+  acPipes: SceneAcPipe[]
   rows: SceneRow[]
   equipment: SceneEquipment[]
   trays: SceneTray[]

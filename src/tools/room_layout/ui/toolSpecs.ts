@@ -6,7 +6,7 @@
  */
 import type { ToolMode } from '../model/types'
 
-export type ToolGroup = 'view' | 'room' | 'structure' | 'equipment' | 'opening' | 'plan'
+export type ToolGroup = 'view' | 'room' | 'structure' | 'equipment' | 'opening' | 'plan' | 'floor'
 
 export interface ToolSpec {
   key: ToolMode
@@ -23,7 +23,13 @@ export const TOOL_SPECS: Record<ToolMode, ToolSpec> = {
   select: {
     key: 'select',
     label: '选择',
-    hint: '拖动设备/行带/楼梯调整位置；拖动顶点改轮廓；滚轮缩放',
+    hint: '单击选中；Ctrl/⌘ 加选、Shift 并入；空白拖框框选；拖动集合内任一图元整组平移；滚轮缩放',
+    group: 'view',
+  },
+  'format-brush': {
+    key: 'format-brush',
+    label: '格式刷',
+    hint: '先点一个图元拾取规格，再点同类图元逐个套用；Esc 或再按 S 退出',
     group: 'view',
   },
   'draw-room': {
@@ -53,6 +59,20 @@ export const TOOL_SPECS: Record<ToolMode, ToolSpec> = {
     actionLabel: '辅助线',
     hint: '单击起点、再单击终点画两点辅助线；作吸附目标，可删除',
     group: 'room',
+  },
+  'draw-floor-cut': {
+    key: 'draw-floor-cut',
+    label: '不铺区',
+    actionLabel: '画不铺区',
+    hint: '在房间内画一个闭合面，画完即从铺装里扣掉（可画到墙外，只算墙内那部分；多个面自动合并）；点回起点或 Enter 闭合',
+    group: 'floor',
+  },
+  'draw-floor-area': {
+    key: 'draw-floor-area',
+    label: '铺板区',
+    actionLabel: '画铺板区',
+    hint: '画一个闭合面作为铺装范围（可跨墙，只算墙内部分；多个面自动合并），画完自动切到「手工铺板区」',
+    group: 'floor',
   },
   'place-column': {
     key: 'place-column',
@@ -131,11 +151,32 @@ export const TOOL_SPECS: Record<ToolMode, ToolSpec> = {
     hint: '单击按预置尺寸放空调；按住拖动画出尺寸',
     group: 'equipment',
   },
-  'place-feeder': {
-    key: 'place-feeder',
-    label: '馈线窗',
-    actionLabel: '加馈线窗',
-    hint: '单击按预置尺寸放馈线窗；按住拖动画出尺寸',
+  'place-ac-outdoor': {
+    key: 'place-ac-outdoor',
+    label: '室外机',
+    actionLabel: '加室外机',
+    hint: '单击放置空调室外机；允许放在房间外（露台/屋面），铜管末端会自动接到它',
+    group: 'equipment',
+  },
+  'place-generator': {
+    key: 'place-generator',
+    label: '油机',
+    actionLabel: '加油机',
+    hint: '单击放置发电机组占位（只标位置与字段，不做油机间/排烟/储油）',
+    group: 'equipment',
+  },
+  'place-ground-bar': {
+    key: 'place-ground-bar',
+    label: '接地排',
+    actionLabel: '加接地排',
+    hint: '单击放置接地排/接地母线（挂墙，默认距地板 300 mm）',
+    group: 'equipment',
+  },
+  'draw-ac-pipe': {
+    key: 'draw-ac-pipe',
+    label: '空调铜管',
+    actionLabel: '画铜管',
+    hint: '单击画冷媒铜管折线，双击 / Enter 结束；长度与冷媒追加量自动算；末端可自由（至室外机）',
     group: 'equipment',
   },
   'draw-tray': {
@@ -167,10 +208,13 @@ export const TOOL_SPECS: Record<ToolMode, ToolSpec> = {
 
 export const TOOL_ORDER: ToolMode[] = [
   'select',
+  'format-brush',
   'draw-room',
   'draw-room-merge',
   'draw-room-cut',
   'draw-guide',
+  'draw-floor-cut',
+  'draw-floor-area',
   'place-column',
   'place-keepout',
   'place-stair',
@@ -182,7 +226,10 @@ export const TOOL_ORDER: ToolMode[] = [
   'place-power',
   'place-battery',
   'place-ac',
-  'place-feeder',
+  'place-ac-outdoor',
+  'place-generator',
+  'place-ground-bar',
+  'draw-ac-pipe',
   'draw-tray',
   'pan',
   'measure',

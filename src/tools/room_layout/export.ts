@@ -93,6 +93,19 @@ export function sceneToSvg(
   }
   parts.push(`</g>`)
 
+  if (scene.floor && scene.floor.kind !== 'none' && scene.floor.rings.length > 0) {
+    parts.push(`<g id="layer-floor">`)
+    parts.push(
+      `<path d="${ringsPath(scene.floor.rings)}" fill="#94a3b8" fill-opacity="0.22" fill-rule="evenodd" stroke="#64748b" stroke-width="12"/>`,
+    )
+    for (const ring of scene.floor.cutRings) {
+      parts.push(
+        `<polygon points="${pointsAttr(ring)}" fill="#ffffff" fill-opacity="0.85" stroke="#94a3b8" stroke-width="12" stroke-dasharray="140 90"/>`,
+      )
+    }
+    parts.push(`</g>`)
+  }
+
   parts.push(`<g id="layer-stairs">`)
   for (const stair of scene.stairs) {
     const visible =

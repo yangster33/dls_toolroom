@@ -9,7 +9,10 @@
 import { polygonSelfIntersects } from './geom'
 import { activeLevel, levelArea, levelHoles, nearestWallEdge, openingsOnLevel } from './levels'
 import { netArea, ringInsideRing, ringsOverlap, wallGeometry } from './polygons'
-import type { LayoutDoc } from './types'
+import { floorOf } from './floor'
+import type { EquipmentItem, LayoutDoc, LayoutScene, SupportProps } from './types'
+
+type SupportPropsLike = Partial<SupportProps>
 
 export interface FinishIssue {
   id: string
@@ -144,6 +147,159 @@ export function finishRoomStep(doc: LayoutDoc): FinishResult {
         id: `opening-off-wall-${opening.id}`,
         message: `${opening.label} 不在墙上，请重新贴墙放置。`,
         elementIds: [opening.id],
+      })
+    }
+  }
+
+  return { blockers, warnings }
+}
+
+/**
+ * 第 3 步 · 配套设备完成判据。
+ *
+ * - 没有任何电源类（整流柜 / 配电柜）→ warning；
+ * - 挂墙设备没填安装高度 → warning；
+ * - 列头柜没指定服务列 → warning（第 4 步会补）；
+ * - 有空调但一条冷媒铜管都没画 → warning（铜管是投资大头，别漏量）。
+ */
+export function finishSupportStep(doc: LayoutDoc, scene?: LayoutScene): FinishResult {
+  const blockers: FinishIssue[] = []
+  const warnings: FinishIssue[] = []
+  const sceneSupports = scene ? scene.equipment.filter((item) => item.kind !== 'cabinet') : []
+  const supports = sceneSupports.length
+    ? []
+    : doc.items.filter(
+    (item): item is EquipmentItem =>
+      item.kind === 'power' ||
+      item.kind === 'battery' ||
+      item.kind === 'ac' ||
+      item.kind === 'generator' ||
+      item.kind === 'ground-bar',
+    )
+  const power = sceneSupports.length
+    ? sceneSupports.filter((item) => item.kind === 'power')
+    : supports.filter((item) => item.kind === 'power')
+  if (power.length === 0) {
+    warnings.push({
+      id: 'support-no-power',
+      message: '还没有整流柜或配电柜，电源系统不成立。',
+      elementIds: [],
+    })
+  }
+  const iterable = sceneSupports.length ? sceneSupports : supports
+  for (const item of iterable as Array<{
+    id: string
+    kind: string
+    label: string
+    props?: SupportPropsLike
+  }>) {
+    if (item.props?.mount === 'wall' && !(item.props.wallHeight && item.props.wallHeight > 0)) {
+      warnings.push({
+        id: `support-wall-height-${item.id}`,
+        message: `${item.label} 是挂墙设备，但没填安装高度。`,
+        elementIds: [item.id],
+      })
+    }
+    if (item.kind === 'power' && item.props?.family === 'column-head') {
+      const served = item.props?.servedRowIds ?? []
+      if (served.length === 0) {
+        warnings.push({
+          id: `support-served-${item.id}`,
+          message: `${item.label} 还没指定服务哪些机柜列（第 4 步会自动补）。`,
+          elementIds: [item.id],
+        })
+      }
+    }
+  }
+  const acCount = (sceneSupports.length ? sceneSupports : supports).filter(
+    (item) => item.kind === 'ac',
+  ).length
+  const pipes = scene ? scene.acPipes : doc.items.filter((item) => item.kind === 'ac-pipe')
+  if (acCount > 0 && pipes.length === 0) {
+    warnings.push({
+      id: 'support-ac-pipe-missing',
+      message: `有 ${acCount} 台空调但还没有冷媒铜管路由，铜管与冷媒追加量没进材料表。`,
+      elementIds: [],
+    })
+  }
+  return { blockers, warnings }
+}
+
+/**
+ * 第 2 步 · 静电地板完成判据。
+ *
+ * - 跳过本步（kind='none'）直接算完成，不出任何项；
+ * - raised 但高度 0、兼静压箱却 < 500 mm → blocker；
+ * - 只走线却 < 250 mm、不铺区越界、铺装面积为 0、2F 未铺而 1F 已铺 → warning。
+ */
+export function finishFloorStep(doc: LayoutDoc): FinishResult {
+  const blockers: FinishIssue[] = []
+  const warnings: FinishIssue[] = []
+  const paved = doc.levels.filter((level) => floorOf(level).kind !== 'none')
+
+  for (const level of doc.levels) {
+    const floor = floorOf(level)
+    if (floor.kind === 'none') continue
+
+    if (floor.height === 0) {
+      blockers.push({
+        id: `floor-height-zero-${level.id}`,
+        message: `${level.name} 选了架空活动地板但高度是 0，请填高度或直接跳过本步。`,
+        elementIds: [],
+      })
+    }
+    if (floor.ventRatio > 0 && floor.height < 500) {
+      blockers.push({
+        id: `floor-vent-height-${level.id}`,
+        message: `${level.name} 兼作空调静压箱时高度不应小于 500 mm（GB 50174-2017 6.4.4），当前 ${floor.height} mm。`,
+        elementIds: [],
+      })
+    }
+    if (floor.ventRatio === 0 && floor.height > 0 && floor.height < 250) {
+      warnings.push({
+        id: `floor-height-low-${level.id}`,
+        message: `${level.name} 板下走线高度 ${floor.height} mm 小于 250 mm，布线与检修空间可能不足。`,
+        elementIds: [],
+      })
+    }
+    for (const area of floor.areas) {
+      if (area.ring.length < 3) {
+        warnings.push({
+          id: `floor-cut-invalid-${area.id}`,
+          message: `${area.label} 的轮廓不足 3 点，已忽略。`,
+          elementIds: [area.id],
+        })
+      }
+    }
+    if (floor.mode === 'manual' && floor.patches.length === 0) {
+      warnings.push({
+        id: `floor-manual-empty-${level.id}`,
+        message: `${level.name} 选了“手工铺板区”但还没画区域，先用「画铺板区」画一片。`,
+        elementIds: [],
+      })
+    }
+    if (
+      floor.mode === 'full' &&
+      level.outline.length >= 3 &&
+      netArea(level.outline, levelHoles(level)) < 1_000_000
+    ) {
+      warnings.push({
+        id: `floor-empty-${level.id}`,
+        message: `${level.name} 的铺装面积不足 1 m²（全是洞/不铺区），检查房间轮廓。`,
+        elementIds: [],
+      })
+    }
+  }
+
+  if (paved.length > 0 && doc.levels.length > 1) {
+    const skipped = doc.levels.filter((level) => floorOf(level).kind === 'none')
+    if (skipped.length > 0) {
+      warnings.push({
+        id: 'floor-partial-levels',
+        message: `只有 ${paved.map((level) => level.name).join('、')} 铺了地板；${skipped
+          .map((level) => level.name)
+          .join('、')} 未铺，出图时请确认这是有意为之。`,
+        elementIds: [],
       })
     }
   }

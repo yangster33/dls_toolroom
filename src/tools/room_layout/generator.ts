@@ -145,9 +145,9 @@ export function buildLayout({ params, rules, genome }: BuildOptions): LayoutSolu
   placeBattery(params, rules, genome, equipment, warnings)
   placeAc(params, rules, equipment, warnings)
   placeColumns(params, rules, outline, equipment, columns, warnings)
-  const feeder = placeFeeder(params, rules, genome, rows, equipment)
+  // 馈线窗并入第 1 步外墙洞后，旧生成器没有 feeder 占位；电缆按房间右上角兜底。
   buildTrays(params, rules, rows, trays)
-  buildCables(rows, trays, feeder, equipment, cables)
+  buildCables(rows, trays, null, equipment, cables)
 
   return finalize({
     params,
@@ -297,35 +297,7 @@ function placeColumns(
   }
 }
 
-function placeFeeder(
-  params: RoomParams,
-  rules: LayoutRules,
-  genome: Genome,
-  rows: CabinetRow[],
-  equipment: Equipment[],
-): Equipment {
-  const mainY = mainTrayY(rows, rules)
-  const x =
-    genome.powerSide === 'right'
-      ? params.width - rules.perimeter - rules.powerD - 400
-      : params.width - rules.perimeter - 400
-  const rect = {
-    x: Math.max(rules.perimeter, x),
-    y: Math.max(rules.perimeter, snap10(mainY - 150)),
-    w: 300,
-    h: 300,
-  }
-  const feeder: Equipment = {
-    ...rect,
-    id: 'feeder-1',
-    kind: 'feeder',
-    label: '馈线窗',
-  }
-  if (rectInsideRoom(rect, params) && !overlapsAny(rect, equipment)) {
-    equipment.push(feeder)
-  }
-  return feeder
-}
+// 馈线窗已并入第 1 步的「外墙洞」开口（OpeningKind: feeder-window），不再生成占位矩形。
 
 function mainTrayY(rows: CabinetRow[], rules: LayoutRules): number {
   const first = rows[0]
@@ -378,13 +350,13 @@ function buildTrays(
 function buildCables(
   rows: CabinetRow[],
   trays: TraySegment[],
-  feeder: Equipment,
+  feeder: Equipment | null,
   equipment: Equipment[],
   cables: CableBundle[],
 ): void {
   const main = trays.find((tray) => tray.kind === 'main')
   if (!main) return
-  const feederCenter = rectCenter(feeder)
+  const feederCenter = feeder ? rectCenter(feeder) : { x: main.x2, y: main.y1 }
   let index = 0
   for (const row of rows) {
     const branch = trays.find((tray) => tray.id === `tray-${row.id}`)
@@ -432,7 +404,7 @@ function finalize(input: FinalizeInput): LayoutSolution {
   const { params, genome, outline, equipment, rows, trays, cables, warnings, roomArea, rules } =
     input
   const equipmentArea = equipment
-    .filter((item) => item.kind !== 'feeder' && item.kind !== 'column')
+    .filter((item) => item.kind !== 'column')
     .reduce((sum, item) => sum + item.w * item.h, 0)
   const cableLength = cables.reduce((sum, cable) => sum + cable.length, 0)
   const trayLength = trays.reduce(
@@ -481,7 +453,6 @@ function hasOverlap(equipment: Equipment[]): boolean {
     for (let j = i + 1; j < equipment.length; j += 1) {
       const a = equipment[i]!
       const b = equipment[j]!
-      if (a.kind === 'column' && b.kind === 'feeder') continue
       if (overlapsAny(a, [b])) return true
     }
   }

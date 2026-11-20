@@ -37,7 +37,7 @@ const emit = defineEmits<{
 }>()
 
 const hiddenCount = computed(() => {
-  // 计划共 7 步；这里只提示还有多少步没露出来。
+  // 计划共 8 步；这里只提示还有多少步没露出来。
   return Math.max(0, STEP_SPECS.length - props.steps.length)
 })
 
@@ -52,6 +52,12 @@ function metaFor(step: StepSpec): string {
   switch (step.key) {
     case 'room':
       return `${props.scene.levels.length} 层 · ${(props.scene.area / 1e6).toFixed(1)} m² · ${props.scene.outline.length} 点`
+    case 'floor': {
+      const floor = props.scene.floor
+      if (!floor) return '待开发'
+      if (floor.kind === 'none') return '已跳过（不铺）'
+      return `h=${floor.height} · ${(floor.bom.areaMm2 / 1e6).toFixed(1)} m² · ${floor.bom.buyPanels} 块`
+    }
     case 'support':
       return `电源 ${metrics.supportCounts.power} · 电池 ${metrics.supportCounts.battery} · 空调 ${metrics.supportCounts.ac}`
     case 'cabinets':
