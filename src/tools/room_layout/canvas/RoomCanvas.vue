@@ -103,7 +103,6 @@ import type {
   OpeningKind,
   OpeningSide,
   OpeningSwing,
-  PowerFamily,
   StageKey,
   ToolMode,
 } from '../model/types'
@@ -131,17 +130,26 @@ import { distanceAlongNormal, edgeFrame, stretchEdge } from '../model/edgeDrag'
 import { angleMeasure, arcPolyline, bisector, distanceMeasure } from '../model/measure'
 import { decodeSelection, encodeEdge, encodeVertex } from '../model/selection'
 import { DEFAULT_SNAP_GRID, normalizeSnapGrid, renderGridStep } from '../model/grid'
-import {
-  directionOf,
-  linearDimension,
-  readableAngle,
-  type DimensionGeometry,
-} from '../model/dimensions'
+import { linearDimension, readableAngle, type DimensionGeometry } from '../model/dimensions'
 import type { PlacementSize } from '../ui/usePlacementPrefs'
-import { equipmentFill } from '../ui/equipmentColors'
+
 import { createScreenSpace, screenScaleOf } from './screenScale'
 import { contentBoxOf, contentOverflows, withAspect, type ViewBoxRect } from './viewMath'
 import { useViewport } from './useViewport'
+import { buildDistanceDimensions } from './annotations/distance'
+import {
+  pointsAttr,
+  formatLength,
+  sameRect,
+  samePoint,
+  polygonPath,
+  legendKeyOf,
+  equipmentColor,
+  cableColor,
+  centerOf,
+  poseTransform,
+  normalizeRect,
+} from './geometry/primitives'
 
 const props = withDefaults(
   defineProps<{
@@ -349,13 +357,6 @@ const snapKindLabel = computed(() => {
   return snapKind.value ? labels[snapKind.value] : ''
 })
 
-const CABLE_COLORS: Record<string, string> = {
-  ac: '#e63946',
-  dc: '#1d3557',
-  fiber: '#2a9d8f',
-  signal: '#8e44ad',
-}
-
 const OPENING_TOOLS: ToolMode[] = ['place-door', 'place-window', 'place-feeder-window']
 const OPENING_TOOL_KINDS: Partial<Record<ToolMode, OpeningKind>> = {
   'place-door': 'door-single',
@@ -475,13 +476,6 @@ const previewOpeningLabel = computed<Point>(() => {
   }
 })
 
-function polygonPath(rings: Point[][]): string {
-  return rings
-    .filter((ring) => ring.length >= 3)
-    .map((ring) => `M${ring.map((point) => `${point.x} ${point.y}`).join(' L')} Z`)
-    .join(' ')
-}
-
 /** 角度标注：顶点内角画圆弧 + 屏幕字号文字，边方位角只留文字 */
 const angleLabels = computed(() => {
   const outline = props.scene.outline
@@ -556,11 +550,6 @@ const angleArcs = computed(() => {
   return arcs
 })
 
-function stairLabel(stair: { label: string; fromLevelId: string; toLevelId: string }): string {
-  const from = props.doc.levels.find((level) => level.id === stair.fromLevelId)
-  const to = props.doc.levels.find((level) => level.id === stair.toLevelId)
-  return `${stair.label} ${from?.name ?? ''}→${to?.name ?? ''}`.trim()
-}
 const outsideIds = computed(() => {
   const ids = new Set<string>()
   for (const issue of props.scene.issues) {
@@ -842,11 +831,6 @@ function edgeCursor(index: number): string {
   return 'nesw-resize'
 }
 
-function formatLength(value: number): string {
-  if (value >= 1000) return `${(value / 1000).toFixed(2)} m`
-  return `${Math.round(value)} mm`
-}
-
 type CanvasDimension = DimensionGeometry & { major?: boolean; redundant?: boolean }
 
 const wallDimensions = computed(() => buildWallDimensions(activeOutline.value))
@@ -984,10 +968,6 @@ interface Pose {
   origin: Point
 }
 
-function centerOf(rect: Rect): Point {
-  return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
-}
-
 function findPose(id: string): Pose | null {
   const equipment = props.scene.equipment.find((item) => item.id === id)
   if (equipment) {
@@ -1088,11 +1068,6 @@ const rowTransform = (row: { x: number; y: number; angle: number }): string | un
 
 const equipmentTransform = (item: { rect: Rect; rotation: number }): string | undefined =>
   poseTransform(item.rotation, centerOf(item.rect))
-
-function poseTransform(angle: number, origin: Point): string | undefined {
-  if (Math.abs(angle) < 1e-6) return undefined
-  return `rotate(${angle} ${origin.x} ${origin.y})`
-}
 
 const vertexHitRadius = computed(() => Math.max(120, viewRect.value.w / 60))
 
@@ -1202,15 +1177,6 @@ const RECT_TOOLS: ToolMode[] = [
   'place-ground-bar',
 ]
 const isRectTool = computed(() => RECT_TOOLS.includes(props.tool))
-
-function normalizeRect(start: Point, end: Point): Rect {
-  return {
-    x: Math.round(Math.min(start.x, end.x)),
-    y: Math.round(Math.min(start.y, end.y)),
-    w: Math.round(Math.abs(end.x - start.x)),
-    h: Math.round(Math.abs(end.y - start.y)),
-  }
-}
 
 const ghostRect = computed<{ rect: Rect; rotation: number } | null>(() => {
   const state = drag.value
@@ -1397,42 +1363,10 @@ const cursorRayLabels = computed<RayLabel[]>(() => {
  * `stroke-dasharray` 由浏览器按屏幕像素解释，因此这里**不能**再乘 scale，
  * 否则会得到反向补偿（缩小视图虚线变长直至整条实线、放大变成点线）。
  */
-function dash(visible: number, gap: number): string {
-  return screen.value.dash(visible, gap)
-}
-
-function formatMm(value: number): string {
-  return `${Math.round(value)} mm`
-}
 
 /** 两个轴对齐矩形之间的净距（同一层里最近的一对边）。 */
-function gapBetween(a: Rect, b: Rect): { gap: number; from: Point; to: Point } | null {
-  const overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)
-  const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)
-  if (overlapY > 0) {
-    const y = Math.max(a.y, b.y) + overlapY / 2
-    if (b.x >= a.x + a.w)
-      return { gap: b.x - (a.x + a.w), from: { x: a.x + a.w, y }, to: { x: b.x, y } }
-    if (a.x >= b.x + b.w)
-      return { gap: a.x - (b.x + b.w), from: { x: b.x + b.w, y }, to: { x: a.x, y } }
-  }
-  if (overlapX > 0) {
-    const x = Math.max(a.x, b.x) + overlapX / 2
-    if (b.y >= a.y + a.h)
-      return { gap: b.y - (a.y + a.h), from: { x, y: a.y + a.h }, to: { x, y: b.y } }
-    if (a.y >= b.y + b.h)
-      return { gap: a.y - (b.y + b.h), from: { x, y: b.y + b.h }, to: { x, y: a.y } }
-  }
-  return null
-}
 
 /** 点到矩形的最近点（用于"设备到墙"的测量端点）。 */
-function closestOnRect(rect: Rect, point: Point): Point {
-  return {
-    x: Math.min(Math.max(point.x, rect.x), rect.x + rect.w),
-    y: Math.min(Math.max(point.y, rect.y), rect.y + rect.h),
-  }
-}
 
 /**
  * 设施净距标注：与墙体尺寸共用同一套工程标注图元（尺寸线 + 延长线 + 箭头 +
@@ -1443,239 +1377,29 @@ function closestOnRect(rect: Rect, point: Point): Point {
  * - 矩形预览（柱/设备/禁布）：到最近墙；
  * - 选中项：到最近墙 + 到最近邻居的净距。
  */
-const distanceDimensions = computed<DimensionGeometry[]>(() => {
-  if (!props.showDimensions) return []
-  const dims: DimensionGeometry[] = []
-  const outline = props.scene.outline
-  const centroid = roomCentroid()
-
-  const pushWallRun = (
-    key: string,
-    start: Point,
-    end: Point,
-    label: string,
-    layer: number,
-    toward: Point,
-  ): void => {
-    if (Math.hypot(end.x - start.x, end.y - start.y) < 50) return
-    dims.push(
-      linearDimension({
-        key,
-        start,
-        end,
-        offset: screen.value.px(16 + layer * 14),
-        beyond: screen.value.px(3),
-        arrowSize: screen.value.px(5.5),
-        textGap: screen.value.px(7),
-        label,
-        toward,
-      }),
-    )
-  }
-
-  // 1) 门窗预览：沿墙的墙角/洞口净距
-  const preview = openingPreview.value
-  if (preview) {
-    const edge = nearestWallEdge(outline, preview.point)
-    if (edge) {
-      const edgeStart = outline[edge.index]!
-      const edgeEnd = outline[(edge.index + 1) % outline.length]!
-      const dir = directionOf(edgeStart, edgeEnd)
-      const along = (offsetMm: number): Point => ({
-        x: edge.point.x + dir.x * offsetMm,
-        y: edge.point.y + dir.y * offsetMm,
-      })
-      const half = preview.width / 2
-      const centerAlong = edge.t * edge.length
-      const leftPoint = along(-half)
-      const rightPoint = along(half)
-      const leftRun = centerAlong - half
-      const rightRun = (1 - edge.t) * edge.length - half
-      pushWallRun(
-        'dist-open-left',
-        edgeStart,
-        leftPoint,
-        `距左角 ${formatMm(leftRun)}`,
-        0,
-        centroid,
-      )
-      pushWallRun(
-        'dist-open-right',
-        rightPoint,
-        edgeEnd,
-        `距右角 ${formatMm(rightRun)}`,
-        1,
-        centroid,
-      )
-
-      let nearest: { gap: number; start: Point; end: Point; side: -1 | 1 } | null = null
-      for (const other of props.scene.openings) {
-        const otherEdge = nearestWallEdge(outline, other.point)
-        if (!otherEdge || otherEdge.index !== edge.index) continue
-        const otherLeft = otherEdge.t * edge.length - other.width / 2
-        const otherRight = otherEdge.t * edge.length + other.width / 2
-        const currentLeft = centerAlong - half
-        const currentRight = centerAlong + half
-        if (otherRight <= currentLeft) {
-          const gap = currentLeft - otherRight
-          if (!nearest || gap < nearest.gap) {
-            nearest = { gap, start: along(otherRight - centerAlong), end: leftPoint, side: -1 }
-          }
-        } else if (otherLeft >= currentRight) {
-          const gap = otherLeft - currentRight
-          if (!nearest || gap < nearest.gap) {
-            nearest = { gap, start: rightPoint, end: along(otherLeft - centerAlong), side: 1 }
-          }
-        }
-      }
-      if (nearest) {
-        pushWallRun(
-          'dist-open-neighbor',
-          nearest.start,
-          nearest.end,
-          `距洞口 ${formatMm(nearest.gap)}`,
-          2,
-          centroid,
-        )
-      }
-    }
-  }
-
-  // 2) 放置预览的墙距改由实时净距标尺（蓝色四向）负责，这里不再重复画
-
-  // 2.5) 双选：X / Y 净距 + 中心距（与校核同用 pairGap / boxOf 口径）
-  if (selectedIds.value.length === 2) {
-    const [first, second] = selectedIds.value
-    const poseA = first ? findPose(first) : null
-    const poseB = second ? findPose(second) : null
-    if (poseA && poseB) {
-      const boxA = boxOf(poseA.rect, poseA.angle)
-      const boxB = boxOf(poseB.rect, poseB.angle)
-      const centerA = { x: (boxA.minX + boxA.maxX) / 2, y: (boxA.minY + boxA.maxY) / 2 }
-      const centerB = { x: (boxB.minX + boxB.maxX) / 2, y: (boxB.minY + boxB.maxY) / 2 }
-      const gap = pairGap(
-        { id: first!, rect: poseA.rect, rotation: poseA.angle },
-        { id: second!, rect: poseB.rect, rotation: poseB.angle },
-      )
-      const centerLine = { x: (centerA.x + centerB.x) / 2, y: (centerA.y + centerB.y) / 2 }
-      if (gap.x > 0.5) {
-        const aLeft = boxA.maxX <= boxB.minX
-        const left = aLeft ? boxA : boxB
-        const right = aLeft ? boxB : boxA
-        const overlapLow = Math.max(boxA.minY, boxB.minY)
-        const overlapHigh = Math.min(boxA.maxY, boxB.maxY)
-        const y = overlapLow <= overlapHigh ? (overlapLow + overlapHigh) / 2 : centerLine.y
-        dims.push(
-          linearDimension({
-            key: 'pair-gap-x',
-            start: { x: left.maxX, y },
-            end: { x: right.minX, y },
-            offset: screen.value.px(18),
-            beyond: screen.value.px(3),
-            arrowSize: screen.value.px(5),
-            textGap: screen.value.px(7),
-            label: `水平净距 ${formatMm(gap.x)}`,
-            toward: centerLine,
-          }),
-        )
-      }
-      if (gap.y > 0.5) {
-        const aTop = boxA.maxY <= boxB.minY
-        const top = aTop ? boxA : boxB
-        const bottom = aTop ? boxB : boxA
-        const overlapLow = Math.max(boxA.minX, boxB.minX)
-        const overlapHigh = Math.min(boxA.maxX, boxB.maxX)
-        const x = overlapLow <= overlapHigh ? (overlapLow + overlapHigh) / 2 : centerLine.x
-        dims.push(
-          linearDimension({
-            key: 'pair-gap-y',
-            start: { x, y: top.maxY },
-            end: { x, y: bottom.minY },
-            offset: screen.value.px(18),
-            beyond: screen.value.px(3),
-            arrowSize: screen.value.px(5),
-            textGap: screen.value.px(7),
-            label: `垂直净距 ${formatMm(gap.y)}`,
-            toward: centerLine,
-          }),
-        )
-      }
-      const centerDistance = Math.hypot(centerB.x - centerA.x, centerB.y - centerA.y)
-      if (centerDistance > 1) {
-        dims.push(
-          linearDimension({
-            key: 'pair-center',
-            start: centerA,
-            end: centerB,
-            offset: screen.value.px(26),
-            beyond: screen.value.px(2),
-            arrowSize: screen.value.px(4.5),
-            textGap: screen.value.px(7),
-            label: `中心距 ${formatMm(centerDistance)}`,
-            toward: centerLine,
-          }),
-        )
-      }
-    }
-  }
-
-  // 3) 选中项：到最近墙 + 到最近邻居净距（拖动/放置中由红色/蓝色实时标尺接管）
-  const selectedRect =
-    props.selection && !subjectBox() && drag.value?.type !== 'vertex' && drag.value?.type !== 'edge'
-      ? findRect(props.selection)
-      : null
-  if (selectedRect) {
-    const center = {
-      x: selectedRect.x + selectedRect.w / 2,
-      y: selectedRect.y + selectedRect.h / 2,
-    }
-    const edge = nearestWallEdge(outline, center)
-    if (edge) {
-      dims.push(
-        linearDimension({
-          key: 'dist-selected-wall',
-          start: edge.point,
-          end: closestOnRect(selectedRect, edge.point),
-          offset: screen.value.px(16),
-          beyond: screen.value.px(3),
-          arrowSize: screen.value.px(5.5),
-          textGap: screen.value.px(7),
-          label: `距墙 ${formatMm(edge.distance)}`,
-          toward: center,
-        }),
-      )
-    }
-    let nearestNeighbor: { gap: number; from: Point; to: Point } | null = null
-    const others: Rect[] = [
-      ...props.scene.equipment.map((item) => item.rect),
-      ...props.scene.rows.map((row) => ({ x: row.x, y: row.y, w: row.length, h: row.depth })),
-      ...columns.value.map((item) => item.rect),
-    ]
-    for (const other of others) {
-      if (sameRect(other, selectedRect)) continue
-      const gap = gapBetween(selectedRect, other)
-      if (!gap || gap.gap < 1) continue
-      if (!nearestNeighbor || gap.gap < nearestNeighbor.gap) nearestNeighbor = gap
-    }
-    if (nearestNeighbor && nearestNeighbor.gap <= 6000) {
-      dims.push(
-        linearDimension({
-          key: 'dist-selected-gap',
-          start: nearestNeighbor.from,
-          end: nearestNeighbor.to,
-          offset: screen.value.px(14),
-          beyond: screen.value.px(2),
-          arrowSize: screen.value.px(4.5),
-          textGap: screen.value.px(6),
-          label: `净距 ${formatMm(nearestNeighbor.gap)}`,
-          toward: center,
-        }),
-      )
-    }
-  }
-
-  return dims.slice(0, 12)
-})
+const distanceDimensions = computed(() =>
+  buildDistanceDimensions({
+    showDimensions: props.showDimensions,
+    scene: props.scene,
+    roomCenter: roomCentroid(),
+    selection: props.selection,
+    selectedIds: selectedIds.value,
+    drag: drag.value,
+    tool: props.tool,
+    findPose,
+    findRect,
+    boxOf,
+    pairGap,
+    columns: columns.value,
+    px: screen.value.px,
+    openingPreview: openingPreview.value,
+    previewRect: previewRect.value,
+    ghostRect: ghostRect.value,
+    previewTrayPoints: previewTrayPoints.value,
+    selectedPose: selectedPose.value,
+    subjectBox: subjectBox(),
+  }),
+)
 
 const previewTrayLength = computed(() => {
   const points = previewTrayPoints.value
@@ -1699,63 +1423,6 @@ function nearestVertex(point: Point): { index: number; distance: number } | null
   return best
 }
 
-function buildWallDimensions(outline: Point[]): CanvasDimension[] {
-  if (outline.length < 2) return []
-  const centroid = {
-    x: outline.reduce((sum, point) => sum + point.x, 0) / outline.length,
-    y: outline.reduce((sum, point) => sum + point.y, 0) / outline.length,
-  }
-  const bounds = bboxOfPoints(outline)
-  return outline.map((startPoint, index) => {
-    const endPoint = outline[(index + 1) % outline.length]!
-    const mid = { x: (startPoint.x + endPoint.x) / 2, y: (startPoint.y + endPoint.y) / 2 }
-    const horizontal = Math.abs(endPoint.y - startPoint.y) < 1
-    const vertical = Math.abs(endPoint.x - startPoint.x) < 1
-    const length = Math.hypot(endPoint.x - startPoint.x, endPoint.y - startPoint.y)
-    // 与包围盒某一边重合（长度、位置都对上）：总尺寸已经标过，这里跳过
-    const redundant =
-      (horizontal &&
-        Math.abs(length - bounds.width) < 1 &&
-        (Math.abs(startPoint.y - bounds.minY) < 1 || Math.abs(startPoint.y - bounds.maxY) < 1)) ||
-      (vertical &&
-        Math.abs(length - bounds.height) < 1 &&
-        (Math.abs(startPoint.x - bounds.minX) < 1 || Math.abs(startPoint.x - bounds.maxX) < 1))
-    return {
-      ...linearDimension({
-        key: `dim-${index}`,
-        start: startPoint,
-        end: endPoint,
-        // 全部按屏幕像素换算：缩放时标注不会贴到墙上或飘走
-        offset: screen.value.px(20),
-        beyond: screen.value.px(4),
-        arrowSize: screen.value.px(7),
-        textGap: screen.value.px(8),
-        label: formatLength(length),
-        // 参考点放在房间内部：法向朝外
-        toward: { x: mid.x + (centroid.x - mid.x), y: mid.y + (centroid.y - mid.y) },
-      }),
-      redundant,
-    }
-  })
-}
-
-function pointsAttr(points: Point[]): string {
-  return points.map((point) => `${point.x},${point.y}`).join(' ')
-}
-
-function legendKeyOf(item: { kind: string; props?: { family?: string } }): string {
-  if (item.kind === 'power') return item.props?.family ?? 'rectifier'
-  return item.kind
-}
-
-function equipmentColor(kind: string, family?: string): string {
-  return equipmentFill(kind, family as PowerFamily | undefined)
-}
-
-function cableColor(kind: string): string {
-  return CABLE_COLORS[kind] ?? '#64748b'
-}
-
 function findRect(id: string): Rect | null {
   const equipment = props.scene.equipment.find((item) => item.id === id)
   if (equipment) return equipment.rect
@@ -1770,14 +1437,6 @@ function findRect(id: string): Rect | null {
 
 function findTray(id: string) {
   return props.scene.trays.find((tray) => tray.id === id)
-}
-
-function sameRect(a: Rect, b: Rect): boolean {
-  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
-}
-
-function samePoint(a: Point, b: Point): boolean {
-  return a.x === b.x && a.y === b.y
 }
 
 function worldFromEvent(event: PointerEvent | WheelEvent | MouseEvent): Point {
@@ -2515,6 +2174,54 @@ onBeforeUnmount(() => {
 })
 
 defineExpose({ fit, zoomBy, flashNudge })
+
+function dash(visible: number, gap: number): string {
+  return screen.value.dash(visible, gap)
+}
+
+function stairLabel(stair: { label: string; fromLevelId: string; toLevelId: string }): string {
+  const from = props.doc.levels.find((level) => level.id === stair.fromLevelId)
+  const to = props.doc.levels.find((level) => level.id === stair.toLevelId)
+  return `${stair.label} ${from?.name ?? ''}→${to?.name ?? ''}`.trim()
+}
+
+function buildWallDimensions(outline: Point[]): CanvasDimension[] {
+  if (outline.length < 2) return []
+  const centroid = {
+    x: outline.reduce((sum, point) => sum + point.x, 0) / outline.length,
+    y: outline.reduce((sum, point) => sum + point.y, 0) / outline.length,
+  }
+  const bounds = bboxOfPoints(outline)
+  return outline.map((startPoint, index) => {
+    const endPoint = outline[(index + 1) % outline.length]!
+    const mid = { x: (startPoint.x + endPoint.x) / 2, y: (startPoint.y + endPoint.y) / 2 }
+    const horizontal = Math.abs(endPoint.y - startPoint.y) < 1
+    const vertical = Math.abs(endPoint.x - startPoint.x) < 1
+    const length = Math.hypot(endPoint.x - startPoint.x, endPoint.y - startPoint.y)
+    const redundant =
+      (horizontal &&
+        Math.abs(length - bounds.width) < 1 &&
+        (Math.abs(startPoint.y - bounds.minY) < 1 || Math.abs(startPoint.y - bounds.maxY) < 1)) ||
+      (vertical &&
+        Math.abs(length - bounds.height) < 1 &&
+        (Math.abs(startPoint.x - bounds.minX) < 1 || Math.abs(startPoint.x - bounds.maxX) < 1))
+    return {
+      ...linearDimension({
+        key: `dim-${index}`,
+        start: startPoint,
+        end: endPoint,
+        offset: screen.value.px(20),
+        beyond: screen.value.px(4),
+        arrowSize: screen.value.px(7),
+        textGap: screen.value.px(8),
+        label: formatLength(length),
+        toward: { x: mid.x + (centroid.x - mid.x), y: mid.y + (centroid.y - mid.y) },
+      }),
+      redundant,
+    }
+  })
+}
+
 const roomCtx = computed(() => ({
   outlinePoints: outlinePoints.value,
   wallBandVisible: wallBandVisible.value,
@@ -2634,6 +2341,3 @@ const overlayCtx = computed(() => ({
   dash,
 }))
 </script>
-
-
-
