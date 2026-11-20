@@ -106,7 +106,6 @@ export function mergeScenes(
     : []
 
   const outline = draft.outline
-  const area = draft.area
   const bbox = bboxOfPoints(outline)
   const room = buildRoom(doc)
   const target = targetCabinetCount(doc)
@@ -129,7 +128,12 @@ export function mergeScenes(
   const issues = dedupeIssues([...room.issues, ...checksToIssues(checks)])
 
   const cabinets = equipment.filter((item) => item.kind === 'cabinet')
-  const utilization = area > 0 ? (cabinets.length * doc.rules.cabinetW * doc.rules.cabinetD) / area : 0
+  // 与 compute 同口径：利用率分母用建筑口径面积（含墙厚），不是净使用面积；
+  // 否则同一份文档在手动/自动模式下会给出两个利用率与评分。
+  const utilization =
+    draft.grossArea > 0
+      ? (cabinets.length * doc.rules.cabinetW * doc.rules.cabinetD) / draft.grossArea
+      : 0
   const cableLength = cables.reduce((sum, cable) => sum + cable.length, 0)
   const trayLength = trayTotalLength(trays)
   const supportCounts = {
