@@ -4378,9 +4378,10 @@ function place(placeTool: ToolMode, point: Point): void {
 }
 
 function centeredRect(point: Point, w: number, h: number): Rect {
+  // 只取整到 mm：光标已经被吸附引擎对齐到参考线，这里再按 100 mm 取整会把对齐结果推走
   return {
-    x: Math.round((point.x - w / 2) / 100) * 100,
-    y: Math.round((point.y - h / 2) / 100) * 100,
+    x: Math.round(point.x - w / 2),
+    y: Math.round(point.y - h / 2),
     w: Math.round(w),
     h: Math.round(h),
   }

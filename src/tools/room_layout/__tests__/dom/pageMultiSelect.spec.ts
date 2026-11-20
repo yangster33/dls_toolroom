@@ -95,4 +95,22 @@ describe('页面 · 多选面板', () => {
     expect(wrapper.text()).toContain('已选 2 项')
     wrapper.unmount()
   })
+
+  it('单击放配套按吸附点精确落位，不再二次取整到 100 mm', async () => {
+    const wrapper = mount(RoomLayoutPage, { attachTo: document.body })
+    const canvas = wrapper.findComponent(RoomCanvas)
+
+    // 1830 不是 100 的整数倍：模拟光标吸到某条非整百的对齐线
+    canvas.vm.$emit('place', 'place-power', { x: 1830, y: 1630 })
+    await nextTick()
+
+    const stored = JSON.parse(localStorage.getItem('dls.room_layout.doc.v3') ?? '{}') as {
+      items?: Array<{ id: string; rect: { x: number; y: number; w: number; h: number } }>
+    }
+    const placed = stored.items?.find((item) => item.id !== 'P1' && item.id !== 'P2')
+    expect(placed).toBeTruthy()
+    expect(placed!.rect.x).toBeCloseTo(1830 - placed!.rect.w / 2)
+    expect(placed!.rect.y).toBeCloseTo(1630 - placed!.rect.h / 2)
+    wrapper.unmount()
+  })
 })

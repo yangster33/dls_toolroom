@@ -939,6 +939,37 @@
           vector-effect="non-scaling-stroke"
         />
       </g>
+      <g v-if="showCrosshair && hoverPoint" id="layer-crosshair" pointer-events="none">
+        <line
+          :x1="hoverPoint.x"
+          :y1="viewRect.y"
+          :x2="hoverPoint.x"
+          :y2="viewRect.y + viewRect.h"
+          class="crosshair-line"
+          vector-effect="non-scaling-stroke"
+        />
+        <line
+          :x1="viewRect.x"
+          :y1="hoverPoint.y"
+          :x2="viewRect.x + viewRect.w"
+          :y2="hoverPoint.y"
+          class="crosshair-line"
+          vector-effect="non-scaling-stroke"
+        />
+        <circle :cx="hoverPoint.x" :cy="hoverPoint.y" :r="screen.px(2.4)" class="crosshair-dot" />
+        <text
+          v-for="mark in cursorRulerLabels"
+          :key="`ruler-${mark.dir}`"
+          :x="mark.x"
+          :y="mark.y"
+          :text-anchor="mark.anchor"
+          class="ruler-label"
+          dominant-baseline="middle"
+          :style="{ fontSize: labelFontSize, strokeWidth: labelHaloWidth }"
+        >
+          {{ rulerArrow(mark.dir) }}{{ formatLength(mark.gap) }}
+        </text>
+      </g>
     </svg>
   </div>
 </template>
@@ -970,7 +1001,9 @@ import {
   type OpeningPlacement,
   type WallEdge,
 } from '../model/levels'
-import { snapAxes, type SnapContext, type SnapKind } from '../model/snap'
+import { snapAxes, collectAxisLines, type SnapContext, type SnapKind } from '../model/snap'
+import { buildSnapContext } from '../model/snapContext'
+import { rulersAt, rulerArrow, type RulerMark } from '../model/crosshair'
 import { pairGap, boxOf } from '../model/clearance'
 import { draggedBox, itemBox } from '../model/multiSelect'
 import { bboxOfPoints } from '../model/geom'
@@ -2059,10 +2092,10 @@ const ghostRect = computed<{ rect: Rect; rotation: number } | null>(() => {
   if (!isRectTool.value || !hoverPoint.value || !props.placement) return null
   const point = snapAt(hoverPoint.value)
   const size = props.placement
-  // 与落点保持一致：中心对齐吸附步长（关闭吸附时按 1 mm），不再写死 100 mm
-  const step = props.snap === false ? 1 : Math.max(1, snapGrid.value)
-  const centerX = Math.round(point.x / step) * step
-  const centerY = Math.round(point.y / step) * step
+  // 不再二次取整：`snapAt` 已经做了"对齐线优先、网格兜底"，
+  // 再按网格四舍五入会把吸到的对齐线（可能是 1050 这类非整百值）又推走。
+  const centerX = point.x
+  const centerY = point.y
   return {
     rect: {
       x: centerX - size.w / 2,
@@ -2566,26 +2599,31 @@ function worldFromEvent(event: PointerEvent | WheelEvent | MouseEvent): Point {
 }
 
 function snapContext(): SnapContext {
-  const rects: Array<{ rect: Rect; rotation?: number }> = []
-  for (const item of props.doc.items) {
-    if (item.kind === 'column' || item.kind === 'keepout') {
-      rects.push({ rect: item.rect })
-    } else if (item.kind !== 'row' && item.kind !== 'tray' && item.kind !== 'ac-pipe') {
-      rects.push({ rect: item.rect, rotation: item.rotation ?? 0 })
-    }
-  }
-  for (const stair of props.scene.stairs) rects.push({ rect: stair.rect })
-  const points = props.doc.openings
-    .filter((opening) => opening.levelId === activeLevelId.value)
-    .map((opening) => ({ ...opening.point }))
-  return {
-    outline: props.scene.outline,
-    holes: props.scene.holes,
-    rects,
-    points,
-    guides: guides.value,
-  }
+  // 以 scene 为准：自动生成的配套/机柜也在里面，否则"已布放的配套"吸不到
+  return buildSnapContext(props.doc, props.scene, activeLevelId.value)
 }
+
+/* ---------------- 十字光标 + 测距 ---------------- */
+
+/** 与吸附同源的参考线：吸到哪条线，测距标的就是到哪条线的距离 */
+const axisLines = computed(() => collectAxisLines(snapContext()))
+const cursorRulers = computed<RulerMark[]>(() =>
+  hoverPoint.value ? rulersAt(hoverPoint.value, axisLines.value) : [],
+)
+const showCrosshair = computed(
+  () => !!hoverPoint.value && props.tool !== 'pan' && drag.value?.type !== 'pan',
+)
+function rulerTextAt(mark: RulerMark): { x: number; y: number; anchor: 'start' | 'end' } {
+  const gap = screen.value.px(7)
+  const point = mark.to
+  if (mark.dir === 'left') return { x: point.x - gap, y: point.y - gap, anchor: 'end' }
+  if (mark.dir === 'right') return { x: point.x + gap, y: point.y - gap, anchor: 'start' }
+  if (mark.dir === 'up') return { x: point.x + gap, y: point.y - gap * 2.6, anchor: 'start' }
+  return { x: point.x + gap, y: point.y + gap * 2.6, anchor: 'start' }
+}
+const cursorRulerLabels = computed(() =>
+  cursorRulers.value.map((mark) => ({ ...mark, ...rulerTextAt(mark) })),
+)
 
 function snapAt(point: Point, event?: { shiftKey?: boolean; altKey?: boolean }): Point {
   if (event?.shiftKey) {
@@ -3496,6 +3534,25 @@ defineExpose({ fit, zoomBy, flashNudge })
   paint-order: stroke;
   stroke: #ffffff;
   stroke-width: 40px;
+  pointer-events: none;
+}
+
+/* 十字光标 + 四向测距 */
+.crosshair-line {
+  stroke: #94a3b8;
+  stroke-width: 0.5;
+  opacity: 0.8;
+}
+
+.crosshair-dot {
+  fill: #2563eb;
+  opacity: 0.85;
+}
+
+.ruler-label {
+  fill: #0f172a;
+  paint-order: stroke;
+  stroke: #ffffff;
   pointer-events: none;
 }
 

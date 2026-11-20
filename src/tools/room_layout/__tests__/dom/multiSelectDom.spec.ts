@@ -89,4 +89,16 @@ describe('画布 · 多选指针交互', () => {
     await press(wrapper.find('[data-id="A"]').element)
     expect(wrapper.emitted('brush-target')?.[0]).toEqual(['A'])
   })
+
+  it('指针移动显示十字光标与四向测距，离开后隐藏', async () => {
+    const { wrapper } = setup()
+    const svg = wrapper.find('svg').element
+    svg.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 120, clientY: 90 }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(wrapper.findAll('.crosshair-line')).toHaveLength(2)
+    expect(wrapper.findAll('.ruler-label').length).toBeGreaterThan(0)
+    svg.dispatchEvent(new MouseEvent('pointerleave'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(wrapper.findAll('.crosshair-line')).toHaveLength(0)
+  })
 })
