@@ -501,4 +501,22 @@ describe('页面 · 导入导出', () => {
     expect(downloadBlobMock).toHaveBeenLastCalledWith(expect.any(Blob), 'room-layout-equipment.csv')
     wrapper.unmount()
   })
+
+  it('实时校核徽章：叠放设备后 900ms 防抖才出现', async () => {
+    seed(seededDoc(), 'support')
+    const wrapper = mountPage()
+    await nextTick()
+    const canvas = wrapper.findComponent(RoomCanvas)
+
+    canvas.vm.$emit('place', 'place-power', { x: 2000, y: 2000 })
+    canvas.vm.$emit('place', 'place-power', { x: 2000, y: 2000 })
+    await nextTick()
+    // 防抖窗口内不更新，避免每拖一下都闪数字
+    expect(wrapper.find('.live-badge').exists()).toBe(false)
+
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    await nextTick()
+    expect(wrapper.find('.live-badge').exists()).toBe(true)
+    wrapper.unmount()
+  })
 })
