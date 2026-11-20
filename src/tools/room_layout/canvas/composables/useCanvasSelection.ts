@@ -1,3 +1,4 @@
+/* oxlint-disable no-unused-vars */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** 选中/拖拽集合：pose 查找、选中框、框选矩形。 */
 import { computed } from 'vue'
@@ -139,3 +140,4 @@ export function useCanvasSelection(props: any, d: Record<string, any>) {
     vertexHitRadius,
   }
 }
+

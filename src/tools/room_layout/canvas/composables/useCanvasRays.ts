@@ -1,3 +1,4 @@
+/* oxlint-disable no-unused-vars */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { computed } from 'vue'
 import type { BBox } from '../../model/types'
@@ -160,3 +161,4 @@ export function useCanvasRays(d: Record<string, any>) {
 
   return { cursorRays, cursorRayTicks, cursorRayLabels }
 }
+

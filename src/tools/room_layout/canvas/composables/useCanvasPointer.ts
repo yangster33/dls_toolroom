@@ -1,3 +1,4 @@
+/* oxlint-disable no-unused-vars */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** 画布指针交互：按下/移动/抬起/双击/滚轮。 */
 import {
@@ -505,3 +506,4 @@ export function useCanvasPointer(d: Record<string, any>) {
 
   return { onPointerDown, onPointerMove, onPointerUp, onPointerLeave, onDoubleClick, onWheel }
 }
+

@@ -1,10 +1,13 @@
+/* oxlint-disable no-unused-vars */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** 放置/绘制预览：轮廓、幽灵框、门窗预览。 */
 import { computed } from 'vue'
-import type { OpeningKind, OpeningSide, OpeningSwing, ToolMode } from '../../model/types'
+import type { BBox, OpeningKind, OpeningSide, OpeningSwing, ToolMode } from '../../model/types'
 import type { Point, Rect } from '../../types'
 import { clampOpeningOnWall, MAX_OPENING_WALL_DISTANCE, nearestWallEdge } from '../../model/levels'
 import { normalizeRect } from '../geometry/primitives'
+import { boxOf } from '../../model/clearance'
+import { draggedBox } from '../../model/multiSelect'
 
 type Pose = { rect: Rect; angle: number; origin: Point }
 
@@ -27,6 +30,8 @@ export function useCanvasPreview(props: any, d: Record<string, any>) {
     nearestWallEdge,
     clampOpeningOnWall,
     MAX_OPENING_WALL_DISTANCE,
+    px,
+    formatLength,
   } = d
   const previewOutline = computed<Point[] | null>(() => {
     if (drag.value?.type === 'vertex') {
@@ -41,7 +46,7 @@ export function useCanvasPreview(props: any, d: Record<string, any>) {
   })
 
   const previewDims = computed(() =>
-    previewOutline.value ? buildWallDimensions(previewOutline.value) : [],
+    previewOutline.value ? buildWallDimensions(previewOutline.value, px, formatLength) : [],
   )
 
   const previewRect = computed<{ item: Pose; rect: Rect } | null>(() => {
@@ -180,7 +185,50 @@ export function useCanvasPreview(props: any, d: Record<string, any>) {
 
   /** 正在拖动/放置的对象自身：射线从它的边界出发，不从预览框内部穿过去 */
 
+function subjectBox(): { box: BBox; exclude: Set<string> } | null {
+  const state = drag.value
+  if (state?.type === 'item') {
+    return {
+      box: boxOf(state.current, findPose(state.id)?.angle ?? 0),
+      exclude: new Set([state.id]),
+    }
+  }
+  if (state?.type === 'group') {
+    const box = draggedBox(
+      props.doc,
+      props.scene,
+      state.ids,
+      state.delta.x,
+      state.delta.y,
+      activeLevelId.value,
+    )
+    return box ? { box, exclude: new Set(state.ids) } : null
+  }
+  if (state?.type === 'draw-item') {
+    return { box: boxOf(normalizeRect(state.start, state.current)), exclude: new Set() }
+  }
+  const ghost = ghostRect.value
+  if (ghost && isRectTool.value)
+    return { box: boxOf(ghost.rect, ghost.rotation), exclude: new Set() }
+  return null
+}
+
+const previewTrayLength = computed(() => {
+  const points = previewTrayPoints.value
+  if (!points) return 0
+  let length = 0
+  for (let index = 1; index < points.length; index += 1) {
+    length += Math.hypot(
+      points[index]!.x - points[index - 1]!.x,
+      points[index]!.y - points[index - 1]!.y,
+    )
+  }
+  return length
+})
+
   return {
+    subjectBox,
+    previewTrayLength,
     previewOutline,
     previewDims,
     previewRect,
@@ -194,3 +242,4 @@ export function useCanvasPreview(props: any, d: Record<string, any>) {
     ghostRectTransform,
   }
 }
+

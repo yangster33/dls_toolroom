@@ -172,5 +172,5 @@ npm run build-only
 | P1 | 完成 | doc/checks 拆分（doc.ts / checks.ts 变 barrel/主入口） |
 | P2 | 完成 | 页面脚本拆成 session + 9 个 domain composable |
 | P3/P4/P5 | 完成 | 页面模板拆成 13 个面板/画布组件（最大 375 行），页面 152 行；样式拆成 2 个全局 css（418/413 行） |
-| P6/P7 | 进行中 | 画布模板/样式/几何/距离/角度/总尺寸/射线/指针/键盘/场景/视图/尺子/选中/预览均已拆；RoomCanvas 3606 → 920，剩 props 与装配 |
-| P8 | 进行中 | CSS 已纳入 maxLines 守卫；README 模块地图待补 |
+| P6/P7 | 完成 | 画布拆成 10 个 composable + 4 个标注构建器 + 6 个图层组件；RoomCanvas 3606 → 480 |
+| P8 | 完成 | 页面 162、画布 480，全部生产文件 ≤500；maxLines allowlist 清空 |

@@ -20,63 +20,9 @@
       @dblclick="onDoubleClick"
       @contextmenu.prevent
     >
-      <rect
-        :x="viewRect.x"
-        :y="viewRect.y"
-        :width="viewRect.w"
-        :height="viewRect.h"
-        fill="#ffffff"
-        pointer-events="none"
-      />
+      <CanvasGrid :show-grid="showGrid" :grid-xs="gridXs" :grid-ys="gridYs" :view-rect="viewRect" :is-grid-major="isGridMajor" />
 
-      <g v-if="showGrid" pointer-events="none">
-        <line
-          v-for="x in gridXs"
-          :key="`gx-${x}`"
-          :x1="x"
-          :y1="viewRect.y"
-          :x2="x"
-          :y2="viewRect.y + viewRect.h"
-          :class="['grid-line', { 'grid-major': isGridMajor(x) }]"
-          vector-effect="non-scaling-stroke"
-        />
-        <line
-          v-for="y in gridYs"
-          :key="`gy-${y}`"
-          :x1="viewRect.x"
-          :y1="y"
-          :x2="viewRect.x + viewRect.w"
-          :y2="y"
-          :class="['grid-line', { 'grid-major': isGridMajor(y) }]"
-          vector-effect="non-scaling-stroke"
-        />
-      </g>
-
-      <defs>
-        <mask
-          id="room-wall-mask"
-          maskUnits="userSpaceOnUse"
-          maskContentUnits="userSpaceOnUse"
-          :x="maskRect.x"
-          :y="maskRect.y"
-          :width="maskRect.w"
-          :height="maskRect.h"
-        >
-          <rect
-            :x="maskRect.x"
-            :y="maskRect.y"
-            :width="maskRect.w"
-            :height="maskRect.h"
-            fill="#ffffff"
-          />
-          <polygon
-            v-for="(cutout, index) in openingCutouts"
-            :key="`cutout-${index}`"
-            :points="cutout"
-            fill="#000000"
-          />
-        </mask>
-      </defs>
+      <CanvasDefs :mask-rect="maskRect" :opening-cutouts="openingCutouts" />
 
       <RoomLayer v-bind="roomCtx" />
       <AnnotationLayer v-bind="annotationCtx" />
@@ -88,253 +34,45 @@
 
 <script setup lang="ts">
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import RoomLayer from './layers/RoomLayer.vue'
-import AnnotationLayer from './layers/AnnotationLayer.vue'
-import ItemLayer from './layers/ItemLayer.vue'
-import OverlayLayer from './layers/OverlayLayer.vue'
+import { RoomLayer, AnnotationLayer, ItemLayer, OverlayLayer, CanvasGrid, CanvasDefs } from './layers/widgets'
+import { useCanvasScene, useCanvasView, useCanvasMeasure, useCanvasSelection, useCanvasPreview, useCanvasRays, useCanvasPointer, useCanvasControls, useCanvasLifecycle, useCanvasEdges } from './composables/apis'
 import './styles/canvas-base.css'
 import './styles/canvas-layers.css'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type {
-  BBox,
-  ColumnItem,
-  KeepoutItem,
-  LayoutDoc,
-  LayoutScene,
-  OpeningKind,
-  OpeningSide,
-  OpeningSwing,
-  StageKey,
-  ToolMode,
-} from '../model/types'
-import type { Point, Rect } from '../types'
-import {
-  activeLevel,
-  clampOpeningOnWall,
-  MAX_OPENING_WALL_DISTANCE,
-  nearestWallEdge,
-  openingFromSpan,
-  openingsOnLevel,
-  projectOnEdge,
-  stairsVisibleOn,
-  type OpeningPlacement,
-  type WallEdge,
-} from '../model/levels'
-import { snapAxes, type SnapContext, type SnapKind } from '../model/snap'
+import { computed, watch } from 'vue'
+import type { LayoutScene } from '../model/types'
+import { snapAxes, type SnapContext } from '../model/snap'
 import { buildSnapContext } from '../model/snapContext'
-import { pairGap, boxOf } from '../model/clearance'
-import { draggedBox, itemBox } from '../model/multiSelect'
-import { rectCenteredAt, visualCenter } from '../model/centerDrag'
-import { crosshairRays, type CrosshairRay, type RayDir } from '../model/crosshairRays'
-import { bboxOfPoints } from '../model/geom'
-import { distanceAlongNormal, edgeFrame, stretchEdge } from '../model/edgeDrag'
-import { angleMeasure, arcPolyline, bisector, distanceMeasure } from '../model/measure'
-import { decodeSelection, encodeEdge, encodeVertex } from '../model/selection'
-import { DEFAULT_SNAP_GRID, normalizeSnapGrid, renderGridStep } from '../model/grid'
-import { linearDimension, readableAngle, type DimensionGeometry } from '../model/dimensions'
-import type { PlacementSize } from '../ui/usePlacementPrefs'
-
+import { normalizeSnapGrid, renderGridStep } from '../model/grid'
 import { createScreenSpace, screenScaleOf } from './screenScale'
-import { contentBoxOf, contentOverflows, withAspect, type ViewBoxRect } from './viewMath'
+import { contentBoxOf, contentOverflows, withAspect } from './viewMath'
 import { useViewport } from './useViewport'
+import { itemBox, draggedBox } from '../model/multiSelect'
+import { boxOf, pairGap } from '../model/clearance'
+import { clampOpeningOnWall, MAX_OPENING_WALL_DISTANCE, nearestWallEdge } from '../model/levels'
+import { crosshairRays } from '../model/crosshairRays'
+import type { Point, Rect } from '../types'
+import { pointsAttr, polygonPath, formatLength, formatMm, centerOf, normalizeRect, legendKeyOf, equipmentColor, cableColor, poseTransform, closestOnRect, gapBetween, sameRect, samePoint } from './geometry/primitives'
+import { ROOM_CANVAS_DEFAULTS, type RoomCanvasProps } from './props'
+import type { DragState, RoomCanvasEmits } from './types'
+import { buildCanvasContexts } from './contexts'
+import { buildWallDimensions, stairLabel } from './annotations/walls'
 import { buildDistanceDimensions } from './annotations/distance'
 import { buildAngleArcs, buildAngleLabels } from './annotations/angles'
 import { buildOverallDimensions, buildScaleBar } from './annotations/overall'
-import { useCanvasRays } from './composables/useCanvasRays'
-import { useCanvasPointer } from './composables/useCanvasPointer'
-import { useCanvasControls } from './composables/useCanvasControls'
-import { useCanvasScene } from './composables/useCanvasScene'
-import { useCanvasView } from './composables/useCanvasView'
-import { useCanvasMeasure } from './composables/useCanvasMeasure'
-import { useCanvasSelection } from './composables/useCanvasSelection'
-import { useCanvasPreview } from './composables/useCanvasPreview'
-import { buildCanvasContexts } from './contexts'
-import {
-  pointsAttr,
-  formatLength,
-  sameRect,
-  samePoint,
-  polygonPath,
-  legendKeyOf,
-  equipmentColor,
-  cableColor,
-  centerOf,
-  poseTransform,
-  normalizeRect,
-} from './geometry/primitives'
 
-const props = withDefaults(
-  defineProps<{
-    doc: LayoutDoc
-    scene: LayoutScene
-    stage: StageKey
-    tool: ToolMode
-    selection: string | null
-    /** 多选集合（含主选中）；缺省按 `selection` 单值处理 */
-    selectionIds?: string[]
-    changedIds: string[]
-    showGrid: boolean
-    showLabels: boolean
-    showRows: boolean
-    showEquipment: boolean
-    /** 机柜是否显示（配套步骤只看配套） */
-    showCabinets?: boolean
-    /** 图例点击后的高亮请求（nonce 变化即重播动画） */
-    flash?: { key: string; nonce: number } | null
-    showTrays: boolean
-    showCables: boolean
-    showDimensions: boolean
-    /** 静电地板图层开关（默认开） */
-    showFloor?: boolean
-    stale: boolean
-    /** 当前编辑楼层 */
-    levelId?: string
-    /** 当前工具的放置参数（尺寸/角度/洞宽） */
-    placement?: PlacementSize | null
-    /** 吸附开关 */
-    snap?: boolean
-    /** 角度标注开关 */
-    showAngles?: boolean
-    /** 辅助线图层开关 */
-    showGuides?: boolean
-    /** 正交绘制（默认关，按住 Shift 临时自由） */
-    ortho?: boolean
-    /** 吸附网格步长（mm），与缩放解耦；缺省 100 */
-    snapGrid?: number
-  }>(),
-  {
-    showRows: true,
-    showEquipment: true,
-    showCabinets: true,
-    flash: null,
-    showFloor: true,
-    snap: true,
-    showAngles: false,
-    showGuides: true,
-    ortho: false,
-    snapGrid: DEFAULT_SNAP_GRID,
-    selectionIds: () => [],
-  },
-)
-
+const props = withDefaults(defineProps<RoomCanvasProps>(), ROOM_CANVAS_DEFAULTS)
 const snapGrid = computed(() => normalizeSnapGrid(props.snapGrid))
 
-interface OpeningPlacementPayload {
-  kind: OpeningKind
-  point: Point
-  angle: number
-  wallEdgeIndex: number
-  width: number
-}
 
-const emit = defineEmits<{
-  select: [id: string | null]
-  /** Ctrl 单击：在集合里切换去留 */
-  'toggle-select': [id: string]
-  /** Shift 单击：并入集合 */
-  'add-select': [id: string]
-  /** 框选：世界坐标矩形 */
-  'select-box': [rect: Rect]
-  /** 多选拖动松手：整组位移 */
-  'commit-move-many': [ids: string[], dx: number, dy: number]
-  /** 格式刷：点中的目标 */
-  'brush-target': [id: string]
-  'commit-outline': [points: Point[]]
-  'commit-vertex': [index: number, point: Point]
-  'commit-edge': [payload: { index: number; outline: Point[] }]
-  'insert-vertex': [index: number, point: Point]
-  'delete-vertex': [index: number]
-  'commit-move': [id: string, rect: Rect]
-  'commit-tray-point': [id: string, index: number, point: Point]
-  'commit-tray': [points: Point[]]
-  'commit-ac-pipe': [points: Point[]]
-  'place-opening': [payload: OpeningPlacementPayload]
-  'commit-opening': [id: string, point: Point, angle: number, wallEdgeIndex: number]
-  place: [tool: ToolMode, point: Point]
-  'place-rect': [tool: ToolMode, rect: Rect]
-  'place-rejected': [message: string]
-  'commit-merge': [points: Point[]]
-  'commit-cut': [points: Point[]]
-  'commit-floor-cut': [points: Point[]]
-  'commit-floor-area': [points: Point[]]
-  'commit-guide': [points: Point[]]
-  cursor: [point: Point]
-  'delete-selection': []
-  /** 内容越出当前视图（供状态栏提示"适应"） */
-  overflow: [value: boolean]
-  /** 点了指北针（父组件弹角度调节） */
-  'pick-north': []
-}>()
+const emit = defineEmits<RoomCanvasEmits>()
 
-type DragState =
-  | { type: 'pan'; startClient: Point; startView: { x: number; y: number } }
-  | {
-      type: 'item'
-      id: string
-      /** 按下点（世界坐标）：只用来判断"点选"还是"真拖"，不作为位移基准 */
-      pressWorld: Point
-      /** 拖拽锚点 = 图元的视觉中心，跟手的是它 */
-      anchor: Point
-      original: Rect
-      current: Rect
-      /** 越过起步阈值后才开始按中心跟手，避免单击选中时图元闪一下 */
-      armed: boolean
-    }
-  | { type: 'group'; ids: string[]; startWorld: Point; delta: { x: number; y: number } }
-  | { type: 'box'; start: Point; current: Point }
-  | { type: 'vertex'; index: number; current: Point }
-  | { type: 'edge'; index: number; distance: number }
-  | { type: 'tray-point'; id: string; index: number; current: Point }
-  | { type: 'opening'; id: string; current: Point; angle: number; wallEdgeIndex: number }
-  | { type: 'draw-item'; tool: ToolMode; start: Point; current: Point }
-  | {
-      type: 'draw-opening'
-      kind: OpeningKind
-      edge: WallEdge
-      startT: number
-      currentT: number
-      placement: OpeningPlacement
-    }
 
+// prettier-ignore
 const {
-  svgRef,
-  rootRef,
-  drag,
-  draftOutline,
-  typedLength,
-  draftTray,
-  hoverPoint,
-  canvasSize,
-  snapMarker,
-  snapKind,
-  bubble,
-  bubbleTimer,
-  press,
-  cancelLongPress,
-  showBubble,
-  flashNudge,
-  snapKindLabel,
-  OPENING_TOOLS,
-  OPENING_TOOL_KINDS,
-  keepouts,
-  columns,
-  activeLevelId,
-  activeOutline,
-  stairs,
-  openings,
-  guides,
-  visibleEquipment,
-  isOpeningTool,
-  isPolygonTool,
-  levelWallThickness,
-  wallBandPath,
-  maskRect,
-  openingThickness,
-  roomCentroid,
-  openingFrame,
-  openingCutoutPoints,
-  openingCutouts,
-  openingLabelPoint,
+  svgRef, rootRef, drag, draftOutline, typedLength, draftTray, hoverPoint, canvasSize, snapMarker, snapKind, bubble, bubbleTimer,
+  press, cancelLongPress, showBubble, flashNudge, snapKindLabel, OPENING_TOOLS, OPENING_TOOL_KINDS, keepouts, columns, activeLevelId, activeOutline, stairs,
+  openings, guides, visibleEquipment, isOpeningTool, isPolygonTool, levelWallThickness, wallBandPath, maskRect, openingThickness, roomCentroid, openingFrame, openingCutoutPoints,
+  openingCutouts, openingLabelPoint,
 } = useCanvasScene(props, emit)
 const angleLabels = computed(() => buildAngleLabels(props.scene.outline, screen.value.px))
 const angleArcs = computed(() => buildAngleArcs(props.scene.outline, screen.value.px))
@@ -353,31 +91,10 @@ const outsideIds = computed(() => {
   return ids
 })
 
+// prettier-ignore
 const {
-  canvasAspect,
-  contentBox,
-  contentBoxFromScene,
-  baseView,
-  viewport,
-  viewRect,
-  contentOverflow,
-  screen,
-  scale,
-  wallBandVisible,
-  viewBox,
-  outlinePoints,
-  floorRings,
-  floorCutRings,
-  floorPath,
-  isDrawing,
-  draftLinePoints,
-  gridStep,
-  GRID_MAJOR_MODULE,
-  isGridMajor,
-  gridXs,
-  gridYs,
-  panX,
-  panY,
+  canvasAspect, contentBox, contentBoxFromScene, baseView, viewport, viewRect, contentOverflow, screen, scale, wallBandVisible, viewBox, outlinePoints,
+  floorRings, floorCutRings, floorPath, isDrawing, draftLinePoints, gridStep, GRID_MAJOR_MODULE, isGridMajor, gridXs, gridYs, panX, panY,
 } = useCanvasView(props, emit, {
   canvasSize,
   levelWallThickness,
@@ -403,49 +120,8 @@ const activeVertexIndex = computed(() => (drag.value?.type === 'vertex' ? drag.v
 /** 已点的测量点（世界坐标，会话级，不进文档） */
 const { measurePoints, measureLimit, measureResult, measurePreview, measureGeometry } =
   useCanvasMeasure(props, { screen, hoverPoint, formatLength })
-const outlineEdges = computed(() =>
-  activeOutline.value.map((start, index) => ({
-    index,
-    start,
-    end: activeOutline.value[(index + 1) % activeOutline.value.length]!,
-  })),
-)
-
-const edgeHitWidth = computed(() => screen.value.px(10))
-
-const activeEdgeIndex = computed(() => (drag.value?.type === 'edge' ? drag.value.index : -1))
-
-/** 选中/拖动中的构件（顶点优先），用于高亮 */
-const selectedPart = computed(() => decodeSelection(props.selection))
-const selectedVertexIndex = computed(() => {
-  if (drag.value?.type === 'vertex') return drag.value.index
-  return selectedPart.value?.kind === 'vertex' ? selectedPart.value.index : -1
-})
-const highlightEdgeIndex = computed(() => {
-  if (activeEdgeIndex.value >= 0) return activeEdgeIndex.value
-  return selectedPart.value?.kind === 'edge' ? selectedPart.value.index : -1
-})
-
-/** 拖边的实时结果：ok 才画预览，不 ok 时松手会提示原因 */
-const edgeStretch = computed(() => {
-  if (drag.value?.type !== 'edge') return null
-  return stretchEdge(activeOutline.value, drag.value.index, drag.value.distance)
-})
-
-/** 边方向决定拖拽光标 */
-function edgeCursor(index: number): string {
-  const frame = edgeFrame(activeOutline.value, index)
-  if (!frame) return 'move'
-  const angle = ((Math.atan2(frame.dir.y, frame.dir.x) * 180) / Math.PI + 180) % 180
-  if (angle < 22.5 || angle >= 157.5) return 'ns-resize'
-  if (angle < 67.5) return 'nwse-resize'
-  if (angle < 112.5) return 'ew-resize'
-  return 'nesw-resize'
-}
-
-type CanvasDimension = DimensionGeometry & { major?: boolean; redundant?: boolean }
-
-const wallDimensions = computed(() => buildWallDimensions(activeOutline.value))
+const { outlineEdges, edgeHitWidth, activeEdgeIndex, selectedPart, selectedVertexIndex, highlightEdgeIndex, edgeStretch, edgeCursor } = useCanvasEdges(props, { activeOutline, drag, screen })
+const wallDimensions = computed(() => buildWallDimensions(activeOutline.value, screen.value.px, formatLength))
 /** 与总尺寸重合的边（外轮廓的水平/垂直边）不再重复标注，避免同一数字画两遍 */
 const visibleWallDimensions = computed(() => wallDimensions.value.filter((dim) => !dim.redundant))
 
@@ -522,17 +198,9 @@ interface Pose {
   origin: Point
 }
 
+// prettier-ignore
 const {
-  findPose,
-  selectedPose,
-  selectedIds,
-  isSelected,
-  selectedBoxes,
-  groupDragBox,
-  boxRect,
-  rowTransform,
-  equipmentTransform,
-  vertexHitRadius,
+  findPose, selectedPose, selectedIds, isSelected, selectedBoxes, groupDragBox, boxRect, rowTransform, equipmentTransform, vertexHitRadius,
 } = useCanvasSelection(props, {
   drag,
   activeOutline,
@@ -545,18 +213,10 @@ const {
   activeLevelId,
   viewRect,
 })
+// prettier-ignore
 const {
-  previewOutline,
-  previewDims,
-  previewRect,
-  previewTrayPoints,
-  previewVertex,
-  openingPreview,
-  previewOpeningLabel,
-  RECT_TOOLS,
-  isRectTool,
-  ghostRect,
-  ghostRectTransform,
+  previewOutline, previewDims, previewRect, previewTrayPoints, previewVertex, openingPreview, previewOpeningLabel, RECT_TOOLS, isRectTool, ghostRect, ghostRectTransform, subjectBox,
+  previewTrayLength,
 } = useCanvasPreview(props, {
   drag,
   activeOutline,
@@ -575,34 +235,9 @@ const {
   nearestWallEdge,
   clampOpeningOnWall,
   MAX_OPENING_WALL_DISTANCE,
+  px: screen.value.px,
+  formatLength,
 })
-function subjectBox(): { box: BBox; exclude: Set<string> } | null {
-  const state = drag.value
-  if (state?.type === 'item') {
-    return {
-      box: boxOf(state.current, findPose(state.id)?.angle ?? 0),
-      exclude: new Set([state.id]),
-    }
-  }
-  if (state?.type === 'group') {
-    const box = draggedBox(
-      props.doc,
-      props.scene,
-      state.ids,
-      state.delta.x,
-      state.delta.y,
-      activeLevelId.value,
-    )
-    return box ? { box, exclude: new Set(state.ids) } : null
-  }
-  if (state?.type === 'draw-item') {
-    return { box: boxOf(normalizeRect(state.start, state.current)), exclude: new Set() }
-  }
-  const ghost = ghostRect.value
-  if (ghost && isRectTool.value)
-    return { box: boxOf(ghost.rect, ghost.rotation), exclude: new Set() }
-  return null
-}
 
 const { cursorRays, cursorRayTicks, cursorRayLabels } = useCanvasRays({
   boxOf,
@@ -643,18 +278,6 @@ const distanceDimensions = computed(() =>
   }),
 )
 
-const previewTrayLength = computed(() => {
-  const points = previewTrayPoints.value
-  if (!points) return 0
-  let length = 0
-  for (let index = 1; index < points.length; index += 1) {
-    length += Math.hypot(
-      points[index]!.x - points[index - 1]!.x,
-      points[index]!.y - points[index - 1]!.y,
-    )
-  }
-  return length
-})
 
 function nearestVertex(point: Point): { index: number; distance: number } | null {
   let best: { index: number; distance: number } | null = null
@@ -893,7 +516,6 @@ const { freezeBase, fit, zoomBy, commitTypedSegment, onKeyDown } = useCanvasCont
   typedLength,
   viewport,
 })
-let resizeObserver: ResizeObserver | null = null
 
 function measureCanvas(): void {
   const element = rootRef.value
@@ -904,152 +526,28 @@ function measureCanvas(): void {
   }
 }
 
-onMounted(() => {
-  window.addEventListener('keydown', onKeyDown)
-  measureCanvas()
-  freezeBase()
-  if (typeof ResizeObserver !== 'undefined' && rootRef.value) {
-    // 只重新量尺寸：基准由 withAspect 按新宽高比扩展，zoom/pan 与内容中心都不动
-    resizeObserver = new ResizeObserver(() => measureCanvas())
-    resizeObserver.observe(rootRef.value)
-  }
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKeyDown)
-  resizeObserver?.disconnect()
-  resizeObserver = null
-})
-
+useCanvasLifecycle({ onKeyDown, measureCanvas, freezeBase, rootRef })
 defineExpose({ fit, zoomBy, flashNudge })
 
-function dash(visible: number, gap: number): string {
-  return screen.value.dash(visible, gap)
-}
+const dash = (visible: number, gap: number): string => screen.value.dash(visible, gap)
 
-function stairLabel(stair: { label: string; fromLevelId: string; toLevelId: string }): string {
-  const from = props.doc.levels.find((level) => level.id === stair.fromLevelId)
-  const to = props.doc.levels.find((level) => level.id === stair.toLevelId)
-  return `${stair.label} ${from?.name ?? ''}→${to?.name ?? ''}`.trim()
-}
 
-function buildWallDimensions(outline: Point[]): CanvasDimension[] {
-  if (outline.length < 2) return []
-  const centroid = {
-    x: outline.reduce((sum, point) => sum + point.x, 0) / outline.length,
-    y: outline.reduce((sum, point) => sum + point.y, 0) / outline.length,
-  }
-  const bounds = bboxOfPoints(outline)
-  return outline.map((startPoint, index) => {
-    const endPoint = outline[(index + 1) % outline.length]!
-    const mid = { x: (startPoint.x + endPoint.x) / 2, y: (startPoint.y + endPoint.y) / 2 }
-    const horizontal = Math.abs(endPoint.y - startPoint.y) < 1
-    const vertical = Math.abs(endPoint.x - startPoint.x) < 1
-    const length = Math.hypot(endPoint.x - startPoint.x, endPoint.y - startPoint.y)
-    const redundant =
-      (horizontal &&
-        Math.abs(length - bounds.width) < 1 &&
-        (Math.abs(startPoint.y - bounds.minY) < 1 || Math.abs(startPoint.y - bounds.maxY) < 1)) ||
-      (vertical &&
-        Math.abs(length - bounds.height) < 1 &&
-        (Math.abs(startPoint.x - bounds.minX) < 1 || Math.abs(startPoint.x - bounds.maxX) < 1))
-    return {
-      ...linearDimension({
-        key: `dim-${index}`,
-        start: startPoint,
-        end: endPoint,
-        offset: screen.value.px(20),
-        beyond: screen.value.px(4),
-        arrowSize: screen.value.px(7),
-        textGap: screen.value.px(8),
-        label: formatLength(length),
-        toward: { x: mid.x + (centroid.x - mid.x), y: mid.y + (centroid.y - mid.y) },
-      }),
-      redundant,
-    }
-  })
-}
 
+// prettier-ignore
 const { roomCtx, annotationCtx, itemCtx, overlayCtx } = buildCanvasContexts({
-  activeVertexIndex,
-  angleArcs,
-  angleLabels,
-  dash,
-  distanceDimensions,
-  draftSegment,
-  edgeCursor,
-  edgeHitWidth,
-  highlightEdgeIndex,
-  labelFontSize,
-  labelHaloWidth,
-  northCompass,
-  northNeedles,
-  onNorthPick,
-  outlineEdges,
-  outsideIds,
-  overallDimensions,
-  previewTrayLength,
-  props,
-  scaleBar,
-  selectedVertexIndex,
-  stairLabel,
-  visibleWallDimensions,
-  outlinePoints,
-  wallBandVisible,
-  wallBandPath,
-  levelWallThickness,
-  pointsAttr,
-  floorRings,
-  floorPath,
-  floorCutRings,
-  isSelected,
-  guides,
-  stairs,
-  openingThickness,
-  openingFrame,
-  openings,
-  openingLabelPoint,
-  measurePoints,
-  measurePreview,
-  measureGeometry,
-  screen,
-  snapMarker,
-  snapKindLabel,
-  typedLength,
-  hoverPoint,
-  bubble,
-  keepouts,
-  columns,
-  visibleEquipment,
-  drag,
-  rowTransform,
-  equipmentTransform,
-  legendKeyOf,
-  equipmentColor,
-  cableColor,
-  previewOutline,
-  previewDims,
-  previewVertex,
-  ghostRect,
-  ghostRectTransform,
-  previewRect,
-  openingPreview,
-  previewOpeningLabel,
-  previewTrayPoints,
-  selectedBoxes,
-  selectedPose,
-  selectedIds,
-  groupDragBox,
-  boxRect,
-  activeOutline,
-  vertexHitRadius,
-  isDrawing,
-  draftLinePoints,
-  draftOutline,
-  cursorRays,
-  cursorRayTicks,
-  cursorRayLabels,
-  formatLength,
-  poseTransform,
+  activeVertexIndex, angleArcs, angleLabels, dash, distanceDimensions, draftSegment, edgeCursor, edgeHitWidth,
+  highlightEdgeIndex, labelFontSize, labelHaloWidth, northCompass, northNeedles, onNorthPick, outlineEdges, outsideIds,
+  overallDimensions, previewTrayLength, props, scaleBar, selectedVertexIndex, stairLabel, visibleWallDimensions, outlinePoints,
+  wallBandVisible, wallBandPath, levelWallThickness, pointsAttr, floorRings, floorPath, floorCutRings, isSelected,
+  guides, stairs, openingThickness, openingFrame, openings, openingLabelPoint, measurePoints, measurePreview,
+  measureGeometry, screen, snapMarker, snapKindLabel, typedLength, hoverPoint, bubble, keepouts,
+  columns, visibleEquipment, drag, rowTransform, equipmentTransform, legendKeyOf, equipmentColor, cableColor,
+  previewOutline, previewDims, previewVertex, ghostRect, ghostRectTransform, previewRect, openingPreview, previewOpeningLabel,
+  previewTrayPoints, selectedBoxes, selectedPose, selectedIds, groupDragBox, boxRect, activeOutline, vertexHitRadius,
+  isDrawing, draftLinePoints, draftOutline, cursorRays, cursorRayTicks, cursorRayLabels, formatLength, poseTransform,
 })
 </script>
+
+
+
+

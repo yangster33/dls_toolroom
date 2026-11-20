@@ -1,3 +1,4 @@
+/* oxlint-disable no-unused-vars */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** 画布四层 SVG 的 props 装配。 */
 import { computed } from 'vue'
@@ -129,7 +130,7 @@ export function buildCanvasContexts(d: Record<string, any>) {
     showGuides: props.showGuides,
     guides: guides.value,
     stairs: stairs.value,
-    stairLabel,
+    stairLabel: (stair: any) => stairLabel(stair, props.doc.levels),
     openings: openings.value,
     openingThickness: openingThickness.value,
     openingFrame,
@@ -232,3 +233,4 @@ export function buildCanvasContexts(d: Record<string, any>) {
 
   return { roomCtx, annotationCtx, itemCtx, overlayCtx }
 }
+

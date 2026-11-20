@@ -54,7 +54,7 @@ function effectiveLines(file: string): number {
 }
 
 /** 棘轮：当前超限文件与基线；拆分后只能从这里删除条目。 */
-const ALLOW = new Map<string, number>([['canvas/RoomCanvas.vue', 3606]])
+const ALLOW = new Map<string, number>([])
 
 const LIMIT = 500
 

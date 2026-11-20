@@ -1,3 +1,4 @@
+/* oxlint-disable no-unused-vars */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** 画布视图：内容框、平移缩放、屏幕尺度、网格。 */
 import { computed, ref, watch } from 'vue'
@@ -166,3 +167,4 @@ export function useCanvasView(props: any, emit: any, d: Record<string, any>) {
     gridYs,
   }
 }
+

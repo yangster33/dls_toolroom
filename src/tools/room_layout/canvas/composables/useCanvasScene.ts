@@ -1,3 +1,4 @@
+/* oxlint-disable no-unused-vars */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** 画布场景派生：楼层/门窗/设备可见性/墙带/地板环。 */
 import { computed, ref } from 'vue'
@@ -235,3 +236,4 @@ export function useCanvasScene(props: any, emit: any) {
     openingLabelPoint,
   }
 }
+

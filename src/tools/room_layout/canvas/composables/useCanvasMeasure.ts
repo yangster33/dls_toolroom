@@ -1,3 +1,4 @@
+/* oxlint-disable no-unused-vars */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** 尺子/量角器：已点、实时预览与图层几何。 */
 import { computed, ref } from 'vue'
@@ -123,3 +124,4 @@ export function useCanvasMeasure(props: any, d: Record<string, any>) {
     measureGeometry,
   }
 }
+
