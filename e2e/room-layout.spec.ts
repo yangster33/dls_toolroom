@@ -245,9 +245,10 @@ test('机房平面图：默认开放第 1、2 步（基础 + 静电地板）', a
   await expect(page.locator('.rl-status')).toContainText('吸附 关')
   await page.locator('.layer-toggle').filter({ hasText: '吸附' }).locator('input').check()
 
-  // 导出仍然可用
+  // 导出仍然可用：先展开「导出」下拉，按钮文案是「JSON 数据」
+  await page.locator('.export-menu > summary').click()
   const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'JSON', exact: true }).click()
+  await page.getByRole('button', { name: 'JSON 数据', exact: true }).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('room-layout.json')
 
