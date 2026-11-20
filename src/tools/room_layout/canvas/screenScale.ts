@@ -52,7 +52,10 @@ function round(value: number): number {
  * 由视图宽（世界单位）与画布像素宽求 `scale`。
  * 画布未测量（宽高为 0，例如初次渲染、面板折叠）时返回兜底值。
  */
-export function screenScaleOf(viewWidth: number, canvasWidth: number): {
+export function screenScaleOf(
+  viewWidth: number,
+  canvasWidth: number,
+): {
   scale: number
   canvasMeasured: boolean
 } {

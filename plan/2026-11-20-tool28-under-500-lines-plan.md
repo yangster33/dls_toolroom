@@ -172,5 +172,5 @@ npm run build-only
 | P1 | 完成 | doc/checks 拆分（doc.ts / checks.ts 变 barrel/主入口） |
 | P2 | 完成 | 页面脚本拆成 session + 9 个 domain composable |
 | P3/P4/P5 | 完成 | 页面模板拆成 13 个面板/画布组件（最大 375 行），页面 152 行；样式拆成 2 个全局 css（418/413 行） |
-| P6/P7 | 待做 | 画布 RoomCanvas 仍 3606 行，allowlist 仅剩这一项 |
+| P6/P7 | 进行中 | 画布样式已拆 2 个 css；模板已拆 RoomLayer / AnnotationLayer / ItemLayer / OverlayLayer；RoomCanvas 3606 → 2320，剩 script 拆分 |
 | P8 | 进行中 | CSS 已纳入 maxLines 守卫；README 模块地图待补 |

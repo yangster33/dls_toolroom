@@ -9,7 +9,11 @@
       :y="symbol.panel.y"
       :width="symbol.panel.w"
       :height="symbol.panel.h"
-      :class="['op-panel', toneClass, { 'is-preview': preview, 'is-invalid': invalid, 'is-selected': selected }]"
+      :class="[
+        'op-panel',
+        toneClass,
+        { 'is-preview': preview, 'is-invalid': invalid, 'is-selected': selected },
+      ]"
       vector-effect="non-scaling-stroke"
     />
     <line

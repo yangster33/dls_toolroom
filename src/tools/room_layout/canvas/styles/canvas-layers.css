@@ -1,0 +1,370 @@
+/* 画布：构件/设备/选中/预览图层 */
+.room-outline {
+  fill: #fbfaf6;
+  stroke: #374151;
+  stroke-width: 2.5;
+}
+
+.dim-text {
+  font-size: 240px;
+  font-weight: 600;
+  fill: #475569;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 56px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.dim-text.live {
+  fill: #2563eb;
+}
+
+.dim-text.is-scale {
+  font-size: 220px;
+  fill: #334155;
+}
+
+.scale-line {
+  stroke: #334155;
+  stroke-width: 1.2;
+  opacity: 0.85;
+}
+
+.keepout-rect {
+  fill: #f3f4f6;
+  stroke: #9ca3af;
+  stroke-width: 1;
+  stroke-dasharray: 6 4;
+}
+
+.row-rect {
+  fill: transparent;
+  stroke: #94a3b8;
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+}
+
+.row-band.is-selected .row-rect {
+  stroke: #2563eb;
+  stroke-width: 2;
+}
+
+.row-label {
+  font-size: 180px;
+  font-weight: 700;
+  fill: #64748b;
+  pointer-events: none;
+}
+
+.slot {
+  stroke: #cbd5e1;
+  stroke-width: 0.5;
+}
+
+.slot-free {
+  fill: transparent;
+}
+
+.slot-blocked {
+  fill: #e5e7eb;
+}
+
+.slot-locked {
+  fill: #bfdbfe;
+}
+
+.slot-auto {
+  fill: transparent;
+}
+
+.column-rect {
+  fill: #8b8b8b;
+  stroke: #4b5563;
+  stroke-width: 1.5;
+}
+
+.column-rect.is-selected {
+  stroke: #2563eb;
+}
+
+.stair-rect {
+  fill: #eef2ff;
+  stroke: #4f46e5;
+  stroke-width: 1.4;
+}
+
+.stair.is-selected .stair-rect {
+  stroke: #2563eb;
+  stroke-width: 2.4;
+}
+
+.stair-line {
+  stroke: #6366f1;
+  stroke-width: 0.8;
+  opacity: 0.7;
+}
+
+.stair-label {
+  font-size: 150px;
+  fill: #3730a3;
+  pointer-events: none;
+}
+
+.opening-marker {
+  fill: #ffffff;
+  stroke: #b45309;
+  stroke-width: 1.6;
+}
+
+.opening-window .opening-marker {
+  stroke: #0369a1;
+}
+
+.opening-feeder-window .opening-marker {
+  stroke: #b91c1c;
+  /* 屏幕恒定：60/40 在这个语境下是一整段长划线，读不出"洞"的虚线语义 */
+  stroke-dasharray: 8 5;
+}
+
+.opening.is-selected .opening-marker {
+  fill: #fef3c7;
+  stroke-width: 2.6;
+}
+
+.opening-hit {
+  fill: transparent;
+  pointer-events: all;
+  cursor: grab;
+}
+
+.opening-label {
+  font-size: 130px;
+  fill: #92400e;
+  pointer-events: none;
+}
+
+.preview-opening {
+  fill: rgba(37, 99, 235, 0.12);
+  stroke: #2563eb;
+  stroke-width: 1.8;
+  stroke-dasharray: 8 5;
+}
+
+.preview-opening.is-invalid {
+  fill: rgba(220, 38, 38, 0.1);
+  stroke: #dc2626;
+  stroke-dasharray: 6 4;
+}
+
+.preview-label.is-invalid {
+  fill: #dc2626;
+}
+
+.equipment-rect {
+  stroke: #374151;
+  stroke-width: 1.1;
+}
+
+.row-band.is-stale,
+.equipment.is-stale,
+.tray.is-stale {
+  opacity: 0.5;
+}
+
+.row-band.is-dragging,
+.equipment.is-dragging {
+  opacity: 0.35;
+}
+
+.equipment.is-locked .equipment-rect {
+  stroke-width: 2;
+}
+
+.equipment.is-selected .equipment-rect {
+  stroke: #2563eb;
+  stroke-width: 2.6;
+}
+
+.equipment.is-outside .equipment-rect {
+  stroke: #dc2626;
+  stroke-width: 2.6;
+}
+
+.equipment.is-changed .equipment-rect {
+  animation: changed-pulse 0.8s ease-in-out 2;
+}
+
+.equipment-label {
+  font-size: 150px;
+  fill: #111827;
+  pointer-events: none;
+}
+
+.feeder-label {
+  fill: #b91c1c;
+  font-size: 130px;
+}
+
+.lock-dot {
+  fill: #2563eb;
+  stroke: #ffffff;
+  stroke-width: 1;
+}
+
+.tray-line {
+  stroke: #b08968;
+  opacity: 0.8;
+}
+
+.tray.is-selected .tray-line {
+  stroke: #2563eb;
+  opacity: 1;
+}
+
+.tray.is-outside .tray-line {
+  stroke: #dc2626;
+}
+
+.selection-rect {
+  fill: none;
+  stroke: #2563eb;
+  stroke-width: 2;
+  stroke-dasharray: 8 5;
+}
+
+.selection-rect.is-primary {
+  stroke-width: 2.8;
+  stroke-dasharray: none;
+}
+
+.selection-rect.is-group {
+  stroke: #0ea5e9;
+  stroke-width: 1.6;
+}
+
+.select-box {
+  fill: rgba(37, 99, 235, 0.08);
+  stroke: #2563eb;
+  stroke-width: 1.2;
+  stroke-dasharray: 6 4;
+}
+
+.vertex-hit {
+  fill: transparent;
+  pointer-events: all;
+  cursor: grab;
+}
+
+.edge-hit {
+  stroke: transparent;
+  fill: none;
+  pointer-events: stroke;
+}
+
+.edge-hit:hover {
+  stroke: rgb(37 99 235 / 0.25);
+}
+
+.edge-active {
+  stroke: #2563eb;
+  stroke-width: 2.4;
+  opacity: 0.9;
+}
+
+.preview-outline {
+  fill: rgba(37, 99, 235, 0.08);
+  stroke: #2563eb;
+  stroke-width: 1.8;
+  stroke-dasharray: 8 5;
+}
+
+.preview-handle {
+  fill: rgba(37, 99, 235, 0.18);
+  stroke: #1d4ed8;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.preview-rect {
+  fill: rgba(37, 99, 235, 0.12);
+  stroke: #2563eb;
+  stroke-width: 1.8;
+  stroke-dasharray: 8 5;
+}
+
+.preview-label {
+  fill: #1d4ed8;
+  font-size: 220px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 60px;
+}
+
+.preview-tray-line {
+  stroke: #2563eb;
+  /* 屏幕恒定：该元素带 non-scaling-stroke，宽度按屏幕像素而不是世界单位 */
+  stroke-width: 2.5;
+  stroke-dasharray: 10 6;
+}
+
+.handle {
+  fill: #ffffff;
+  stroke: #2563eb;
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+
+.vertex-handle {
+  fill: #ffffff;
+}
+
+.vertex-handle:hover,
+.vertex-handle.is-active,
+.vertex-handle.is-selected {
+  fill: #2563eb;
+}
+
+.vertex-handle.is-selected {
+  stroke: #1d4ed8;
+  stroke-width: 2.4;
+}
+
+.tray-handle {
+  fill: #ffffff;
+}
+
+.draft-line {
+  stroke: #2563eb;
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+
+.draft-handle {
+  fill: #dbeafe;
+}
+
+.canvas-hint {
+  position: absolute;
+  left: 0.6rem;
+  bottom: 0.5rem;
+  max-width: calc(100% - 1.2rem);
+  padding: 0.2rem 0.45rem;
+  font-size: 10px;
+  color: #64748b;
+  background: rgb(255 255 255 / 0.86);
+  border: 1px solid #e5e7eb;
+  border-radius: 0.25rem;
+  pointer-events: none;
+}
+
+@keyframes changed-pulse {
+  0%,
+  100% {
+    fill-opacity: 1;
+  }
+  50% {
+    fill-opacity: 0.35;
+  }
+}
