@@ -108,6 +108,8 @@ export function useLayoutSession() {
   const showRowsLayer = computed(() => allSteps || stepLayers.value.rows)
   const showTraysLayer = computed(() => allSteps || (stepLayers.value.trays && show.trays))
   const showCablesLayer = computed(() => allSteps || (stepLayers.value.cables && show.cables))
+  /** 生成按钮：第 1 步以外都允许。 */
+  const generationAllowed = computed(() => allSteps || activeStep.value !== 'room')
 
   const canvasRef = ref<CanvasApi | null>(null)
   const contentOverflow = ref(false)
@@ -174,6 +176,7 @@ export function useLayoutSession() {
     showRowsLayer,
     showTraysLayer,
     showCablesLayer,
+    generationAllowed,
     canvasRef,
     contentOverflow,
     northPanelOpen,

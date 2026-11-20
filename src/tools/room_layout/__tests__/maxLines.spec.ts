@@ -17,7 +17,7 @@ function walk(dir: string): string[] {
     if (statSync(full).isDirectory()) {
       if (entry === '__tests__' || entry === '__snapshots__') continue
       files.push(...walk(full))
-    } else if (/\.(ts|vue)$/.test(entry)) {
+    } else if (/\.(ts|vue|css)$/.test(entry)) {
       files.push(full)
     }
   }
@@ -54,10 +54,7 @@ function effectiveLines(file: string): number {
 }
 
 /** 棘轮：当前超限文件与基线；拆分后只能从这里删除条目。 */
-const ALLOW = new Map<string, number>([
-  ['RoomLayoutPage.vue', 5859],
-  ['canvas/RoomCanvas.vue', 3606],
-])
+const ALLOW = new Map<string, number>([['canvas/RoomCanvas.vue', 3606]])
 
 const LIMIT = 500
 

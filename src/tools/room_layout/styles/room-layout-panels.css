@@ -1,0 +1,489 @@
+/* 机房工具：面板/属性/表格/状态栏 */
+.equipment-table thead th {
+  position: sticky;
+  top: 0;
+  font-weight: 600;
+  background: var(--color-base-200);
+  z-index: 1;
+}
+
+.equipment-table td:nth-child(4) {
+  white-space: normal;
+}
+
+/* 画布右上角的图例：只在第 2 步及以后出现 */
+.floor-legend {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem 0.5rem;
+  max-width: 62%;
+  padding: 0.22rem 0.45rem;
+  font-size: 0.6rem;
+  color: var(--color-base-content);
+  pointer-events: auto;
+  background: color-mix(in oklab, var(--color-base-100) 92%, transparent);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.25rem;
+}
+
+.floor-legend-title {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.floor-legend-title:hover {
+  color: var(--color-primary);
+  opacity: 1;
+}
+
+.floor-legend.is-collapsed {
+  gap: 0;
+  padding: 0.18rem 0.4rem;
+}
+
+.floor-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.floor-legend-item:hover,
+.floor-legend-item:focus-visible {
+  color: var(--color-primary);
+  outline: none;
+}
+
+.floor-legend-item:active {
+  transform: scale(0.97);
+}
+
+.floor-swatch {
+  display: inline-block;
+  width: 1.05rem;
+  height: 0.7rem;
+  border-radius: 1px;
+}
+
+.floor-swatch.is-paved {
+  background: rgb(148 163 184 / 22%);
+  border: 1px solid rgb(100 116 139 / 45%);
+}
+
+.floor-swatch.is-unpaved {
+  background: #fbfaf6;
+  border: 1px dashed rgb(148 163 184 / 80%);
+}
+
+.floor-swatch.is-line {
+  height: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+/* ---------------- 第 3 步 · 配套设备 ---------------- */
+
+.support-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  max-height: 11rem;
+  margin-bottom: 0.15rem;
+  overflow-y: auto;
+}
+
+.support-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  padding: 0.14rem 0.22rem;
+  font-size: 0.62rem;
+  background: var(--color-base-200);
+  border-radius: 0.2rem;
+  cursor: pointer;
+}
+
+.support-row.is-selected {
+  outline: 1px solid var(--color-primary);
+}
+
+.support-row-name {
+  line-height: 1.3;
+}
+
+.support-row-meta {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  opacity: 0.6;
+}
+
+.rl-readout {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  text-align: right;
+}
+
+.finish-item.is-blocker {
+  color: var(--color-error);
+}
+
+.finish-item.is-warning {
+  color: var(--color-warning);
+}
+
+.rl-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.64rem;
+  line-height: 1.45;
+  color: var(--color-base-content);
+  opacity: 0.6;
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  font-size: 0.58rem;
+  color: var(--color-base-content);
+  opacity: 0.8;
+}
+
+.field input,
+.field select {
+  width: 100%;
+}
+
+.field-wide {
+  margin-top: 0.35rem;
+}
+
+.checkbox-field {
+  flex-direction: row;
+  gap: 0.25rem;
+  align-items: center;
+  margin-top: 0.9rem;
+}
+
+.rl-canvas-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 220px;
+  height: auto;
+}
+
+.rl-canvas-wrap > :first-child {
+  flex: 1;
+  min-height: 0;
+}
+
+/*
+ * 视图控件钉在画布左下：margin-top:auto 推到画布底部，sticky bottom 保证
+ * 画布底部超出视口时贴在可见区域的底部（不用 JS 跟随）。
+ */
+.north-panel {
+  position: absolute;
+  right: 0.5rem;
+  /* 抬到指北针上方，别把罗盘盖住 */
+  bottom: 7rem;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  width: 11rem;
+  padding: 0.4rem 0.45rem;
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.3rem;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 10%);
+}
+
+.north-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.north-panel-close {
+  width: 1.1rem;
+  height: 1.1rem;
+  font-size: 0.8rem;
+  line-height: 1;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+.north-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+}
+
+.canvas-view-controls {
+  position: sticky;
+  bottom: 0.4rem;
+  left: 0.5rem;
+  align-self: flex-start;
+  margin-top: auto;
+  z-index: 3;
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+  padding: 0.15rem 0.25rem;
+  background: color-mix(in oklab, var(--color-base-100) 88%, transparent);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.25rem;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 6%);
+}
+
+.view-group {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.view-divider {
+  width: 1px;
+  height: 1.1rem;
+  background: var(--color-base-300);
+}
+
+.view-btn {
+  min-width: 1.5rem;
+  padding: 0.05rem 0.3rem;
+  font-size: 0.68rem;
+  line-height: 1.2;
+  color: var(--color-base-content);
+  cursor: pointer;
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.2rem;
+}
+
+.view-btn:hover {
+  color: var(--color-primary-content);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.view-btn-wide {
+  min-width: 2.4rem;
+}
+
+.rl-status {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.55rem;
+  align-items: center;
+  padding: 0.2rem 0.45rem;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  white-space: nowrap;
+  color: var(--color-base-content);
+  background: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+  border-top: 0;
+  border-radius: 0 0 0.35rem 0.35rem;
+  opacity: 0.8;
+}
+
+.rl-status-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-primary);
+}
+
+.rl-status-fit {
+  flex: 0 0 auto;
+  padding: 0 0.3rem;
+  font: inherit;
+  color: var(--color-primary-content);
+  cursor: pointer;
+  background: var(--color-primary);
+  border: 0;
+  border-radius: 0.2rem;
+}
+
+.rl-change {
+  margin-left: auto;
+  color: var(--color-primary);
+}
+
+.rl-cursor {
+  min-width: 5.5rem;
+  text-align: right;
+  opacity: 0.6;
+}
+
+.vertex-head,
+.vertex-row {
+  display: grid;
+  grid-template-columns: 2.1rem minmax(0, 1fr) minmax(0, 1fr) 2rem;
+  gap: 0.2rem;
+  align-items: center;
+}
+
+.vertex-head {
+  margin-bottom: 0.2rem;
+  font-size: 0.58rem;
+  color: var(--color-base-content);
+  opacity: 0.55;
+}
+
+.vertex-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.vertex-name {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  opacity: 0.7;
+}
+
+.vertex-row .btn {
+  padding: 0 0.2rem;
+}
+
+.edge-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.6rem;
+  margin-top: 0.35rem;
+  font-size: 0.62rem;
+  color: var(--color-base-content);
+  opacity: 0.7;
+}
+
+.edge-list span {
+  padding: 0 0.15rem;
+  cursor: pointer;
+  border-radius: 0.15rem;
+}
+
+.edge-list span:hover {
+  background: var(--color-base-200);
+}
+
+.edge-list span.is-selected {
+  color: var(--color-primary-content);
+  background: var(--color-primary);
+  opacity: 1;
+}
+
+.vertex-row {
+  cursor: pointer;
+}
+
+.vertex-row.is-selected {
+  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+  border-radius: 0.2rem;
+}
+
+.selection-head {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin-bottom: 0.35rem;
+  font-size: 0.76rem;
+}
+
+.selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.45rem;
+}
+
+.multi-align {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  margin-top: 0.45rem;
+}
+
+.brush-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0.25rem 0.4rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.72rem;
+  color: var(--color-base-content);
+  background: color-mix(in oklab, var(--color-primary) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-primary) 35%, transparent);
+  border-radius: 0.3rem;
+}
+
+.rl-toast {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 40;
+  max-width: 22rem;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.7rem;
+  color: var(--color-neutral-content);
+  background: var(--color-neutral);
+  border-radius: 0.3rem;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+
+@media (max-width: 1250px) {
+  .rl-grid {
+    grid-template-columns: 196px minmax(0, 1fr) 250px;
+  }
+}
+
+@media (max-width: 1050px) {
+  .rl-grid {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .rl-main {
+    position: static;
+    height: auto;
+    min-height: 0;
+  }
+
+  .rl-canvas-wrap {
+    flex: none;
+    height: 460px;
+  }
+}

@@ -1,0 +1,496 @@
+/* 机房工具：画布/栅格/基础控件 */
+.room-layout-page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.6rem 1rem 0.9rem;
+}
+.rl-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rl-eyebrow {
+  margin: 0 0 0.05rem;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.16em;
+  color: var(--color-base-content);
+  opacity: 0.5;
+}
+
+.rl-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.rl-subtitle {
+  max-width: 54rem;
+  margin: 0.1rem 0 0;
+  font-size: 0.7rem;
+  color: var(--color-base-content);
+  opacity: 0.65;
+}
+
+.rl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* 导出合并入口（下拉）：SVG/PNG/JSON + 两类自查报告 */
+.export-menu {
+  position: relative;
+  display: inline-block;
+}
+
+.export-menu > summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.export-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.export-menu-panel {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 11rem;
+  padding: 0.2rem;
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.35rem;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 12%);
+}
+
+.export-menu-panel button {
+  padding: 0.3rem 0.45rem;
+  font-size: 0.72rem;
+  color: var(--color-base-content);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.export-menu-panel button:hover {
+  background: var(--color-base-200);
+}
+
+.export-menu-sep {
+  height: 1px;
+  margin: 0.2rem 0.3rem;
+  background: var(--color-base-300);
+}
+
+/* 校核：实时徽章 + 规则与阈值折叠区 */
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  margin-left: 0.35rem;
+  padding: 0 0.28rem;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: var(--color-error-content);
+  background: var(--color-error);
+  border-radius: 999px;
+}
+
+.check-rules {
+  margin-bottom: 0.35rem;
+  font-size: 0.7rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.25rem;
+}
+
+.check-rules > summary {
+  padding: 0.3rem 0.4rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.check-rules > summary::-webkit-details-marker {
+  display: none;
+}
+
+.rules-off {
+  margin-left: 0.3rem;
+  opacity: 0.55;
+}
+
+.check-rules-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.2rem 0.4rem 0.4rem;
+  border-top: 1px dashed var(--color-base-300);
+}
+
+.check-threshold-row {
+  display: grid;
+  grid-template-columns: 1fr 5.2rem 2.4rem;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.check-threshold-label {
+  overflow: hidden;
+  font-size: 0.66rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check-threshold-unit {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  opacity: 0.55;
+}
+
+.check-rules-hint {
+  margin: 0.1rem 0;
+  font-size: 0.62rem;
+  line-height: 1.4;
+  opacity: 0.55;
+}
+
+.check-rule-toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.1rem 0.4rem;
+  margin: 0.2rem 0;
+}
+
+.check-rule-toggle {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  font-size: 0.64rem;
+  opacity: 0.85;
+}
+
+.mode-switch {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.25rem;
+}
+
+.mode-switch button {
+  padding: 0.18rem 0.45rem;
+  font-size: 0.66rem;
+  color: var(--color-base-content);
+  background: var(--color-base-100);
+  border: 0;
+  cursor: pointer;
+}
+
+.mode-switch button.is-active {
+  color: var(--color-primary-content);
+  background: var(--color-primary);
+}
+
+.manual-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  padding: 0.32rem 0.55rem;
+  font-size: 0.68rem;
+  color: var(--color-base-content);
+  background: color-mix(in oklab, var(--color-info) 8%, var(--color-base-100));
+  border: 1px dashed var(--color-base-300);
+  border-radius: 0.3rem;
+}
+
+.manual-banner.is-dirty {
+  border-color: var(--color-warning);
+  background: color-mix(in oklab, var(--color-warning) 9%, var(--color-base-100));
+}
+
+.manual-banner.is-auto {
+  border-style: solid;
+  opacity: 0.85;
+}
+
+.manual-banner .btn {
+  margin-left: auto;
+}
+
+.hidden-input {
+  display: none;
+}
+
+.rl-alert {
+  padding: 0.22rem 0.5rem;
+  font-size: 0.66rem;
+  line-height: 1.35;
+  border-radius: 0.3rem;
+}
+
+.rl-grid {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 248px;
+  gap: 0.45rem;
+  align-items: start;
+  /* 粘附行程要给底部图签留位：--sheet-footer-h 由 DlsMainLayout 实测回写 */
+  min-height: calc(100dvh + var(--sheet-footer-h, 48px) + 3rem);
+}
+
+.rl-left,
+.rl-right,
+.rl-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+/* 方案 A：workbench 内 sticky。网格加最小高度给粘附行程，sticky 在网格底部停住，
+   网格之后才是公共图签条，因此不会被遮挡 */
+.rl-main {
+  position: sticky;
+  top: 4.5rem;
+  align-self: start;
+  /*
+   * 占满视口：sticky 吸顶后（top 4.5rem）画布底部正好落在视口底部，
+   * 状态栏贴在下方。不要再用"页头占高"去削画布——那样滚到工作台也长不高。
+   */
+  height: calc(100dvh - 5.25rem);
+  min-height: 360px;
+}
+
+/* 右栏与左栏同构：普通流，随页面滚动 */
+.rl-right-inner {
+  display: contents;
+}
+
+.selection-card {
+  position: static;
+}
+
+.rl-card {
+  padding: 0.45rem 0.5rem;
+  background: color-mix(in oklab, var(--color-base-100) 82%, transparent);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.35rem;
+}
+
+.rl-card-title {
+  margin: 0 0 0.3rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.rl-details > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.rl-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.22rem;
+}
+
+.current-tool {
+  margin-left: 0.4rem;
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  opacity: 0.6;
+}
+
+.action-group {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.action-group-label {
+  font-size: 0.55rem;
+  letter-spacing: 0.06em;
+  color: var(--color-base-content);
+  opacity: 0.55;
+}
+
+.action-group-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+}
+
+.stage-actions .btn.is-active {
+  color: var(--color-primary-content);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.place-panel .field-grid {
+  margin-bottom: 0.25rem;
+}
+
+.level-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.22rem;
+  margin-bottom: 0.3rem;
+}
+
+.level-tab {
+  padding: 0.16rem 0.45rem;
+  font-size: 0.66rem;
+  color: var(--color-base-content);
+  background: var(--color-base-200);
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.2rem;
+  cursor: pointer;
+}
+
+.level-tab.is-active {
+  color: var(--color-primary-content);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.level-fields {
+  margin-bottom: 0.25rem;
+}
+
+.step-finish .finish-list {
+  margin: 0.2rem 0 0;
+  padding-left: 0.9rem;
+  font-size: 0.66rem;
+  line-height: 1.55;
+}
+
+/* ---------------- 第 2 步 · 静电地板 ---------------- */
+
+.floor-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.22rem;
+  margin-bottom: 0.3rem;
+}
+
+.rl-sub-title {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-base-content);
+  opacity: 0.8;
+}
+
+.floor-card .finish-list {
+  margin: 0.2rem 0 0;
+  padding-left: 0.9rem;
+  font-size: 0.66rem;
+  line-height: 1.55;
+  list-style: disc;
+}
+
+.floor-bom {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.62rem;
+}
+
+.floor-bom th,
+.floor-bom td {
+  padding: 0.13rem 0.2rem;
+  text-align: left;
+  border-bottom: 1px dashed var(--color-base-300);
+}
+
+.floor-bom th {
+  font-weight: 500;
+  color: var(--color-base-content);
+  opacity: 0.7;
+}
+
+.floor-bom td {
+  font-family: var(--font-mono);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.floor-area-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-top: 0.35rem;
+}
+
+.floor-area-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  padding: 0.12rem 0.2rem;
+  font-size: 0.62rem;
+  background: var(--color-base-200);
+  border-radius: 0.2rem;
+}
+
+.support-plan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.4rem;
+  margin-bottom: 0.3rem;
+  font-size: 0.58rem;
+  opacity: 0.75;
+}
+
+.support-plan-seed {
+  padding: 0 0.25rem;
+  font-family: var(--font-mono);
+  background: var(--color-base-200);
+  border-radius: 0.2rem;
+}
+
+/* ---------------- 设备清单 ---------------- */
+
+.equipment-table-wrap {
+  max-height: 16rem;
+  overflow: auto;
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.2rem;
+}
+
+.equipment-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.6rem;
+}
+
+.equipment-table th,
+.equipment-table td {
+  padding: 0.12rem 0.25rem;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px dashed var(--color-base-300);
+}
