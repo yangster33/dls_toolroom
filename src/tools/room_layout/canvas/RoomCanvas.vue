@@ -939,6 +939,26 @@
           vector-effect="non-scaling-stroke"
         />
       </g>
+      <g v-if="cursorRays.length" id="layer-crosshair" pointer-events="none">
+        <line
+          v-for="ray in cursorRays"
+          :key="`ray-${ray.dir}`"
+          :x1="ray.from.x"
+          :y1="ray.from.y"
+          :x2="ray.to.x"
+          :y2="ray.to.y"
+          class="crosshair-ray"
+          vector-effect="non-scaling-stroke"
+        />
+        <circle
+          v-if="hoverPoint"
+          :cx="hoverPoint.x"
+          :cy="hoverPoint.y"
+          :r="screen.px(2.2)"
+          class="crosshair-dot"
+        />
+      </g>
+
       <g v-if="liveDims.length" id="layer-live-dims" pointer-events="none">
         <LiveDimShape
           v-for="dim in liveDims"
@@ -989,6 +1009,7 @@ import { buildSnapContext } from '../model/snapContext'
 import { pairGap, boxOf } from '../model/clearance'
 import { draggedBox, itemBox } from '../model/multiSelect'
 import { nearestObjectDims, wallDims, type LiveDim } from '../model/liveDims'
+import { crosshairRays, type CrosshairRay } from '../model/crosshairRays'
 import { bboxOfPoints, rowAABB } from '../model/geom'
 import { distanceAlongNormal, edgeFrame, stretchEdge } from '../model/edgeDrag'
 import { angleMeasure, arcPolyline, bisector, distanceMeasure } from '../model/measure'
@@ -2149,6 +2170,25 @@ const liveDims = computed<LiveDim[]>(() => {
   if (near.v) dims.push(near.v)
   dims.push(...wallDims(subject.box, props.scene.bbox))
   return dims
+})
+
+/* ---------------- 十字光标射线（被墙/实体挡住就停） ---------------- */
+
+const cursorRays = computed<CrosshairRay[]>(() => {
+  const at = hoverPoint.value
+  if (!at || props.tool === 'pan' || drag.value?.type === 'pan') return []
+  const boxes: BBox[] = []
+  for (const item of props.scene.equipment) boxes.push(boxOf(item.rect, item.rotation ?? 0))
+  for (const row of props.scene.rows) boxes.push(boxOf(rowAABB(row)))
+  for (const column of columns.value) boxes.push(boxOf(column.rect))
+  for (const keepout of keepouts.value) boxes.push(boxOf(keepout.rect))
+  for (const stair of stairs.value) boxes.push(boxOf(stair.rect))
+  const rect = viewRect.value
+  return crosshairRays(
+    at,
+    { minX: rect.x, minY: rect.y, maxX: rect.x + rect.w, maxY: rect.y + rect.h },
+    { walls: [props.scene.outline, ...props.scene.holes], boxes },
+  )
 })
 
 /**
@@ -3475,6 +3515,18 @@ defineExpose({ fit, zoomBy, flashNudge })
   stroke: #ffffff;
   stroke-width: 40px;
   pointer-events: none;
+}
+
+/* 十字光标射线：被墙/设备挡住即止，不穿透 */
+.crosshair-ray {
+  stroke: #94a3b8;
+  stroke-width: 0.6;
+  opacity: 0.9;
+}
+
+.crosshair-dot {
+  fill: #2563eb;
+  opacity: 0.85;
 }
 
 .tool-pan .room-svg {

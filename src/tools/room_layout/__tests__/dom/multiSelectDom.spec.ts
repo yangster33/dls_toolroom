@@ -104,4 +104,17 @@ describe('画布 · 多选指针交互', () => {
     expect(wrapper.findAll('.live-dim-wall').length).toBeGreaterThan(1)
     expect(wrapper.findAll('.live-dim-near').length).toBeGreaterThan(0)
   })
+
+  it('十字光标是会被挡住的射线：移动时出现、离开后消失、不带距离数字', async () => {
+    const { wrapper } = setup()
+    const svg = wrapper.find('svg').element
+    svg.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 120, clientY: 90 }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(wrapper.findAll('.crosshair-ray').length).toBeGreaterThan(0)
+    // 光标自身不带任何测距标签
+    expect(wrapper.findAll('#layer-crosshair text')).toHaveLength(0)
+    svg.dispatchEvent(new MouseEvent('pointerleave'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(wrapper.findAll('.crosshair-ray')).toHaveLength(0)
+  })
 })
