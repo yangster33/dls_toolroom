@@ -2389,31 +2389,18 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { PhWarning } from '@phosphor-icons/vue'
 import { downloadBlob } from '@/utils/download'
 import { buildCheckCsv, buildCheckReport } from './checksReport'
-import {
-  CHECK_RULE_KEYS,
-  CHECK_RULE_LABELS,
-  CHECK_THRESHOLD_META,
-  mergeCheckConfig,
-  type CheckRuleKey,
-  type CheckThresholdKey,
-} from './model/checkConfig'
+import { CHECK_RULE_KEYS, CHECK_RULE_LABELS, CHECK_THRESHOLD_META } from './model/checkConfig'
 import { useLayoutSession } from './page/session'
 import { useFloorStep } from './page/steps/floor/useFloorStep'
 import { useLayoutSelection } from './page/composables/useLayoutSelection'
 import { useSupportStep } from './page/steps/support/useSupportStep'
 import { useLayoutTools } from './page/composables/useLayoutTools'
 import { useRoomStep } from './page/steps/room/useRoomStep'
-import { eventChecked, eventNumber, eventText } from './page/domEvents'
+import { useLayoutChecks } from './page/composables/useLayoutChecks'
+import { useLayoutWorkflow } from './page/composables/useLayoutWorkflow'
+import { eventNumber, eventText } from './page/domEvents'
 import { sceneToSvg } from './export'
-import { optimizeAuto } from './engine/optimizer'
-import {
-  findManualItem,
-  makeId,
-  manualItemsOfStage,
-  nextManualLabel,
-  nextRowLabel,
-  stageOfItem,
-} from './model/doc'
+import { findManualItem, makeId, nextManualLabel, nextRowLabel } from './model/doc'
 import {
   MOUNT_LABELS,
   POWER_FAMILY_LABELS,
@@ -2454,8 +2441,8 @@ import type {
   StageKey,
   ToolMode,
 } from './model/types'
-import type { LayoutRules, Point, Rect } from './types'
-import { stageOfStep, stepOfStage, stepSpec, type StepKey } from './model/steps'
+import type { Point, Rect } from './types'
+import { stepOfStage, stepSpec } from './model/steps'
 import RoomCanvas from './canvas/RoomCanvas.vue'
 import StepRail from './ui/StepRail.vue'
 import CanvasToolbar from './ui/CanvasToolbar.vue'
@@ -2486,15 +2473,13 @@ const {
   redoLabel,
   historyVersion,
   checkConfig,
-  setCheckConfig,
   changedIds,
   lastChange,
-  commit,
+
   update,
   undo,
   redo,
-  reset,
-  generateTo,
+
   generateAll,
 
   setMode,
@@ -2665,6 +2650,37 @@ const {
   selectedVertexInfo,
 } = roomStep
 
+const checks = useLayoutChecks(session)
+const {
+  visibleChecks,
+  visibleIssues,
+  onThresholdChange,
+  onRuleToggle,
+  resetCheckConfig,
+  liveBadge,
+} = checks
+
+const workflow = useLayoutWorkflow(session)
+const {
+  nextActionLabel,
+  generatedStageLabel,
+  goStep,
+  generateStage,
+  generateNext,
+  onGoalInput,
+  onRuleInput,
+  onAutoPerRow,
+  onAutoSide,
+  onAutoAddRow,
+  freezeStage,
+  clearStageManual,
+  clearRoomExtras,
+  autoRows,
+  optimize,
+  locate,
+  resetAll,
+} = workflow
+
 /* ---------------- 第 2 步 · 静电地板 ---------------- */
 
 const showEquipmentLegend = computed(() => showEquipmentLayer.value)
@@ -2691,44 +2707,6 @@ const generationAllowed = computed(() => allSteps || activeStep.value !== 'room'
 const cursorWorld = ref<Point | null>(null)
 /** 空格临时手型：记住按下前的工具。 */
 const spacePrevTool = ref<ToolMode | null>(null)
-
-const STAGE_LABELS: Record<StageKey, string> = {
-  room: '基础',
-  rows: '机柜列',
-  cabinets: '机柜',
-  support: '配套设备',
-  trays: '走线架',
-  cables: '线缆 / 校核',
-}
-
-const visibleChecks = computed(() => {
-  const simpleStep = activeStep.value === 'room' || activeStep.value === 'floor'
-  if (!roomOnly.value) return scene.value.checks
-  return simpleStep
-    ? scene.value.checks.filter((check) => check.key === 'room-area')
-    : scene.value.checks
-})
-const visibleIssues = computed(() => {
-  if (!roomOnly.value) return scene.value.issues
-  const stages = stepSpec(activeStep.value).stages
-  return scene.value.issues.filter((issue) => stages.includes(issue.stage))
-})
-
-const STAGE_SEQUENCE: StageKey[] = ['room', 'rows', 'cabinets', 'support', 'trays', 'cables']
-const NEXT_STAGE: Partial<Record<StageKey, { stage: StageKey; label: string }>> = {
-  room: { stage: 'rows', label: '生成机柜列' },
-  rows: { stage: 'cabinets', label: '生成机柜' },
-  cabinets: { stage: 'support', label: '生成配套' },
-  support: { stage: 'trays', label: '生成走线架' },
-  trays: { stage: 'cables', label: '生成线缆/校核' },
-  cables: { stage: 'cables', label: '重新校核' },
-}
-
-const nextActionLabel = computed(() => NEXT_STAGE[stage.value]?.label ?? '生成本步')
-const generatedStageLabel = computed(() => {
-  if (through.value <= 0) return '未生成'
-  return STAGE_LABELS[STAGE_SEQUENCE[Math.min(STAGE_SEQUENCE.length, through.value) - 1]!]
-})
 
 const roomEdges = computed(() => {
   const outline = activeLevel.value.outline
@@ -2818,7 +2796,6 @@ watch(
 )
 
 onBeforeUnmount(() => {
-  if (liveTimer) clearTimeout(liveTimer)
   window.removeEventListener('keydown', onGlobalKeyDown)
   window.removeEventListener('keyup', onGlobalKeyUp)
 })
@@ -3008,123 +2985,6 @@ function onPlaceNumber(field: keyof PlacementSize, event: Event): void {
 function resetActivePlacement(): void {
   resetPlacementFor(tool.value)
   notify(`已恢复「${activeToolLabel.value}」的默认尺寸`)
-}
-
-/* ---------------- 校核配置（阈值 / 开关） ---------------- */
-
-function onThresholdChange(key: CheckThresholdKey, event: Event): void {
-  const value = Number((event.target as HTMLInputElement).value)
-  setCheckConfig(
-    mergeCheckConfig({
-      thresholds: { ...checkConfig.value.thresholds, [key]: value },
-      disabled: checkConfig.value.disabled,
-    }),
-  )
-}
-
-function onRuleToggle(key: CheckRuleKey, event: Event): void {
-  const on = (event.target as HTMLInputElement).checked
-  const disabled = new Set<string>(checkConfig.value.disabled)
-  if (on) disabled.delete(key)
-  else disabled.add(key)
-  setCheckConfig(
-    mergeCheckConfig({
-      thresholds: checkConfig.value.thresholds,
-      disabled: [...disabled],
-    }),
-  )
-}
-
-function resetCheckConfig(): void {
-  setCheckConfig(mergeCheckConfig(null))
-  notify('校核阈值已恢复默认')
-}
-
-/* ---------------- 实时检查徽章（防抖 900ms + 只报增量） ---------------- */
-
-const LIVE_CHECK_KEYS = ['overlap', 'inside'] as const
-const liveBadge = ref(0)
-const livePrev = ref<Set<string> | null>(null)
-let liveTimer: ReturnType<typeof setTimeout> | null = null
-
-watch(
-  () => scene.value.checks,
-  (checks) => {
-    if (liveTimer) clearTimeout(liveTimer)
-    liveTimer = setTimeout(() => {
-      liveTimer = null
-      const keys = new Set<string>()
-      for (const check of checks) {
-        if (!(LIVE_CHECK_KEYS as readonly string[]).includes(check.key)) continue
-        for (const issue of check.issues ?? []) {
-          keys.add(`${check.key}:${issue.elementIds.join(',')}`)
-        }
-      }
-      liveBadge.value = keys.size
-      const prev = livePrev.value
-      if (prev) {
-        const added = [...keys].filter((key) => !prev.has(key)).length
-        if (added > 0) notify(`新增 ${added} 处布局问题`)
-        else if (!keys.size && prev.size) notify('布局问题已全部解决')
-      }
-      livePrev.value = keys
-    }, 900)
-  },
-)
-
-function goStep(next: StepKey): void {
-  activeStep.value = next
-  stage.value = stageOfStep(next)
-  tool.value = 'select'
-  selection.value = null
-}
-
-function generateStage(): void {
-  generateTo(stage.value)
-  notify(`已重新生成「${STAGE_LABELS[stage.value]}」；下游按需继续生成`)
-}
-
-function generateNext(): void {
-  const target = NEXT_STAGE[stage.value]?.stage ?? stage.value
-  generateTo(target)
-  notify(`已生成到「${STAGE_LABELS[target]}」；下游按需继续生成`)
-}
-
-/** 第 3 步：清空本步手工布置（配套 + 铜管），回到“未布置”的干净状态。 */
-function onGoalInput(key: keyof LayoutDoc['goals'], event: Event): void {
-  const value = eventNumber(event)
-  update((draft) => {
-    draft.goals[key] = value
-  }, '目标')
-}
-
-function onRuleInput(key: keyof LayoutRules, event: Event): void {
-  const value = eventNumber(event)
-  if (!Number.isFinite(value) || value <= 0) return
-  update((draft) => {
-    draft.rules[key] = value
-  }, '规则')
-}
-
-function onAutoPerRow(event: Event): void {
-  const value = Math.max(0, Math.round(eventNumber(event)))
-  update((draft) => {
-    draft.auto.perRow = value
-  }, '自动策略')
-}
-
-function onAutoSide(key: 'powerSide' | 'batterySide', event: Event): void {
-  const value = (event.target as HTMLSelectElement).value as 'auto' | 'left' | 'right'
-  update((draft) => {
-    draft.auto[key] = value
-  }, '自动策略')
-}
-
-function onAutoAddRow(event: Event): void {
-  const value = eventChecked(event)
-  update((draft) => {
-    draft.auto.autoAddRow = value
-  }, '自动策略')
 }
 
 function place(placeTool: ToolMode, point: Point): void {
@@ -3703,144 +3563,6 @@ function deleteSelection(): void {
   } else if (counts.skip) {
     notify('自动走线架由行带生成；请先固定再删除，或清空手工走线')
   }
-}
-
-function freezeStage(): void {
-  const current = stage.value
-  const manualIds = new Set(doc.value.items.map((item) => item.id))
-  const additions: LayoutItem[] = []
-  if (current === 'rows') {
-    for (const row of scene.value.rows) {
-      if (row.origin !== 'auto') continue
-      if (manualIds.has(row.id)) continue
-      additions.push({
-        id: makeId('man-row'),
-        kind: 'row',
-        axis: row.axis,
-        x: row.x,
-        y: row.y,
-        length: row.length,
-        label: row.label,
-        angle: row.angle,
-        locked: true,
-      })
-    }
-  } else if (current === 'cabinets') {
-    for (const item of scene.value.equipment) {
-      if (item.kind !== 'cabinet' || item.origin !== 'auto') continue
-      additions.push({
-        id: makeId('man-cab'),
-        kind: 'cabinet',
-        rect: { ...item.rect },
-        label: item.label,
-        rotation: item.rotation,
-        locked: true,
-        ...(item.rowId ? { rowId: item.rowId } : {}),
-      })
-    }
-  } else if (current === 'support') {
-    for (const item of scene.value.equipment) {
-      if (item.kind === 'cabinet' || item.kind === 'column' || item.origin !== 'auto') continue
-      additions.push({
-        id: makeId(`man-${item.kind}`),
-        kind: item.kind,
-        rect: { ...item.rect },
-        label: item.label,
-        rotation: item.rotation,
-        locked: true,
-      })
-    }
-  } else if (current === 'trays') {
-    for (const tray of scene.value.trays) {
-      if (tray.origin !== 'auto') continue
-      additions.push({
-        id: makeId('man-tray'),
-        kind: 'tray',
-        points: tray.points.map((point) => ({ ...point })),
-        width: tray.width,
-        role: tray.role,
-        ...(tray.rowId ? { rowId: tray.rowId } : {}),
-        locked: true,
-      })
-    }
-  }
-  if (additions.length === 0) {
-    notify('当前阶段没有可固化的自动项')
-    return
-  }
-  update((draft) => {
-    draft.items.push(...additions)
-  }, '固化本阶段')
-  notify(`已固化 ${additions.length} 项`)
-}
-
-function clearStageManual(): void {
-  const current = stage.value
-  const items = manualItemsOfStage(doc.value, current)
-  if (items.length === 0) {
-    notify('当前阶段没有手工项')
-    return
-  }
-  if (!window.confirm(`清空 ${STAGE_LABELS[current]} 的 ${items.length} 个手工项？`)) return
-  update((draft) => {
-    draft.items = draft.items.filter((item) => stageOfItem(item) !== current)
-  }, '清空手工项')
-  selection.value = null
-}
-
-/** 清空当前层的门窗与楼梯（柱/禁布由「清空柱/禁布」处理）。 */
-function clearRoomExtras(): void {
-  const count = activeOpenings.value.length + doc.value.stairs.length
-  if (count === 0) {
-    notify('当前没有门窗/楼梯')
-    return
-  }
-  if (!window.confirm(`清空当前层的 ${count} 个门窗/楼梯？`)) return
-  update((draft) => {
-    draft.openings = draft.openings.filter((item) => item.levelId !== draft.activeLevelId)
-    draft.stairs = draft.stairs.filter((item) => item.levelId !== draft.activeLevelId)
-  }, '清空门窗/楼梯')
-  selection.value = null
-}
-
-function autoRows(): void {
-  update((draft) => {
-    draft.auto.perRow = 0
-  }, '自动布列')
-  notify('已按房间宽度重新提案行带；手工行带保留')
-}
-
-function optimize(): void {
-  const result = optimizeAuto(doc.value)
-  commit(result.doc, '优化未锁定')
-  if (mode.value === 'manual') generateAll()
-  notify(`优化完成：评分 ${result.before.toFixed(1)} → ${result.after.toFixed(1)}（手工项未移动）`)
-}
-
-function locate(ids: string[]): void {
-  const id = ids.find((candidate) => {
-    return (
-      scene.value.equipment.some((item) => item.id === candidate) ||
-      scene.value.rows.some((item) => item.id === candidate) ||
-      scene.value.trays.some((item) => item.id === candidate) ||
-      scene.value.stairs.some((item) => item.id === candidate) ||
-      doc.value.openings.some((item) => item.id === candidate) ||
-      (doc.value.guides ?? []).some((item) => item.id === candidate) ||
-      doc.value.items.some((item) => item.id === candidate)
-    )
-  })
-  if (!id) return
-  selection.value = id
-  const manual = findManualItem(doc.value, id)
-  if (manual) stage.value = stageOfItem(manual)
-}
-
-function resetAll(): void {
-  if (!window.confirm('重置为默认 12×8 m 房间和 24 台机柜？当前方案会被替换（可撤销）。')) return
-  reset()
-  selection.value = null
-  stage.value = 'room'
-  tool.value = 'select'
 }
 
 function exportEquipmentList(): void {
