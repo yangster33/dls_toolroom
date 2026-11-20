@@ -111,10 +111,12 @@ describe('画布 · 多选指针交互', () => {
     svg.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 120, clientY: 90 }))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(wrapper.findAll('.crosshair-ray').length).toBeGreaterThan(0)
-    // 光标自身不带任何测距标签
+    // 光标处始终有小十字，且不带任何测距标签
+    expect(wrapper.findAll('.crosshair-arm')).toHaveLength(2)
     expect(wrapper.findAll('#layer-crosshair text')).toHaveLength(0)
     svg.dispatchEvent(new MouseEvent('pointerleave'))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(wrapper.findAll('.crosshair-ray')).toHaveLength(0)
+    expect(wrapper.findAll('.crosshair-arm')).toHaveLength(0)
   })
 })

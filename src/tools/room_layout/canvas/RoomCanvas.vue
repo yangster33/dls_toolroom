@@ -914,7 +914,7 @@
           vector-effect="non-scaling-stroke"
         />
       </g>
-      <g v-if="cursorRays.length" id="layer-crosshair" pointer-events="none">
+      <g v-if="hoverPoint && tool !== 'pan'" id="layer-crosshair" pointer-events="none">
         <line
           v-for="ray in cursorRays"
           :key="`ray-${ray.dir}`"
@@ -925,13 +925,24 @@
           class="crosshair-ray"
           vector-effect="non-scaling-stroke"
         />
-        <circle
-          v-if="hoverPoint"
-          :cx="hoverPoint.x"
-          :cy="hoverPoint.y"
-          :r="screen.px(2.2)"
-          class="crosshair-dot"
+        <!-- 光标处始终有一个小十字：即使被实体包住也看得见光标 -->
+        <line
+          :x1="hoverPoint.x - screen.px(11)"
+          :y1="hoverPoint.y"
+          :x2="hoverPoint.x + screen.px(11)"
+          :y2="hoverPoint.y"
+          class="crosshair-arm"
+          vector-effect="non-scaling-stroke"
         />
+        <line
+          :x1="hoverPoint.x"
+          :y1="hoverPoint.y - screen.px(11)"
+          :x2="hoverPoint.x"
+          :y2="hoverPoint.y + screen.px(11)"
+          class="crosshair-arm"
+          vector-effect="non-scaling-stroke"
+        />
+        <circle :cx="hoverPoint.x" :cy="hoverPoint.y" :r="screen.px(2.2)" class="crosshair-dot" />
       </g>
     </svg>
   </div>
@@ -2113,15 +2124,31 @@ const cursorRays = computed<CrosshairRay[]>(() => {
   const at = hoverPoint.value
   if (!at || props.tool === 'pan' || drag.value?.type === 'pan') return []
   const subject = subjectBox()
-  const exclude = subject?.exclude ?? new Set<string>()
+  let originBox = subject?.box
+  const exclude = new Set(subject?.exclude ?? [])
   const boxes: BBox[] = []
   for (const item of props.scene.equipment) {
     if (exclude.has(item.id)) continue
-    boxes.push(boxOf(item.rect, item.rotation ?? 0))
+    const box = boxOf(item.rect, item.rotation ?? 0)
+    boxes.push(box)
   }
   // 只挡"实体"：行带与禁布是布局辅助区，不是实体，射线不应在半空中停住
-  for (const column of columns.value) boxes.push(boxOf(column.rect))
-  for (const stair of stairs.value) boxes.push(boxOf(stair.rect))
+  const columnsBoxes = columns.value.map((column) => boxOf(column.rect))
+  for (const box of columnsBoxes) boxes.push(box)
+  const stairBoxes = stairs.value.map((stair) => boxOf(stair.rect))
+  for (const box of stairBoxes) boxes.push(box)
+
+  // 光标正好落在某个实体里：以该实体为起点盒（射线从它边界射出），而不是整根消失
+  if (!originBox) {
+    const containing = [...boxes].find(
+      (box) => at.x >= box.minX && at.x <= box.maxX && at.y >= box.minY && at.y <= box.maxY,
+    )
+    if (containing) {
+      originBox = containing
+      boxes.splice(boxes.indexOf(containing), 1)
+    }
+  }
+
   // 内轮廓 + 外轮廓都算墙：从室外看，射线停在外墙面，不再穿过墙带
   const walls = [props.scene.wallOutline, props.scene.outline, ...props.scene.holes].filter(
     (ring) => ring.length >= 3,
@@ -2131,7 +2158,7 @@ const cursorRays = computed<CrosshairRay[]>(() => {
     at,
     { minX: rect.x, minY: rect.y, maxX: rect.x + rect.w, maxY: rect.y + rect.h },
     { walls, boxes },
-    subject?.box,
+    originBox,
   )
 })
 
@@ -3453,16 +3480,21 @@ defineExpose({ fit, zoomBy, flashNudge })
   pointer-events: none;
 }
 
-/* 十字光标射线：被墙/设备挡住即止，不穿透 */
+/* 十字光标：中心小十字始终可见，四条射线被墙/设备挡住即止 */
 .crosshair-ray {
-  stroke: #94a3b8;
-  stroke-width: 0.6;
-  opacity: 0.9;
+  stroke: #475569;
+  stroke-width: 0.9;
+  opacity: 1;
+}
+
+.crosshair-arm {
+  stroke: #1d4ed8;
+  stroke-width: 1.1;
 }
 
 .crosshair-dot {
   fill: #2563eb;
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
 .tool-pan .room-svg {
