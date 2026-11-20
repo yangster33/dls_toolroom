@@ -170,5 +170,5 @@ npm run build-only
 |---|---|---|
 | P0 | 完成 | 删死链 + maxLines 守卫 |
 | P1 | 完成 | doc/checks 拆分（doc.ts / checks.ts 变 barrel/主入口） |
-| P2 | 进行中 | 会话 + 地板 + 选中 + 配套 + 工具 + 房间 + 校核 + 工作流已抽出；页面 5859 → 4428，剩余 status/item/placement/export/keyboard |
+| P2 | 完成（脚本） | 页面脚本全部拆成 session + 9 个 domain composable；页面有效行 5859 → 3556，剩余 template 2340 / style 833 |
 | P3–P8 | 待做 | — |

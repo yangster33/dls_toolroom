@@ -2398,6 +2398,11 @@ import { useLayoutTools } from './page/composables/useLayoutTools'
 import { useRoomStep } from './page/steps/room/useRoomStep'
 import { useLayoutChecks } from './page/composables/useLayoutChecks'
 import { useLayoutWorkflow } from './page/composables/useLayoutWorkflow'
+import { useLayoutPlacement } from './page/composables/useLayoutPlacement'
+import { useLayoutItemCommands } from './page/composables/useLayoutItemCommands'
+import { useLayoutPanels } from './page/composables/useLayoutPanels'
+import { useLayoutExport } from './page/composables/useLayoutExport'
+import { useLayoutKeyboard } from './page/composables/useLayoutKeyboard'
 import { eventNumber, eventText } from './page/domEvents'
 import { sceneToSvg } from './export'
 import { findManualItem, makeId, nextManualLabel, nextRowLabel } from './model/doc'
@@ -2576,7 +2581,9 @@ const {
   exitBrush,
 } = selectionState
 
-const supportStep = useSupportStep(session, patchSelected)
+const itemCommands = useLayoutItemCommands(session)
+
+const supportStep = useSupportStep(session, itemCommands.patchSelected)
 const {
   powerFamily,
   supportEquipment,
@@ -2601,6 +2608,40 @@ const {
   randomizeSupport,
 } = supportStep
 
+const exportApi = useLayoutExport(session, supportStep)
+const {
+  exportMenu,
+  runExport,
+  exportEquipmentList,
+  exportReportMd,
+  exportReportCsv,
+  exportSvg,
+  exportPng,
+  exportJson,
+  onFileChange,
+} = exportApi
+
+const {
+  promoteSelection,
+  unlockSelection,
+  patchSelected,
+  updateSelectedLabel,
+  updateSelectedNumber,
+  updateSelectedAngle,
+  updateSelectedTrayWidth,
+  patchStair,
+  patchOpening,
+  updateStairLevel,
+  updateStairDirection,
+  updateStairNumber,
+  updateOpeningSwing,
+  updateOpeningSide,
+  updateOpeningKind,
+  updateOpeningNumber,
+  snapOpeningToWall,
+  deleteSelection,
+} = itemCommands
+
 const tools = useLayoutTools(session)
 const {
   MODE_TOOL_KEYS,
@@ -2617,6 +2658,29 @@ const {
   activeSupportFields,
   isOpeningPlaceKind,
 } = tools
+
+const panels = useLayoutPanels(session, showFloorLegend)
+const {
+  showEquipmentLegend,
+  showPipeLegend,
+  legendFlash,
+  flashLegend,
+  showCanvasLegend,
+  roomEdges,
+  formatLength,
+  changeText,
+} = panels
+
+const keyboard = useLayoutKeyboard(session, tools, selectionState)
+const {
+  cursorWorld,
+  isTypingTarget,
+  handleNudgeKey,
+  onGlobalKeyDown,
+  onGlobalKeyUp,
+  doUndo,
+  doRedo,
+} = keyboard
 
 const roomStep = useRoomStep(session)
 const {
@@ -2681,17 +2745,23 @@ const {
   resetAll,
 } = workflow
 
-/* ---------------- 第 2 步 · 静电地板 ---------------- */
-
-const showEquipmentLegend = computed(() => showEquipmentLayer.value)
-const showPipeLegend = computed(() => scene.value.acPipes.length > 0)
-const legendFlash = ref<{ key: string; nonce: number } | null>(null)
-function flashLegend(key: string): void {
-  legendFlash.value = { key, nonce: Date.now() }
-}
-const showCanvasLegend = computed(
-  () => showFloorLegend.value || showEquipmentLegend.value || showPipeLegend.value,
-)
+const placementApi = useLayoutPlacement(session, tools)
+const {
+  placementPropText,
+  setPlacementProp,
+  resetActiveSupportProps,
+  onPlaceNumber,
+  resetActivePlacement,
+  place,
+  placeRect,
+  placeStair,
+  placeOpening,
+  commitOpening,
+  placeCabinet,
+  placeRow,
+  placeSupport,
+  placeStructure,
+} = placementApi
 
 /* ---------------- 第 3 步 · 配套设备 ---------------- */
 
@@ -2703,71 +2773,6 @@ const generationAllowed = computed(() => allSteps || activeStep.value !== 'room'
  * 之前是 showDownstream 一刀切，结果第 3 步把设备全藏了。
  */
 /** 画不铺区时用哪种类型：结构面 / 防静电地坪 */
-
-const cursorWorld = ref<Point | null>(null)
-/** 空格临时手型：记住按下前的工具。 */
-const spacePrevTool = ref<ToolMode | null>(null)
-
-const roomEdges = computed(() => {
-  const outline = activeLevel.value.outline
-  return outline.map((point, index) => {
-    const next = outline[(index + 1) % outline.length]!
-    const length = Math.hypot(next.x - point.x, next.y - point.y)
-    return {
-      index,
-      key: `edge-${index}`,
-      label: `P${index + 1}→P${((index + 1) % outline.length) + 1}`,
-      length: formatLength(length),
-    }
-  })
-})
-
-function formatLength(value: number): string {
-  if (value >= 1000) return `${(value / 1000).toFixed(2)} m`
-  return `${Math.round(value)} mm`
-}
-
-const changeText = computed(() => {
-  const change = lastChange.value
-  if (!change) return ''
-  const parts: string[] = []
-  if (change.added.length) parts.push(`新增 ${change.added.length}`)
-  if (change.moved.length) parts.push(`移动 ${change.moved.length}`)
-  if (change.removed.length) parts.push(`删除 ${change.removed.length}`)
-  if (change.lockedTouched.length) parts.push(`锁定项异动 ${change.lockedTouched.length}`)
-  return parts.length ? `${change.label}：${parts.join(' · ')}` : change.label
-})
-
-watch(tool, (value) => {
-  if (value !== 'format-brush') brush.value = null
-  const map: Partial<Record<ToolMode, StageKey>> = {
-    'draw-room': 'room',
-    'draw-room-merge': 'room',
-    'draw-room-cut': 'room',
-    'draw-guide': 'room',
-    'place-row': 'rows',
-    'place-cabinet': 'cabinets',
-    'place-power': 'support',
-    'place-battery': 'support',
-    'place-ac': 'support',
-    'place-generator': 'support',
-    'place-ground-bar': 'support',
-    'draw-ac-pipe': 'support',
-    'place-column': 'room',
-    'place-keepout': 'room',
-    'place-stair': 'room',
-    'place-door': 'room',
-    'place-window': 'room',
-    'place-feeder-window': 'room',
-    'draw-tray': 'trays',
-  }
-  const next = map[value]
-  if (next) {
-    stage.value = next
-    const nextStep = stepOfStage(next)
-    if (nextStep !== activeStep.value) activeStep.value = nextStep
-  }
-})
 
 watch(
   scene,
@@ -2795,942 +2800,9 @@ watch(
   { deep: false },
 )
 
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onGlobalKeyDown)
-  window.removeEventListener('keyup', onGlobalKeyUp)
-})
-
 watch(historyVersion, () => {
   selectionIds.value = []
 })
-
-function isTypingTarget(event: KeyboardEvent): boolean {
-  const target = event.target as HTMLElement | null
-  if (!target) return false
-  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return true
-  if (target.isContentEditable) return true
-  return target.closest('button, a, [role="button"]') !== null
-}
-
-/** 单键切工具（只列当前步骤开放的工具，避免按了没反应的"幽灵快捷键"）。 */
-const TOOL_KEYS: Record<string, ToolMode> = {
-  v: 'select',
-  s: 'format-brush',
-  h: 'pan',
-  m: 'measure',
-  w: 'draw-room',
-  g: 'draw-guide',
-  c: 'place-column',
-  d: 'place-door',
-  n: 'place-window',
-  t: 'draw-tray',
-  r: 'place-row',
-  b: 'place-cabinet',
-  p: 'place-power',
-  a: 'place-ac',
-}
-
-/** 方向键微调：1mm / Alt 10mm / Shift 100mm；多选时整组生效。返回是否处理。 */
-function handleNudgeKey(event: KeyboardEvent): boolean {
-  const ids = selectionIds.value.filter((id) => !id.startsWith('#'))
-  if (!ids.length) return false
-  const step = event.shiftKey ? 100 : event.altKey ? 10 : 1
-  const delta = {
-    ArrowUp: [0, step],
-    ArrowDown: [0, -step],
-    ArrowLeft: [-step, 0],
-    ArrowRight: [step, 0],
-  }[event.key] as [number, number] | undefined
-  if (!delta) return false
-  event.preventDefault()
-  if (!nudgeSelectionBy(ids, delta[0], delta[1])) {
-    notify('该图元不支持方向键微调（门窗随墙移动）')
-  } else {
-    // 微调后 1s 内的尺寸/净距气泡（多选取主选中）
-    canvasRef.value?.flashNudge(ids[ids.length - 1]!)
-  }
-  return true
-}
-
-function onGlobalKeyDown(event: KeyboardEvent): void {
-  if (isTypingTarget(event)) return
-  if (event.key === 'Escape' && brush.value) {
-    event.preventDefault()
-    exitBrush()
-    return
-  }
-  const mod = event.ctrlKey || event.metaKey
-  const key = event.key.toLowerCase()
-  if (mod && key === 'z') {
-    event.preventDefault()
-    if (event.shiftKey) doRedo()
-    else doUndo()
-    return
-  }
-  if (mod && key === 'y') {
-    event.preventDefault()
-    doRedo()
-    return
-  }
-  if (!mod && !event.altKey && key === 'f') {
-    event.preventDefault()
-    canvasRef.value?.fit()
-    return
-  }
-  if (!mod && handleNudgeKey(event)) return
-  if (!mod && !event.altKey && !event.shiftKey && TOOL_KEYS[key]) {
-    const next = TOOL_KEYS[key]!
-    if (next === 'format-brush' && tool.value === 'format-brush') {
-      event.preventDefault()
-      exitBrush()
-      return
-    }
-    const allowed = stepSpec(activeStep.value).tools
-    if (allowed.includes(next) || MODE_TOOL_KEYS.includes(next)) {
-      event.preventDefault()
-      tool.value = next
-      notify(`工具：${toolSpecOf(next).label}`)
-    }
-    return
-  }
-  if (
-    event.code === 'Space' &&
-    !event.repeat &&
-    spacePrevTool.value === null &&
-    tool.value !== 'pan'
-  ) {
-    spacePrevTool.value = tool.value
-    tool.value = 'pan'
-    event.preventDefault()
-  }
-}
-
-function onGlobalKeyUp(event: KeyboardEvent): void {
-  if (event.code !== 'Space') return
-  if (spacePrevTool.value === null) return
-  tool.value = spacePrevTool.value
-  spacePrevTool.value = null
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', onGlobalKeyDown)
-  window.addEventListener('keyup', onGlobalKeyUp)
-})
-
-function doUndo(): void {
-  if (!canUndo.value) return
-  undo()
-  selection.value = null
-}
-
-function doRedo(): void {
-  if (!canRedo.value) return
-  redo()
-  selection.value = null
-}
-
-function placementPropText(key: keyof SupportProps): string {
-  const kind = activeSupportKind.value
-  if (!kind || !activePlaceKind.value) return ''
-  const remembered = placement.propFor(activePlaceKind.value)[key]
-  if (remembered !== undefined) return String(remembered)
-  const preset = supportDefault(kind, kind === 'power' ? powerFamily.value : undefined, doc.value)
-  const fallback = (preset as unknown as Record<string, unknown>)[key as string]
-  if (fallback !== undefined) return String(fallback)
-  if (key === 'mount') return activeSupportMount.value
-  if (key === 'family' && kind === 'power') return powerFamily.value
-  return ''
-}
-
-function setPlacementProp(key: keyof SupportProps, event: Event): void {
-  const kind = activeSupportKind.value
-  const placeKind = activePlaceKind.value
-  if (!kind || !placeKind) return
-  const target = event.target as HTMLInputElement | HTMLSelectElement
-  const raw = target.value
-  if (key === 'family') {
-    const family = raw as PowerFamily
-    placement.setProp(placeKind, 'family', family)
-    powerFamily.value = family
-    return
-  }
-  if (key === 'mount') {
-    placement.setProp(placeKind, 'mount', raw === 'wall' ? 'wall' : 'floor')
-    return
-  }
-  if (key === 'fuelType') {
-    placement.setProp(placeKind, 'fuelType', raw === 'gas' ? 'gas' : 'diesel')
-    return
-  }
-  if (key === 'model' || key === 'refrigerant' || key === 'remark') {
-    placement.setProp(placeKind, key, raw)
-    return
-  }
-  const value = Number(raw)
-  if (!Number.isFinite(value)) return
-  placement.setProp(placeKind, key, Math.max(0, value))
-}
-
-function resetActiveSupportProps(): void {
-  placement.resetProps(tool.value)
-  notify('已清空该设备的预置参数，恢复默认值')
-}
-
-function onPlaceNumber(field: keyof PlacementSize, event: Event): void {
-  const kind = activePlaceKind.value
-  if (!kind) return
-  setPlaceField(kind, field, eventNumber(event))
-}
-
-function resetActivePlacement(): void {
-  resetPlacementFor(tool.value)
-  notify(`已恢复「${activeToolLabel.value}」的默认尺寸`)
-}
-
-function place(placeTool: ToolMode, point: Point): void {
-  if (placeTool === 'place-cabinet') placeCabinet(point)
-  else if (placeTool === 'place-row') placeRow(point)
-  else if (placeTool === 'place-power') placeSupport('power', point)
-  else if (placeTool === 'place-battery') placeSupport('battery', point)
-  else if (placeTool === 'place-ac') placeSupport('ac', point)
-  else if (placeTool === 'place-ac-outdoor') placeSupport('ac-outdoor', point)
-  else if (placeTool === 'place-generator') placeSupport('generator', point)
-  else if (placeTool === 'place-ground-bar') placeSupport('ground-bar', point)
-  else if (placeTool === 'place-column') placeStructure('column', point)
-  else if (placeTool === 'place-keepout') placeStructure('keepout', point)
-  else if (placeTool === 'place-stair') placeStair(point)
-}
-
-function centeredRect(point: Point, w: number, h: number): Rect {
-  // 只取整到 mm：光标已经被吸附引擎对齐到参考线，这里再按 100 mm 取整会把对齐结果推走
-  return {
-    x: Math.round(point.x - w / 2),
-    y: Math.round(point.y - h / 2),
-    w: Math.round(w),
-    h: Math.round(h),
-  }
-}
-
-/** 拖拽画出的矩形直接落到对应图元（旋转角为 0）。 */
-function placeRect(placeTool: ToolMode, rect: Rect): void {
-  const center = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
-  if (placeTool === 'place-column') placeStructure('column', center, rect)
-  else if (placeTool === 'place-keepout') placeStructure('keepout', center, rect)
-  else if (placeTool === 'place-stair') placeStair(center, rect)
-  else if (placeTool === 'place-power') placeSupport('power', center, rect)
-  else if (placeTool === 'place-battery') placeSupport('battery', center, rect)
-  else if (placeTool === 'place-ac') placeSupport('ac', center, rect)
-  else if (placeTool === 'place-ac-outdoor') placeSupport('ac-outdoor', center, rect)
-  else if (placeTool === 'place-generator') placeSupport('generator', center, rect)
-  else if (placeTool === 'place-ground-bar') placeSupport('ground-bar', center, rect)
-}
-
-function placeStair(point: Point, rectOverride?: Rect): void {
-  const levelId = activeLevelId.value
-  const placement = placementFor('place-stair')
-  const label = nextManualLabel(
-    '楼梯',
-    doc.value.stairs.map((stair) => stair.label),
-  )
-  const id = makeId('stair')
-  update((draft) => {
-    const level = draft.levels.find((item) => item.id === levelId) ?? draft.levels[0]!
-    draft.stairs.push({
-      id,
-      kind: 'stair',
-      levelId: level.id,
-      rect: rectOverride
-        ? { ...rectOverride }
-        : centeredRect(point, placement?.w ?? 2400, placement?.h ?? 2400),
-      fromLevelId: level.id,
-      toLevelId: stairTargetLevel(draft, level.id),
-      direction: 'up',
-      width: placement?.width ?? 1200,
-      label,
-      locked: true,
-    })
-  }, '放楼梯')
-  tool.value = 'select'
-  selection.value = id
-  notify(
-    doc.value.levels.length < 2
-      ? '楼梯已放置；只有一层时只是符号，可先加 2F'
-      : '楼梯已放置，可在右侧改起止楼层',
-  )
-}
-
-function roundedOpening(point: Point, angle: number): { point: Point; angle: number } {
-  return {
-    point: { x: Math.round(point.x), y: Math.round(point.y) },
-    angle: Math.round(angle * 10) / 10,
-  }
-}
-
-function placeOpening(payload: {
-  kind: OpeningKind
-  point: Point
-  angle: number
-  wallEdgeIndex: number
-  width: number
-}): void {
-  const level = activeLevel.value
-  const prefix = OPENING_LABELS[payload.kind]
-  const label = nextManualLabel(
-    prefix,
-    doc.value.openings.map((opening) => opening.label),
-  )
-  const id = makeId('opening')
-  const pose = roundedOpening(payload.point, payload.angle)
-  update((draft) => {
-    draft.openings.push({
-      id,
-      kind: 'opening',
-      levelId: level.id,
-      openingKind: payload.kind,
-      point: pose.point,
-      angle: pose.angle,
-      width: Math.max(100, Math.round(payload.width)),
-      wallEdgeIndex: payload.wallEdgeIndex,
-      label,
-      locked: true,
-    })
-  }, `放${prefix}`)
-  selection.value = id
-  notify(`${prefix}已贴墙放置；拖动可沿墙移动`)
-}
-
-function commitOpening(id: string, point: Point, angle: number, wallEdgeIndex: number): void {
-  const pose = roundedOpening(point, angle)
-  update((draft) => {
-    const opening = draft.openings.find((item) => item.id === id)
-    if (!opening) return
-    opening.point = pose.point
-    opening.angle = pose.angle
-    opening.wallEdgeIndex = wallEdgeIndex
-  }, '移动门窗')
-}
-
-function allLabels(): string[] {
-  return doc.value.items.map((item) => ('label' in item ? item.label : ''))
-}
-
-function placeCabinet(point: Point): void {
-  const { cabinetW, cabinetD } = doc.value.rules
-  let best: { row: SceneRow; center: Point; distance: number } | null = null
-  for (const row of scene.value.rows) {
-    for (const slot of row.slots) {
-      if (slot.state === 'locked' || slot.state === 'blocked') continue
-      const distance = Math.hypot(point.x - slot.center.x, point.y - slot.center.y)
-      if (!best || distance < best.distance) {
-        best = { row, center: slot.center, distance }
-      }
-    }
-  }
-  const label = nextManualLabel('M', allLabels())
-  const id = makeId('man-cab')
-  const rect = best
-    ? {
-        x: Math.round((best.center.x - cabinetW / 2) / 10) * 10,
-        y: Math.round((best.center.y - cabinetD / 2) / 10) * 10,
-        w: cabinetW,
-        h: cabinetD,
-      }
-    : {
-        x: Math.round((point.x - cabinetW / 2) / 100) * 100,
-        y: Math.round((point.y - cabinetD / 2) / 100) * 100,
-        w: cabinetW,
-        h: cabinetD,
-      }
-  const item: EquipmentItem = {
-    id,
-    kind: 'cabinet',
-    rect,
-    label,
-    rotation: best ? best.row.angle : 0,
-    locked: true,
-    ...(best ? { rowId: best.row.id } : {}),
-  }
-  update((draft) => {
-    draft.items.push(item)
-  }, '放机柜')
-  selection.value = id
-  notify(
-    best
-      ? `机柜 ${label} 已锁定在 ${best.row.label} 列`
-      : `机柜 ${label} 已自由放置；自动补足会避开它`,
-  )
-}
-
-function placeRow(point: Point): void {
-  const count = doc.value.auto.perRow > 0 ? doc.value.auto.perRow : 3
-  const label = nextRowLabel(scene.value.rows.map((row) => row.label))
-  const id = makeId('man-row')
-  const row: RowItem = {
-    id,
-    kind: 'row',
-    axis: 'x',
-    x: Math.round(point.x / 100) * 100,
-    y: Math.round(point.y / 100) * 100,
-    length: count * doc.value.rules.cabinetW,
-    label,
-    angle: 0,
-    locked: true,
-  }
-  update((draft) => {
-    draft.items.push(row)
-  }, '加行带')
-  selection.value = id
-}
-
-function supportSize(
-  kind: 'power' | 'battery' | 'ac' | 'ac-outdoor' | 'generator' | 'ground-bar',
-): {
-  w: number
-  h: number
-  rotation: number
-} {
-  const placement = placementFor(`place-${kind}` as ToolMode)
-  if (placement) return { w: placement.w, h: placement.h, rotation: placement.rotation }
-  const preset = supportDefault(kind, kind === 'power' ? powerFamily.value : undefined, doc.value)
-  return { w: preset.w, h: preset.d, rotation: 0 }
-}
-
-function placeSupport(
-  kind: 'power' | 'battery' | 'ac' | 'ac-outdoor' | 'generator' | 'ground-bar',
-  point: Point,
-  rectOverride?: Rect,
-): void {
-  const size = supportSize(kind)
-  const { w, h } = rectOverride ?? { w: size.w, h: size.h }
-  const family = kind === 'power' ? powerFamily.value : undefined
-  const rect = rectOverride ?? centeredRect(point, w, h)
-  const label = nextSupportLabel(kind, family, new Set(allLabels()), rect)
-  const id = makeId(`man-${kind}`)
-  const remembered = activePlaceKind.value === kind ? placement.propFor(kind) : {}
-  const preset = supportDefault(kind, family, doc.value)
-  const props = propsOf(
-    kind,
-    {
-      ...preset,
-      ...remembered,
-      ...(family ? { family } : {}),
-      mount: remembered.mount ?? preset.mount,
-    } as SupportProps,
-    doc.value,
-  )
-  const item: EquipmentItem = {
-    id,
-    kind,
-    rect,
-    label,
-    rotation: rectOverride ? 0 : size.rotation,
-    props,
-    locked: true,
-  }
-  update((draft) => {
-    draft.items.push(item)
-  }, '放配套')
-  selection.value = id
-}
-
-function placeStructure(kind: 'column' | 'keepout', point: Point, rectOverride?: Rect): void {
-  const placement = placementFor(kind === 'column' ? 'place-column' : 'place-keepout')
-  const w = rectOverride?.w ?? placement?.w ?? (kind === 'column' ? 400 : 1000)
-  const h = rectOverride?.h ?? placement?.h ?? (kind === 'column' ? 400 : 1000)
-  const label = nextManualLabel(kind === 'column' ? 'C' : '禁布', allLabels())
-  const id = makeId(`man-${kind}`)
-  const item: ColumnItem | KeepoutItem = {
-    id,
-    kind,
-    rect: rectOverride ?? centeredRect(point, w, h),
-    label,
-    locked: true,
-  }
-  update(
-    (draft) => {
-      draft.items.push(item)
-    },
-    kind === 'column' ? '加柱' : '加禁布',
-  )
-  selection.value = id
-}
-
-function createManualFromScene(id: string): LayoutItem | null {
-  const equipment = scene.value.equipment.find((item) => item.id === id)
-  if (equipment) {
-    return {
-      id: makeId(`man-${equipment.kind}`),
-      kind: equipment.kind as EquipmentItem['kind'],
-      rect: { ...equipment.rect },
-      label: equipment.label,
-      rotation: equipment.rotation,
-      locked: true,
-      ...(equipment.rowId ? { rowId: equipment.rowId } : {}),
-    }
-  }
-  const row = scene.value.rows.find((item) => item.id === id)
-  if (row) {
-    return {
-      id: makeId('man-row'),
-      kind: 'row',
-      axis: row.axis,
-      x: row.x,
-      y: row.y,
-      length: row.length,
-      label: row.label,
-      angle: row.angle,
-      locked: true,
-    }
-  }
-  const tray = scene.value.trays.find((item) => item.id === id)
-  if (tray) {
-    return {
-      id: makeId('man-tray'),
-      kind: 'tray',
-      points: tray.points.map((point) => ({ ...point })),
-      width: tray.width,
-      role: tray.role,
-      ...(tray.rowId ? { rowId: tray.rowId } : {}),
-      locked: true,
-    }
-  }
-  return null
-}
-
-function promoteSelection(): void {
-  const id = selection.value
-  if (!id) return
-  if (findManualItem(doc.value, id)) {
-    notify('已经是手工/锁定项')
-    return
-  }
-  const item = createManualFromScene(id)
-  if (!item) return
-  update((draft) => {
-    draft.items.push(item)
-  }, '固定')
-  selection.value = item.id
-  notify('已固定，后续算法不会移动它')
-}
-
-function unlockSelection(): void {
-  const id = selection.value
-  if (!id) return
-  if (!findManualItem(doc.value, id)) {
-    notify('自动项未固定；不需要取消')
-    return
-  }
-  update((draft) => {
-    draft.items = draft.items.filter((item) => item.id !== id)
-  }, '取消固定')
-  selection.value = null
-  notify('已交还算法，下一次重算会重新安排')
-}
-
-function patchSelected(mutator: (item: LayoutItem) => void, label: string): void {
-  const id = selection.value
-  if (!id) return
-  const manual = findManualItem(doc.value, id)
-  if (manual) {
-    update((draft) => {
-      const target = draft.items.find((item) => item.id === id)
-      if (target) mutator(target)
-    }, label)
-    return
-  }
-  const created = createManualFromScene(id)
-  if (!created) return
-  mutator(created)
-  update((draft) => {
-    draft.items.push(created)
-  }, label)
-  selection.value = created.id
-}
-
-function updateSelectedLabel(event: Event): void {
-  const label = eventText(event).trim()
-  if (!label) return
-  patchSelected((item) => {
-    if (item.kind !== 'tray') item.label = label
-  }, '改标签')
-}
-
-function updateSelectedNumber(field: 'x' | 'y' | 'w' | 'h' | 'length', event: Event): void {
-  const value = eventNumber(event)
-  if (!Number.isFinite(value)) return
-  patchSelected((item) => {
-    if (item.kind === 'row') {
-      if (field === 'x') item.x = value
-      else if (field === 'y') item.y = value
-      else if (field === 'length') item.length = Math.max(doc.value.rules.cabinetW, value)
-      return
-    }
-    if (item.kind === 'tray' || item.kind === 'ac-pipe') return
-    if (field === 'w') item.rect.w = Math.max(100, value)
-    else if (field === 'h') item.rect.h = Math.max(100, value)
-    else if (field === 'x') item.rect.x = value
-    else if (field === 'y') item.rect.y = value
-  }, '改几何')
-}
-
-function updateSelectedAngle(event: Event): void {
-  const value = eventNumber(event)
-  if (!Number.isFinite(value)) return
-  patchSelected((item) => {
-    if (item.kind === 'row') item.angle = value
-    else if (
-      item.kind === 'cabinet' ||
-      item.kind === 'power' ||
-      item.kind === 'battery' ||
-      item.kind === 'ac' ||
-      item.kind === 'generator' ||
-      item.kind === 'ground-bar'
-    ) {
-      item.rotation = value
-    }
-  }, '改角度')
-}
-
-function updateSelectedTrayWidth(event: Event): void {
-  const value = Math.max(50, eventNumber(event))
-  patchSelected((item) => {
-    if (item.kind === 'tray') item.width = value
-  }, '改走线架宽度')
-}
-
-function patchStair(
-  mutator: (stair: NonNullable<LayoutDoc['stairs'][number]>) => void,
-  label: string,
-): void {
-  const id = selection.value
-  if (!id) return
-  update((draft) => {
-    const target = draft.stairs.find((item) => item.id === id)
-    if (target) mutator(target)
-  }, label)
-}
-
-function patchOpening(mutator: (opening: OpeningItem) => void, label: string): void {
-  const id = selection.value
-  if (!id) return
-  update((draft) => {
-    const target = draft.openings.find((item) => item.id === id)
-    if (target) mutator(target)
-  }, label)
-}
-
-function updateStairLevel(field: 'fromLevelId' | 'toLevelId', event: Event): void {
-  const value = (event.target as HTMLSelectElement).value
-  patchStair((stair) => {
-    stair[field] = value
-  }, '改楼梯楼层')
-}
-
-function updateStairDirection(event: Event): void {
-  const value = (event.target as HTMLSelectElement).value as StairDirection
-  patchStair((stair) => {
-    stair.direction = value
-  }, '改楼梯方向')
-}
-
-function updateStairNumber(field: 'width' | 'x' | 'y' | 'w' | 'h', event: Event): void {
-  const value = eventNumber(event)
-  if (!Number.isFinite(value)) return
-  patchStair((stair) => {
-    if (field === 'width') {
-      stair.width = Math.max(100, value)
-      return
-    }
-    if (field === 'w') stair.rect.w = Math.max(100, value)
-    else if (field === 'h') stair.rect.h = Math.max(100, value)
-    else if (field === 'x') stair.rect.x = value
-    else stair.rect.y = value
-  }, '改楼梯')
-}
-
-function updateOpeningSwing(event: Event): void {
-  const swing = (event.target as HTMLSelectElement).value === 'right' ? 'right' : 'left'
-  patchOpening((opening) => {
-    opening.swing = swing
-  }, '改合页侧')
-}
-
-function updateOpeningSide(event: Event): void {
-  const side = (event.target as HTMLSelectElement).value === 'out' ? 'out' : 'in'
-  patchOpening((opening) => {
-    opening.side = side
-  }, '改开启方向')
-}
-
-function updateOpeningKind(event: Event): void {
-  const kind = normalizeOpeningKind((event.target as HTMLSelectElement).value)
-  patchOpening((opening) => {
-    opening.openingKind = kind
-    if (!opening.label.startsWith(OPENING_LABELS[kind])) {
-      opening.label = `${OPENING_LABELS[kind]}${opening.label.replace(/^[^\d]*/, '')}`
-    }
-  }, '改门窗类型')
-}
-
-function updateOpeningNumber(field: 'x' | 'y' | 'width' | 'angle', event: Event): void {
-  const value = eventNumber(event)
-  if (!Number.isFinite(value)) return
-  patchOpening((opening) => {
-    if (field === 'width') opening.width = Math.max(100, value)
-    else if (field === 'angle') opening.angle = value
-    else opening.point[field] = value
-  }, '改门窗')
-}
-
-function snapOpeningToWall(): void {
-  const entity = selectedEntity.value
-  if (!entity || entity.type !== 'opening') return
-  const edge = nearestWallEdge(activeLevel.value.outline, entity.item.point)
-  if (!edge) return
-  commitOpening(entity.item.id, edge.point, edge.angle, edge.index)
-  notify('已贴到最近的墙边')
-}
-
-/** 单个图元在草稿里的删除语义：直接删 / 转换布占位 / 跳过。 */
-function removeInDraft(draft: LayoutDoc, id: string): 'removed' | 'keepout' | 'skip' {
-  if ((draft.guides ?? []).some((item) => item.id === id)) {
-    draft.guides = (draft.guides ?? []).filter((item) => item.id !== id)
-    return 'removed'
-  }
-  if (draft.stairs.some((item) => item.id === id)) {
-    draft.stairs = draft.stairs.filter((item) => item.id !== id)
-    return 'removed'
-  }
-  if (draft.openings.some((item) => item.id === id)) {
-    draft.openings = draft.openings.filter((item) => item.id !== id)
-    return 'removed'
-  }
-  if (findManualItem(draft, id)) {
-    draft.items = draft.items.filter((item) => item.id !== id)
-    return 'removed'
-  }
-  const equipment = scene.value.equipment.find((item) => item.id === id)
-  if (equipment) {
-    draft.items.push({
-      id: makeId('man-keepout'),
-      kind: 'keepout',
-      rect: { ...equipment.rect },
-      label: '手动空位',
-      locked: true,
-    })
-    return 'keepout'
-  }
-  const row = scene.value.rows.find((item) => item.id === id)
-  if (row) {
-    draft.items.push({
-      id: makeId('man-keepout'),
-      kind: 'keepout',
-      rect: { x: row.x, y: row.y, w: row.length, h: row.depth },
-      label: '手动空位',
-      locked: true,
-    })
-    return 'keepout'
-  }
-  return 'skip'
-}
-
-function deleteSelection(): void {
-  const ids = selectionIds.value.filter((id) => !id.startsWith('#'))
-  if (!ids.length) {
-    // 墙边/顶点是单值零件，沿用原来的删点语义
-    const id = selection.value
-    if (!id) return
-    const part = decodeSelection(id)
-    if (!part) return
-    const count = activeLevel.value.outline.length
-    if (part.kind === 'vertex') deleteVertex(part.index)
-    else deleteVertex((part.index + 1) % count)
-    return
-  }
-  const counts = { removed: 0, keepout: 0, skip: 0 }
-  update(
-    (draft) => {
-      for (const id of ids) counts[removeInDraft(draft, id)] += 1
-    },
-    ids.length > 1 ? '批量删除' : '删除',
-  )
-  selectionIds.value = []
-  if (ids.length > 1) {
-    const done = counts.removed + counts.keepout
-    notify(`已删除 ${done} 项${counts.skip ? `，${counts.skip} 项自动走线架跳过` : ''}`)
-  } else if (counts.keepout) {
-    notify('已放置“手动空位”禁布，自动补足不会再把设备放回这里')
-  } else if (counts.skip) {
-    notify('自动走线架由行带生成；请先固定再删除，或清空手工走线')
-  }
-}
-
-function exportEquipmentList(): void {
-  const rows = equipmentRows.value
-  const pad = (value: number) => String(value).padStart(2, '0')
-  const now = new Date()
-  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
-  const quote = (cell: unknown) => `"${String(cell ?? '').replace(/"/g, '""')}"`
-  const lines: string[] = []
-  lines.push(quote('机房平面图设备清单'))
-  lines.push(`${quote('项目')},${quote(doc.value.name || '未命名')}`)
-  lines.push(`${quote('导出时间')},${quote(stamp)}`)
-  lines.push(
-    `${quote('设备合计')},${quote(`${rows.length} 台（铜管 ${acPipeRows.value.length} 段）`)}`,
-  )
-  lines.push('')
-  // 一、类别汇总：按「名称 + 规格」聚合，给报价/采购用
-  lines.push(quote('一、类别汇总'))
-  lines.push(['类别', '规格参数', '数量', '合计重量(kg)'].map(quote).join(','))
-  const summary = new Map<string, { name: string; spec: string; count: number; weight: number }>()
-  for (const row of rows) {
-    const key = `${row.name}\u0000${row.spec}`
-    const entry = summary.get(key) ?? { name: row.name, spec: row.spec, count: 0, weight: 0 }
-    entry.count += 1
-    entry.weight += row.weightKg || 0
-    summary.set(key, entry)
-  }
-  for (const entry of [...summary.values()].sort((a, b) => b.count - a.count)) {
-    lines.push([entry.name, entry.spec, entry.count, Math.round(entry.weight)].map(quote).join(','))
-  }
-  lines.push('')
-  // 二、设备明细
-  lines.push(quote('二、设备明细'))
-  lines.push(equipmentListCsv(rows))
-  if (acPipeRows.value.length > 0) {
-    lines.push('')
-    lines.push(quote('三、空调铜管'))
-    lines.push(['序号', '编号', '规格', '长度(m)', '冷媒(kg)', '起点', '终点'].map(quote).join(','))
-    for (const pipe of acPipeRows.value) {
-      lines.push(
-        [
-          pipe.no,
-          pipe.label,
-          pipe.spec,
-          pipe.lengthM.toFixed(1),
-          pipe.refrigerantKg,
-          pipe.from,
-          pipe.to,
-        ]
-          .map(quote)
-          .join(','),
-      )
-    }
-  }
-  downloadBlob(
-    new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' }),
-    'room-layout-equipment.csv',
-  )
-  notify(`设备清单已导出：${rows.length} 台设备 · ${acPipeRows.value.length} 段铜管`)
-}
-
-const exportMenu = ref<HTMLDetailsElement | null>(null)
-
-/** 导出下拉：执行动作后自动收起（对标 DCDesigner 的合并导出入口）。 */
-function runExport(action: () => void | Promise<void>): void {
-  const result = action()
-  const close = () => {
-    if (exportMenu.value) exportMenu.value.open = false
-  }
-  if (result instanceof Promise) void result.finally(close)
-  else close()
-}
-
-/** 自查报告（Markdown）：概览 + 检查项 + 逐条问题 + 免责。 */
-function exportReportMd(): void {
-  const md = buildCheckReport(doc.value, scene.value.checks, { tool: toolConfig?.name })
-  downloadBlob(new Blob([md], { type: 'text/markdown;charset=utf-8' }), 'room-layout-自查报告.md')
-}
-
-/** 自查报告（CSV，带 BOM 便于 Excel 直接打开）。 */
-function exportReportCsv(): void {
-  const csv = buildCheckCsv(doc.value, scene.value.checks, { tool: toolConfig?.name })
-  downloadBlob(
-    new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }),
-    'room-layout-自查报告.csv',
-  )
-}
-
-function exportSvg(): void {
-  const svg = sceneToSvg(scene.value, doc.value, {
-    labels: show.labels,
-    trays: show.trays,
-    cables: show.cables,
-  })
-  downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), 'room-layout.svg')
-}
-
-async function exportPng(): Promise<void> {
-  const svg = sceneToSvg(scene.value, doc.value, {
-    labels: show.labels,
-    trays: show.trays,
-    cables: show.cables,
-  })
-  const bbox = scene.value.bbox
-  const margin = 900
-  const width = Math.max(1, bbox.width)
-  const height = Math.max(1, bbox.height)
-  const viewBox = `${bbox.minX - margin} ${bbox.minY - margin} ${width + margin * 2} ${height + margin * 2 + 500}`
-  const sized = svg.replace(/viewBox="[^"]*"/, `viewBox="${viewBox}"`)
-  const url = URL.createObjectURL(new Blob([sized], { type: 'image/svg+xml;charset=utf-8' }))
-  try {
-    const image = new Image()
-    await new Promise<void>((resolve, reject) => {
-      image.onload = () => resolve()
-      image.onerror = () => reject(new Error('SVG 渲染失败'))
-      image.src = url
-    })
-    const canvas = document.createElement('canvas')
-    canvas.width = 1800
-    canvas.height = Math.round((1800 * (height + margin * 2 + 500)) / (width + margin * 2))
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error('无法创建画布')
-    context.fillStyle = '#ffffff'
-    context.fillRect(0, 0, canvas.width, canvas.height)
-    context.drawImage(image, 0, 0, canvas.width, canvas.height)
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-    if (blob) downloadBlob(blob, 'room-layout.png')
-  } catch {
-    notify('PNG 导出失败，请改用 SVG')
-  } finally {
-    URL.revokeObjectURL(url)
-  }
-}
-
-function exportJson(): void {
-  const payload = {
-    schema: 3,
-    exportedAt: new Date().toISOString(),
-    doc: exportDoc(),
-    scene: scene.value,
-  }
-  downloadBlob(
-    new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }),
-    'room-layout.json',
-  )
-}
-
-async function onFileChange(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  try {
-    const text = await file.text()
-    const parsed: unknown = JSON.parse(text)
-    if (importDoc(parsed)) {
-      selection.value = null
-      // 换文档是显式时机：重新冻结视图基准并回到适应
-      canvasRef.value?.fit()
-      notify('已导入并重算')
-    } else {
-      notify('导入失败：不是有效的布局 JSON')
-    }
-  } catch {
-    notify('导入失败：JSON 解析错误')
-  } finally {
-    input.value = ''
-  }
-}
 </script>
 
 <style scoped>
