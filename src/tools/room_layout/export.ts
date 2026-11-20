@@ -3,6 +3,7 @@
  */
 import type { LayoutDoc, LayoutScene } from './model/types'
 import type { Point } from './types'
+import { equipmentFill } from './ui/equipmentColors'
 
 export interface ExportOptions {
   labels?: boolean
@@ -10,15 +11,6 @@ export interface ExportOptions {
   titleBlock?: boolean
   trays?: boolean
   cables?: boolean
-}
-
-const COLORS: Record<string, string> = {
-  cabinet: '#dbe7f3',
-  power: '#f7c873',
-  battery: '#9ad0c2',
-  ac: '#b9c2ff',
-  column: '#8b8b8b',
-  feeder: '#e07a5f',
 }
 
 const CABLE_COLORS: Record<string, string> = {
@@ -185,7 +177,7 @@ export function sceneToSvg(
       Math.abs(item.rotation) < 1e-6 ? '' : ` transform="rotate(${item.rotation} ${cx} ${cy})"`
     parts.push(`<g${transform}>`)
     parts.push(
-      `<rect x="${item.rect.x}" y="${item.rect.y}" width="${item.rect.w}" height="${item.rect.h}" fill="${COLORS[item.kind] ?? '#e5e7eb'}" stroke="#374151" stroke-width="10" rx="20"/>`,
+      `<rect x="${item.rect.x}" y="${item.rect.y}" width="${item.rect.w}" height="${item.rect.h}" fill="${equipmentFill(item.kind, item.props?.family)}" stroke="#374151" stroke-width="10" rx="20"/>`,
     )
     if (opts.labels) {
       parts.push(
