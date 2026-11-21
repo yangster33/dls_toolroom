@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test'
 
+// 图框/DXF/ZIP 导出涉及画布与压缩，全量并发时给足预算。
+test.describe.configure({ timeout: 120_000 })
+
 /**
  * 图框图签页冒烟：
  * 两栏工作台加载 → 双状态面板 → 切图幅 → 预览 → 导出 JSON；并验证画布吸顶。

@@ -32,7 +32,9 @@ test('机房平面图：默认开放第 1、2 步（基础 + 静电地板）', a
   // 操作卡按钮体现当前工具，并露出放置参数
   await page.getByRole('button', { name: '加柱', exact: true }).click()
   await expect(page.locator('.stage-actions .btn.is-active')).toContainText('加柱')
-  await expect(page.locator('.stage-actions .btn.is-active').filter({ hasText: /^加柱$/ })).toHaveCount(1)
+  await expect(
+    page.locator('.stage-actions .btn.is-active').filter({ hasText: /^加柱$/ }),
+  ).toHaveCount(1)
   await expect(page.locator('.place-panel')).toBeVisible()
 
   // 画一个房间，验证顶点与拖拽预览仍工作
@@ -76,7 +78,10 @@ test('机房平面图：默认开放第 1、2 步（基础 + 静电地板）', a
 
   // 手型工具：拖拽改变 viewBox；空格临时手型
   const viewBoxBefore = await page.locator('.room-canvas svg').getAttribute('viewBox')
-  await page.locator('.tool-button').filter({ hasText: /^手型$/ }).click()
+  await page
+    .locator('.tool-button')
+    .filter({ hasText: /^手型$/ })
+    .click()
   const panStart = await at(0.5, 0.5)
   const panEnd = await at(0.55, 0.55)
   await page.mouse.move(panStart.x, panStart.y)
@@ -87,7 +92,10 @@ test('机房平面图：默认开放第 1、2 步（基础 + 静电地板）', a
     .poll(() => page.locator('.room-canvas svg').getAttribute('viewBox'))
     .not.toBe(viewBoxBefore)
 
-  await page.locator('.tool-button').filter({ hasText: /^选择$/ }).click()
+  await page
+    .locator('.tool-button')
+    .filter({ hasText: /^选择$/ })
+    .click()
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.down(' ')
   await expect(page.locator('.tool-button.is-active')).toContainText('手型')
@@ -124,10 +132,7 @@ test('机房平面图：默认开放第 1、2 步（基础 + 静电地板）', a
   await expect(page.locator('.stair-rect')).toHaveCount(1)
 
   // 房间正中放门无效，贴墙才有效
-  await page
-    .locator('.stage-actions .btn')
-    .filter({ hasText: /^门$/ })
-    .click()
+  await page.locator('.stage-actions .btn').filter({ hasText: /^门$/ }).click()
   const centerPoint = await at(0.5, 0.5)
   await page.mouse.click(centerPoint.x, centerPoint.y)
   await expect(page.locator('.opening .op-panel')).toHaveCount(0)
@@ -158,7 +163,10 @@ test('机房平面图：默认开放第 1、2 步（基础 + 静电地板）', a
   await expect(page.locator('.rl-status-hint')).toContainText('门')
 
   // ---- 墙边：可选中、可拖、可改属性 ----
-  await page.locator('.tool-button').filter({ hasText: /^选择$/ }).click()
+  await page
+    .locator('.tool-button')
+    .filter({ hasText: /^选择$/ })
+    .click()
   const v0 = await handleOf(0)
   const v1 = await handleOf(1)
   const edgeMid = { x: (v0.x + v1.x) / 2, y: (v0.y + v1.y) / 2 }
@@ -251,6 +259,7 @@ test('机房平面图：默认开放第 1、2 步（基础 + 静电地板）', a
   await page.getByRole('button', { name: 'JSON 数据', exact: true }).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('room-layout.json')
+  await download.delete()
 
   await page.screenshot({ path: 'test-results/room-layout-step1.png', fullPage: true })
 
@@ -302,13 +311,15 @@ test('静电地板：默认全铺能算料，可跳过，可挖不铺区', async
   await expect(page.locator('.floor-bom')).toHaveCount(0)
   await expect(page.locator('.floor-card')).toContainText('已跳过本步')
   // 跳过地板后，石板图例项消失（设备图例在开发预览里仍可能在）
-  await expect(
-    page.locator('.floor-legend').filter({ hasText: '铺静电地板' }),
-  ).toHaveCount(0)
+  await expect(page.locator('.floor-legend').filter({ hasText: '铺静电地板' })).toHaveCount(0)
 
   // 回到全铺，画一块不铺区：材料表里的采购板块数下降
   await page.getByRole('button', { name: '全铺', exact: true }).click()
-  const buyBefore = await bom.locator('tr').filter({ hasText: '采购板块' }).locator('td').innerText()
+  const buyBefore = await bom
+    .locator('tr')
+    .filter({ hasText: '采购板块' })
+    .locator('td')
+    .innerText()
 
   await page.getByRole('button', { name: '画不铺区' }).click()
   const svg = page.locator('.room-canvas svg')
@@ -343,7 +354,11 @@ test('静电地板：默认全铺能算料，可跳过，可挖不铺区', async
 
   await expect(page.getByRole('button', { name: '手工铺板区' })).toHaveClass(/btn-primary/)
   await expect(page.locator('.floor-area-row').first()).toContainText('铺板区1')
-  const manualArea = await bom.locator('tr').filter({ hasText: '有效铺装面积' }).locator('td').innerText()
+  const manualArea = await bom
+    .locator('tr')
+    .filter({ hasText: '有效铺装面积' })
+    .locator('td')
+    .innerText()
   expect(Number(manualArea.replace(/[^\d.]/g, ''))).toBeLessThan(96)
 
   await page.screenshot({ path: 'test-results/room-layout-step2-floor.png', fullPage: true })
@@ -433,13 +448,16 @@ test('配套设备：自动布置、家族、铜管算量', async ({ page }) => 
   await page.getByRole('button', { name: '导出设备清单 CSV' }).click()
   const csv = await listDownload
   expect(csv.suggestedFilename()).toBe('room-layout-equipment.csv')
+  await csv.delete()
 
   // 图例点击 → 对应图元闪烁两下
   await page.locator('.floor-legend').getByRole('button', { name: '整流柜' }).click()
   await expect
     .poll(async () => page.locator('#layer-equipment .is-flashing').count(), { timeout: 2000 })
     .toBeGreaterThan(0)
-  await expect(page.locator('.floor-legend').getByRole('button', { name: '不铺静电地板' })).toBeVisible()
+  await expect(
+    page.locator('.floor-legend').getByRole('button', { name: '不铺静电地板' }),
+  ).toBeVisible()
 
   // 图例可以收起/展开（记在本地）
   await page.locator('.floor-legend').getByRole('button', { name: /图例/ }).click()

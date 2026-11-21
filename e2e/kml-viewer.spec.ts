@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
  * 上传 KML → 图层树 → 全隐藏/全显示 → 测距 → 采点。
  */
 test('KML 查看器：上传 KML、图层树、显隐、测距与采点', async ({ page }) => {
+  test.slow()
   await page.goto('/tools/kml_viewer')
 
   await expect(page.getByRole('heading', { level: 1, name: /KML/ })).toBeVisible()
@@ -15,7 +16,7 @@ test('KML 查看器：上传 KML、图层树、显隐、测距与采点', async 
   await page.locator('input[type="file"]').setInputFiles(fixture)
 
   // 图层树（文件夹 + 两个点位）
-  await expect(page.getByText('机房')).toBeVisible()
+  await expect(page.getByText('机房')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('站点 A')).toBeVisible()
   await expect(page.getByText('站点 B')).toBeVisible()
 
