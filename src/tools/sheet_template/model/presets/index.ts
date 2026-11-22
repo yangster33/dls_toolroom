@@ -4,11 +4,7 @@
  * 只依赖 model 层的类型 / 幅面 / 网格，不依赖 vue。
  */
 import type { PaperSize, Orientation, SheetDocument, SheetTemplate } from '../types/model'
-import {
-  defaultMargins,
-  isLandscapeOnlyPaper,
-  paperDimensions,
-} from '../paper'
+import { defaultMargins, isLandscapeOnlyPaper, paperDimensions } from '../paper'
 import { gridFromAbsolute, gridToAbsoluteCells } from '../grid'
 import { stableStringify } from '../serialize'
 import { textStylesFor } from './textStyles'

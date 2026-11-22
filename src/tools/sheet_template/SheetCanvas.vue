@@ -59,13 +59,7 @@
           :data-layer="shape.layer"
           :data-value="shapeValue(shape)"
           @pointerenter="
-            onElementEnter(
-              $event,
-              shape.name,
-              shape.standard,
-              shape.group,
-              shapeValue(shape),
-            )
+            onElementEnter($event, shape.name, shape.standard, shape.group, shapeValue(shape))
           "
           @pointermove="onElementMove"
           @pointerleave="scheduleHide"

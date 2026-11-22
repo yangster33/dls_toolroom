@@ -23,9 +23,8 @@ const LIMIT = 500
  */
 const ALLOW = new Map<string, number>([
   ['SheetTemplatePage.vue', 1206],
-  ['TitleBlockGridEditor.vue', 831],
   ['SheetTemplatePage.css', 809],
-  ['useSheetEditor.ts', 264],
+  ['useSheetEditor.ts', 257],
 ])
 
 function rel(file: string): string {

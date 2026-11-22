@@ -33,16 +33,7 @@ interface BatchSelection {
 }
 
 /** 从大到小；A3+1 面积与 A2 相同，按“A3 加长序列”排在 A2 之后。 */
-const BATCH_PAPER_ORDER: BatchPaperSize[] = [
-  'A0',
-  'A1',
-  'A2',
-  'A3+1',
-  'A3+1/2',
-  'A3',
-  'A4',
-  'A5',
-]
+const BATCH_PAPER_ORDER: BatchPaperSize[] = ['A0', 'A1', 'A2', 'A3+1', 'A3+1/2', 'A3', 'A4', 'A5']
 
 export interface SheetExportOptions {
   doc: Ref<SheetDocument>

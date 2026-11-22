@@ -9,9 +9,7 @@ export function collectGridIssues(template: SheetTemplate): ValidationIssue[] {
   const issues: ValidationIssue[] = []
   const grid = template.titleBlock.grid
   if (!grid || !grid.columns.length || !grid.rows.length) {
-    return [
-      { severity: 'error', message: '网格模式下缺少行列定义', path: 'titleBlock.grid' },
-    ]
+    return [{ severity: 'error', message: '网格模式下缺少行列定义', path: 'titleBlock.grid' }]
   }
 
   const totalW = grid.columns.reduce((sum, track) => sum + track.size, 0)

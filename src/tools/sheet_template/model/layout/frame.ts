@@ -3,12 +3,7 @@
  *
  * 只往传入的 shapes / lines / texts 里追加实体，不改模板。
  */
-import type {
-  LayoutLine,
-  LayoutRect,
-  LayoutShape,
-  LayoutText,
-} from '../types/layout'
+import type { LayoutLine, LayoutRect, LayoutShape, LayoutText } from '../types/layout'
 import type { Orientation, PaperSize, SheetTemplate } from '../types/model'
 import { DEFAULT_TEXT_STYLES } from '../presets/textStyles'
 import { rectBorderLines } from './entities'

@@ -3,7 +3,15 @@
  *
  * 纯函数 + 常量，不依赖 vue；上层模板工厂与布局引擎共用同一份数据。
  */
-import type { BindingEdge, FontSizeSet, Margins, Orientation, PaperSize, PaperSpec, SheetTemplate } from './types/model'
+import type {
+  BindingEdge,
+  FontSizeSet,
+  Margins,
+  Orientation,
+  PaperSize,
+  PaperSpec,
+  SheetTemplate,
+} from './types/model'
 
 /** ISO 216 / GB/T 14689 基本幅面，竖向；A3+1、A3+1/2 为工程加长横版。 */
 export const PAPER_SIZES: Record<Exclude<PaperSize, 'custom'>, PaperSpec> = {

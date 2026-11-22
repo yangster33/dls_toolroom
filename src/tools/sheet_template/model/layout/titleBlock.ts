@@ -44,15 +44,18 @@ export function addTitleBlockLayer(
     const border = cell.border !== false
     if (border) {
       lines.push(
-        ...rectBorderLines({ x, y, w, h }, {
-          width: 0.3,
-          color: frameColor,
-          name: '单元格边框',
-          standard: titleStandard,
-          group: 'titleBlock.cellBorder',
-          layer: 'title',
-          idPrefix: `titleBlock.cell.${cell.id}.border`,
-        }),
+        ...rectBorderLines(
+          { x, y, w, h },
+          {
+            width: 0.3,
+            color: frameColor,
+            name: '单元格边框',
+            standard: titleStandard,
+            group: 'titleBlock.cellBorder',
+            layer: 'title',
+            idPrefix: `titleBlock.cell.${cell.id}.border`,
+          },
+        ),
       )
     }
     const typography = resolveCellTypography(cell, {
