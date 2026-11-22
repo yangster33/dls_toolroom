@@ -30,8 +30,18 @@ function sortRows<T extends Array<string | number | boolean | null>>(rows: T[]):
 
 function layoutShape(layout: SheetLayout) {
   return {
-    paper: [round(layout.paper.x), round(layout.paper.y), round(layout.paper.w), round(layout.paper.h)],
-    frame: [round(layout.frame.x), round(layout.frame.y), round(layout.frame.w), round(layout.frame.h)],
+    paper: [
+      round(layout.paper.x),
+      round(layout.paper.y),
+      round(layout.paper.w),
+      round(layout.paper.h),
+    ],
+    frame: [
+      round(layout.frame.x),
+      round(layout.frame.y),
+      round(layout.frame.w),
+      round(layout.frame.h),
+    ],
     titleBlock: [
       round(layout.titleBlock.x),
       round(layout.titleBlock.y),

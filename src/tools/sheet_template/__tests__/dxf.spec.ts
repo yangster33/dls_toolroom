@@ -64,7 +64,9 @@ describe('DXF 特征 · 字高与过滤', () => {
     const nominal = textEntities(
       dxfSections(sheetToDxf(gbA2(), { calibrateTextHeight: false })).blocks,
     )
-    const calibrated = textEntities(dxfSections(sheetToDxf(gbA2(), { calibrateTextHeight: true })).blocks)
+    const calibrated = textEntities(
+      dxfSections(sheetToDxf(gbA2(), { calibrateTextHeight: true })).blocks,
+    )
     const scaled = textEntities(
       dxfSections(sheetToDxf(gbA2(), { textScale: 2, calibrateTextHeight: false })).blocks,
     )
@@ -88,13 +90,18 @@ describe('DXF 特征 · 字高与过滤', () => {
 
 describe('DXF 特征 · 批量', () => {
   it('每个图幅一个图框图层，图签统一进 SHEET-TITLE', () => {
-    const templates = [createTemplate('gb', 'A2', 'landscape'), createTemplate('gb', 'A3+1/2', 'portrait')]
+    const templates = [
+      createTemplate('gb', 'A2', 'landscape'),
+      createTemplate('gb', 'A3+1/2', 'portrait'),
+    ]
     const sections = dxfSections(sheetToDxfMulti(templates, { gap: 20 }))
     const layerNames = dxfRecords(sections.tables)
       .filter((record) => record.type === 'LAYER')
       .map((record) => record.values['2'])
 
-    expect(layerNames).toEqual(expect.arrayContaining(['SHEET-FRAME-A2-H', 'SHEET-FRAME-A3-1-2-H', 'SHEET-TITLE']))
+    expect(layerNames).toEqual(
+      expect.arrayContaining(['SHEET-FRAME-A2-H', 'SHEET-FRAME-A3-1-2-H', 'SHEET-TITLE']),
+    )
     expect(countRecords(sections.entities, 'INSERT')).toBe(0)
     expect(countRecords(sections.entities, 'LINE')).toBeGreaterThan(0)
     expect(countRecords(sections.entities, 'TEXT')).toBeGreaterThan(0)

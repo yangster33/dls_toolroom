@@ -88,11 +88,10 @@ describe('架构守卫 · 分层', () => {
   const UPPER_OF_EXPORT = /(^|\/)(editor|page|grid|canvas)\//
 
   it('model/** 不依赖 vue 与任何上层（目录出现后自动生效）', () => {
-    const violations = PRODUCTION.filter((file) => rel(file).startsWith('model/')).flatMap(
-      (file) =>
-        specifiers(file)
-          .filter((spec) => spec === 'vue' || spec.startsWith('vue/') || MODEL_LAYER.test(spec))
-          .map((spec) => `${rel(file)} -> ${spec}`),
+    const violations = PRODUCTION.filter((file) => rel(file).startsWith('model/')).flatMap((file) =>
+      specifiers(file)
+        .filter((spec) => spec === 'vue' || spec.startsWith('vue/') || MODEL_LAYER.test(spec))
+        .map((spec) => `${rel(file)} -> ${spec}`),
     )
     expect(violations).toEqual([])
   })
@@ -128,7 +127,9 @@ describe('架构守卫 · 死导出', () => {
     const violations: string[] = []
     for (const file of PRODUCTION) {
       const source = sources.get(file) ?? ''
-      const names = [...source.matchAll(/export\s+(?:async\s+)?(?:const|let|function|class)\s+(\w+)/g)]
+      const names = [
+        ...source.matchAll(/export\s+(?:async\s+)?(?:const|let|function|class)\s+(\w+)/g),
+      ]
         .map((match) => match[1]!)
         .filter((name) => !KNOWN_UNREFERENCED_EXPORTS.has(`${rel(file)}:${name}`))
 
