@@ -83,7 +83,7 @@
           >
           <span class="toolbar-spacer"></span>
           <label class="check compact">
-            <input v-model="viewState.showGrid" type="checkbox" />
+            <input :checked="showGrid" type="checkbox" @change="onGridToggle" />
             网格
           </label>
           <button type="button" class="mini-btn" title="缩小" @click="adjustZoom(-0.1)">−</button>
@@ -199,6 +199,8 @@
                   type="text"
                   :placeholder="contentPreset ? `预设：${contentPreset}` : '填写单元格文字'"
                   @input="setContentText"
+                  @focus="onBeginEdit"
+                  @blur="onEndEdit"
                 />
               </label>
               <div v-if="!isMultiSelection && contentPreset" class="preset-row">
@@ -401,40 +403,61 @@
               <label class="field">
                 <span>装订边</span>
                 <input
-                  v-model.number="doc.template.margins.binding"
+                  :value="doc.template.margins.binding"
                   type="number"
                   min="0"
                   step="1"
+                  @change="onMargin('binding', $event)"
                 />
               </label>
               <label class="field">
                 <span>上</span>
-                <input v-model.number="doc.template.margins.top" type="number" min="0" step="1" />
+                <input
+                  :value="doc.template.margins.top"
+                  type="number"
+                  min="0"
+                  step="1"
+                  @change="onMargin('top', $event)"
+                />
               </label>
               <label class="field">
                 <span>下</span>
                 <input
-                  v-model.number="doc.template.margins.bottom"
+                  :value="doc.template.margins.bottom"
                   type="number"
                   min="0"
                   step="1"
+                  @change="onMargin('bottom', $event)"
                 />
               </label>
               <label class="field">
                 <span>左</span>
-                <input v-model.number="doc.template.margins.left" type="number" min="0" step="1" />
+                <input
+                  :value="doc.template.margins.left"
+                  type="number"
+                  min="0"
+                  step="1"
+                  @change="onMargin('left', $event)"
+                />
               </label>
               <label class="field">
                 <span>右</span>
-                <input v-model.number="doc.template.margins.right" type="number" min="0" step="1" />
+                <input
+                  :value="doc.template.margins.right"
+                  type="number"
+                  min="0"
+                  step="1"
+                  @change="onMargin('right', $event)"
+                />
               </label>
               <label class="field">
                 <span>图框线宽</span>
                 <input
-                  v-model.number="doc.template.frame.lineWidth"
+                  :value="doc.template.frame.lineWidth"
                   type="number"
                   min="0.1"
                   step="0.1"
+                  @change="onFrameNumber('lineWidth', $event)"
                 />
               </label>
             </div>
@@ -456,11 +479,19 @@
             </div>
             <div class="check-row">
               <label class="check">
-                <input v-model="doc.template.frame.centeringMarks" type="checkbox" />
+                <input
+                  :checked="doc.template.frame.centeringMarks"
+                  type="checkbox"
+                  @change="onFrameFlag('centeringMarks', $event)"
+                />
                 对中符号
               </label>
               <label class="check">
-                <input v-model="doc.template.frame.zoneMarking" type="checkbox" />
+                <input
+                  :checked="doc.template.frame.zoneMarking"
+                  type="checkbox"
+                  @change="onFrameFlag('zoneMarking', $event)"
+                />
                 分区标记
               </label>
             </div>
@@ -504,23 +535,29 @@
             <label v-if="fontPreset === 'custom'" class="field">
               <span>font-family</span>
               <input
-                v-model="doc.template.styles.fontFamily"
+                :value="doc.template.styles.fontFamily"
                 type="text"
                 placeholder="如：'Microsoft YaHei', sans-serif"
+                @change="onFontFamily($event)"
               />
             </label>
             <div class="font-rows">
               <div v-for="row in zoneFontRows" :key="row.key" class="font-row">
                 <span>{{ row.label }}</span>
                 <input
-                  v-model.number="row.style.fontSize"
+                  :value="row.style.fontSize"
                   type="number"
                   min="1"
                   max="30"
                   step="0.1"
+                  @change="onTextStyleSize(row.key, $event)"
                 />
                 <label class="font-bold" :title="`${row.label}是否加粗`">
-                  <input v-model="row.style.bold" type="checkbox" />
+                  <input
+                    :checked="row.style.bold"
+                    type="checkbox"
+                    @change="onTextStyleBold(row.key, $event)"
+                  />
                   粗
                 </label>
                 <button
@@ -580,23 +617,29 @@
             <label v-if="fontPreset === 'custom'" class="field">
               <span>font-family</span>
               <input
-                v-model="doc.template.styles.fontFamily"
+                :value="doc.template.styles.fontFamily"
                 type="text"
                 placeholder="如：'Microsoft YaHei', sans-serif"
+                @change="onFontFamily($event)"
               />
             </label>
             <div class="font-rows">
               <div v-for="row in fontRows" :key="row.key" class="font-row">
                 <span>{{ row.label }}</span>
                 <input
-                  v-model.number="row.style.fontSize"
+                  :value="row.style.fontSize"
                   type="number"
                   min="1"
                   max="30"
                   step="0.1"
+                  @change="onTextStyleSize(row.key, $event)"
                 />
                 <label class="font-bold" :title="`${row.label}是否加粗`">
-                  <input v-model="row.style.bold" type="checkbox" />
+                  <input
+                    :checked="row.style.bold"
+                    type="checkbox"
+                    @change="onTextStyleBold(row.key, $event)"
+                  />
                   粗
                 </label>
                 <button
@@ -678,25 +721,30 @@
               <label class="field">
                 <span>宽</span>
                 <input
-                  v-model.number="doc.template.titleBlock.width"
+                  :value="doc.template.titleBlock.width"
                   type="number"
                   min="40"
                   step="1"
+                  @change="onTitleBlockWidth($event)"
                 />
               </label>
               <label class="field">
                 <span>高</span>
                 <input
-                  v-model.number="doc.template.titleBlock.height"
+                  :value="doc.template.titleBlock.height"
                   type="number"
                   min="20"
                   step="1"
+                  @change="onTitleBlockHeight($event)"
                 />
               </label>
             </div>
             <label class="field">
               <span>位置</span>
-              <select v-model="doc.template.titleBlock.position">
+              <select
+                :value="doc.template.titleBlock.position"
+                @change="onTitleBlockPosition($event)"
+              >
                 <option value="bottom-right">右下</option>
                 <option value="bottom-left">左下</option>
                 <option value="top-right">右上</option>
@@ -987,6 +1035,17 @@ const {
   showFrameSettings,
   showTitleSettings,
   showCellPanel,
+  showGrid,
+  onGridToggle,
+  setMargin,
+  setFrameNumber,
+  setFrameFlag,
+  setFontFamilyValue,
+  setTitleBlockWidth,
+  setTitleBlockHeight,
+  setTitleBlockPosition,
+  setTextStyleFontSize,
+  setTextStyleBold,
   paperSizes,
   fontPresets,
   alignOptions,
@@ -1068,6 +1127,51 @@ const {
 
 function onSelectCell(id: string | null): void {
   selectCell(id)
+}
+
+type MarginKey = 'binding' | 'top' | 'right' | 'bottom' | 'left'
+type FrameNumberKey = 'lineWidth' | 'innerOffset' | 'zoneColumns' | 'zoneRows'
+type FrameFlagKey = 'centeringMarks' | 'zoneMarking'
+type TitleBlockPosition = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'
+
+function numberFrom(event: Event): number {
+  return Number((event.target as HTMLInputElement).value)
+}
+
+function onMargin(key: MarginKey, event: Event): void {
+  setMargin(key, numberFrom(event))
+}
+
+function onFrameNumber(key: FrameNumberKey, event: Event): void {
+  setFrameNumber(key, numberFrom(event))
+}
+
+function onFrameFlag(key: FrameFlagKey, event: Event): void {
+  setFrameFlag(key, (event.target as HTMLInputElement).checked)
+}
+
+function onFontFamily(event: Event): void {
+  setFontFamilyValue((event.target as HTMLInputElement).value)
+}
+
+function onTextStyleSize(key: string, event: Event): void {
+  setTextStyleFontSize(key, numberFrom(event))
+}
+
+function onTextStyleBold(key: string, event: Event): void {
+  setTextStyleBold(key, (event.target as HTMLInputElement).checked)
+}
+
+function onTitleBlockWidth(event: Event): void {
+  setTitleBlockWidth(numberFrom(event))
+}
+
+function onTitleBlockHeight(event: Event): void {
+  setTitleBlockHeight(numberFrom(event))
+}
+
+function onTitleBlockPosition(event: Event): void {
+  setTitleBlockPosition((event.target as HTMLSelectElement).value as TitleBlockPosition)
 }
 
 const isPanning = ref(false)
