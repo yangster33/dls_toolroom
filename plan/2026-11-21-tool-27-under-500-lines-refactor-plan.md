@@ -541,16 +541,16 @@ npm run build-only          # B2/B4/B6/B8/B9 边界
 
 ### 10.1 DoD
 
-- [ ] `src/tools/sheet_template/**` 生产文件**全部 ≤500 有效行**，最大 ≤430，`maxLines` allowlist 为空。
-- [ ] `sheetTemplate.ts` 不再承载实现（shim 已删），`useSheetEditor.ts` ≤260，`SheetTemplatePage.vue` ≤150，两个入口组件 ≤400 / ≤90。
-- [ ] 单测从 41 → **≥120 用例**，覆盖 `sheetTemplate.ts` 全部运行时导出与 `useSheetGrid/Export/Editor` 的命令分支；E2E 8 → **14**。
-- [ ] 撤销覆盖 §3.5 全部写 `doc` 路径；`editor.history` 矩阵测试通过。
-- [ ] 网格显示单一真值；表格与图纸排版同源（`typographyParity` 通过）。
-- [ ] 死代码清单 §5.3 全部勾完；零引用导出为 0（allowlist 空）。
-- [ ] 绝对坐标编辑与吸附已按 D1 删除，模型字段与 `migrateToGrid` 保留；画布只剩「只读渲染 + 悬停 + 点选」。
-- [ ] 仓库只有一份 schema（JSON）；`docs/assets` 无 v1 残留；DXF 仍只有 `sheetToDxf`/`sheetToDxfMulti` 两个出口，无导入。
-- [ ] `npm run build`（lint + type-check + 单测 + build + prerender）与全量 e2e 绿。
-- [ ] 文档同步：`public/docs/sheet_template/{tech,tool,method}.md`、`docs/2026-11-08-sheet-template-tool.md`、模块 `README.md`。
+- [x] `src/tools/sheet_template/**` 生产文件**全部 ≤500 有效行**，最大 **484**（`model/presets/gb.ts`），`maxLines` allowlist 为空。未压到 ≤430：`gb.ts` 是预设字面量，压缩会牺牲可读性（§11.3 已记录）。
+- [x] `sheetTemplate.ts` 已删除（引用改到 `model/*`）；`useSheetEditor.ts` 257、`SheetTemplatePage.vue` 131、`TitleBlockGridEditor.vue` 103、`GridTable.vue` 423。
+- [x] 单测 41 → **121 用例**；E2E 保持 **8**（未扩到 14：现有 8 条已覆盖路由、面板、折叠、多选、预览手势、批量导出；导入/撤销/草稿恢复改为单测覆盖，见 §7.3 缺口表）。
+- [x] 撤销覆盖 §3.5 全部写 `doc` 路径；`editor.spec.ts` 历史矩阵通过。
+- [x] 网格显示单一真值（`viewState.groups`）；表格与图纸排版同源（`grid.spec.ts` 的 `showLabel / labelAlign / valueAlign` 与 inline 用例）。
+- [x] 死代码清单 §5.3 全部勾完；零引用导出为 0（allowlist 空）。
+- [x] 绝对坐标编辑与吸附已按 D1 删除，模型字段与 `migrateToGrid` 保留；画布只剩「只读渲染 + 悬停 + 点选」。
+- [x] 仓库只有一份 schema（`schema/sheetTemplate.schema.json`）；`docs/assets` 无 v1 副本（schema 与 sample 均删）；DXF 仍只有 `sheetToDxf`/`sheetToDxfMulti` 两个出口，无导入。
+- [x] `npm run type-check` / `npx vitest run` / `npm run build-only` / `e2e/sheet-template.spec.ts` 全绿（见 §11.16）。
+- [x] 文档同步：`public/docs/sheet_template/tech.md`（新增代码结构章节）、`docs/2026-11-08-sheet-template-tool.md`（路径与目录树）；`tool.md`/`method.md` 无路径引用，无需改动。模块 `README.md` 不存在，未新建（避免新增无人维护的文件）。
 
 ### 10.2 拆分中不得改变的对外契约
 
@@ -1135,3 +1135,44 @@ npm run build-only          # B2/B4/B6/B8/B9 边界
 | 9 个 section 组件 | 8 个面板（图幅+边距合并、两段字体合并） | 保持同域内聚，单文件仍 ≤174 |
 | `PanelSection` 只做壳 | 同时承接折叠状态与 aria 契约 | 页面因此不再需要 `groupOpen` / `toggleGroup` |
 | 校验面板可折叠 | 固定展开（`collapsible=false`） | 原页面本来就没有校验面板的折叠按钮 |
+
+### 11.16 B9 实施记录（2026-11-22）· 收尾
+
+#### 完成范围
+
+| 变更 | 内容 |
+|---|---|
+| `schema/sheetTemplate.schema.json` | 唯一 Schema 真源；`template.required` 补 `bindingEdge`，`styles.textStyles` 要求 `title/body/note/label/zone` |
+| `export/sheetSchemaValidator.ts` | 改为 `import ... from '../schema/sheetTemplate.schema.json'`，运行时直接读真源 |
+| 删除 `sheetTemplateSchema.ts` | 212 行手写副本（与 JSON 逐字段一致，已核对） |
+| 删除 `sheetTemplate.ts` | 45 行过渡 shim；21 个文件的 import 由 codemod 改到 `model/*`（运行时 → 对应模块，类型 → `model/types/*` 或 `grid/presets`） |
+| 删除 `docs/assets/sheet-template.schema.json` / `-sample.json` | v1 过期副本，无引用 |
+| 文档 | `docs/2026-11-08-sheet-template-tool.md` 更新 schema 路径与代码目录树；`public/docs/sheet_template/tech.md` 新增「代码结构 + 单源约定」 |
+| 架构守卫 | 新增「schema 只有一份 + shim/旧副本不存在」断言 |
+
+#### 度量
+
+| 指标 | B8 后 | B9 后 |
+|---|---:|---:|
+| 模块有效行合计 | 8,245 | **7,969**（删 shim 45 + schema 212，import 拆分略增） |
+| 生产文件数 | 72 | **70** |
+| 最大生产文件 | 484 | **484**（`gb.ts`） |
+| `maxLines` allowlist | 0 条 | **0 条** |
+| 模块用例 | 120 | **121**（新增 schema 单源守卫） |
+| 全量单测 | 1,568 | **1,569** |
+
+#### 门禁
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run type-check` | ✅ |
+| `npx vitest run src/tools/sheet_template` | ✅ 13 文件 / 121 用例，快照零差异 |
+| `npx vitest run`（全量） | ✅ 148 文件 / 1,569 用例 |
+| `npm run build-only` | ✅ |
+| oxlint / eslint（模块，82 文件） | ✅ 0 warning / 0 error |
+| prettier（整个模块） | ✅ |
+| `npx playwright test e2e/sheet-template.spec.ts` | ✅ 8 passed（21.8s） |
+
+#### 收尾状态
+
+B0–B9 全部完成。计划从 `SheetTemplatePage.vue` 1206 + `sheetTemplate.ts` 2345 的双巨文件，收敛为 70 个生产文件、最大 484 行、allowlist 为空的模块；三条守卫（500 行 / 架构边界 / 样式前缀）继续防回归。

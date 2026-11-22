@@ -175,7 +175,7 @@ interface TitleBlockCell {
 建议用 **JSON Schema Draft 2020-12**，单独发布：
 
 ```text
-schema/sheet-template.schema.json
+src/tools/sheet_template/schema/sheetTemplate.schema.json
 ```
 
 校验分两层：
@@ -386,14 +386,19 @@ const dxf = exportSheetDxf(template, values)
 
 ```text
 src/tools/sheet_template/
-├─ SheetTemplatePage.vue          # 页面：图幅、边距、字高、图签、导出
-├─ SheetCanvas.vue                # SVG 画布：选择、拖动、缩放、吸附
-├─ sheetTemplate.ts               # 纸张/字高/模板/布局/校验
-├─ sheetTemplateSchema.ts         # JSON Schema Draft 2020-12
-├─ sheetTemplate.schema.json      # 可下载的 Schema 文件
-├─ sheetSvg.ts                    # SVG 渲染
-├─ sheetDxf.ts                    # DXF 导出（@tarikjabiri/dxf）
-└─ __tests__/sheetTemplate.spec.ts
+├─ SheetTemplatePage.vue              # 页面编排：provide 编辑器 + 组合检查器面板
+├─ panels/                            # 8 个检查器面板 + PanelSection + useCanvasPan
+├─ useSheetEditor.ts                  # 编辑器 facade（组合 editor/*）
+├─ editor/                            # 历史/选区/单元格/纸张/视图/视口/键盘/持久化
+├─ grid/                              # 网格命令、GridToolbar/GridTable、选区与拖拽
+├─ model/                             # 类型、纸张、网格、预设、布局、校验
+├─ export/                            # JSON/DXF 导出、批量、导入、Schema 校验
+├─ dxf/                               # DXF 生成（样式 / 写入器 / 入口）
+├─ styles/                            # 全局 CSS（.sheet-page 前缀，按域拆分）
+├─ schema/sheetTemplate.schema.json   # 唯一 Schema 真源（运行时直接 import）
+├─ SheetCanvas.vue                    # 只读 SVG 画布
+├─ sheetCellContent.ts / sheetView.ts / sheetGridLabels.ts
+└─ __tests__/                         # 13 个测试文件 / 120 用例
 ```
 
 ### 已实现能力

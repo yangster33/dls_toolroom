@@ -288,3 +288,26 @@ interface TitleBlockCell {
 - 导入旧 JSON 或草稿时 `normalizePaperOrientation()` 强制归一到横版；
 - 推荐字高复用 A3（5 / 3.5 / 2.5 / 1.8），分区数先沿用 A3 的 6×4；
 - 图签仍 180×56，A3+ 图框可直接放下，不缩放；只有 A5 竖版缩放到约 66%。
+
+## 六、代码结构（2026-11 重构后）
+
+```text
+SheetTemplatePage.vue   # 编排：provide 编辑器 + 8 个检查器面板
+panels/                 # PanelSection、画布/单元格/图幅/字体/图签/显示/校验/导出
+useSheetEditor.ts       # 编辑器 facade（组合 editor/*）
+editor/                 # 历史、选区、单元格、纸张、视图、视口、键盘、持久化
+grid/                   # 网格命令 + GridToolbar / GridTable + 选区与尺寸拖拽
+model/                  # 类型、纸张、网格、预设、布局、校验（纯模型层）
+export/                 # JSON/DXF 导出、批量、导入、Schema 校验
+dxf/                    # DXF 生成（样式 / 写入器 / 入口）
+styles/                 # 全局 CSS，全部以 .sheet-page 为祖先
+schema/sheetTemplate.schema.json  # 唯一 Schema 真源，运行时直接 import
+```
+
+约定：
+
+- 每个生产文件 ≤500 有效行（当前最大 484）；
+- 写文档一律走 `history.mutate`，一次用户操作一条历史；
+- 显示开关以 `viewState.groups` 为单一真值；
+- 网格表格与图纸预览共用 `model/layout/cellTypography` 的字号 / 标签缩放 / inline 判定；
+- JSON Schema 只有 `schema/sheetTemplate.schema.json` 一份，不再保留 TS 手写副本或 `docs/assets` 拷贝。
