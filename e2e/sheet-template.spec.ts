@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 
 // 图框/DXF/ZIP 导出涉及画布与压缩，全量并发时给足预算。
 test.describe.configure({ timeout: 120_000 })
@@ -288,4 +289,125 @@ test('A3+ 加长图幅只有横版，并支持批量导出单个 DXF / ZIP', asy
   const zip = await zipDownload
   expect(zip.suggestedFilename()).toBe('sheet-pack.zip')
   await zip.delete()
+})
+
+test('导入：v2 JSON 恢复文档，旧版 JSON 被拒绝', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tools/sheet_template')
+  await page.getByRole('button', { name: '展开图签模板' }).click()
+
+  const widthInput = page.locator('#sheet-group-title-block .field-grid.two input').first()
+  await widthInput.fill('200')
+  await widthInput.press('Tab')
+  await expect(widthInput).toHaveValue('200')
+
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: /导出 JSON/ }).click()
+  const download = await downloadPromise
+  const buffer = readFileSync((await download.path())!)
+
+  // 改掉再导入，确认恢复的是导出的那一份
+  await widthInput.fill('181')
+  await widthInput.press('Tab')
+  await expect(widthInput).toHaveValue('181')
+
+  await page.locator('.hidden-file').setInputFiles({
+    name: 'sheet.json',
+    mimeType: 'application/json',
+    buffer,
+  })
+  await expect(page.locator('.status-toast')).toContainText('JSON 已导入并通过 Schema 校验')
+  await expect(widthInput).toHaveValue('200')
+
+  await page.locator('.hidden-file').setInputFiles({
+    name: 'old.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"schemaVersion":1}'),
+  })
+  await expect(page.locator('.status-toast')).toContainText('旧版 JSON')
+  await expect(widthInput).toHaveValue('200')
+  await download.delete()
+})
+
+test('撤销 / 重做：边距改动可回退与恢复', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tools/sheet_template')
+  await page.getByRole('button', { name: '图纸预览' }).click()
+
+  const topMargin = page.locator('#sheet-group-margin .field-grid.two input').nth(1)
+  const before = await topMargin.inputValue()
+  await topMargin.fill('12')
+  await topMargin.press('Tab')
+  await expect(topMargin).toHaveValue('12')
+
+  // 焦点移出输入框，快捷键才会命中 window 上的处理器
+  await page.locator('.scope-note').click()
+  await page.keyboard.press('Control+z')
+  await expect(topMargin).toHaveValue(before)
+  await expect(page.locator('.status-toast')).toContainText('已撤销')
+
+  await page.keyboard.press('Control+Shift+z')
+  await expect(topMargin).toHaveValue('12')
+  await expect(page.locator('.status-toast')).toContainText('已重做')
+})
+
+test('草稿：刷新后保留；坏草稿只提示并可忽略', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tools/sheet_template')
+  await page.getByRole('button', { name: '图纸预览' }).click()
+  const leftMargin = page.locator('#sheet-group-margin .field-grid.two input').nth(3)
+
+  await leftMargin.fill('12')
+  await leftMargin.press('Tab')
+  // 等 250ms 防抖写入完成，再刷新验证草稿恢复
+  await page.waitForFunction((expected) => {
+    const raw = localStorage.getItem('dls.sheet-template.v2')
+    return raw ? JSON.parse(raw).template.margins.left === expected : false
+  }, 12)
+  await page.reload()
+  // 刷新后默认回到图签编辑页签，需要重新切到预览看边距
+  await page.getByRole('button', { name: '图纸预览' }).click()
+  await expect(leftMargin).toHaveValue('12')
+
+  // 越界边距 → 保存的是坏草稿：刷新后只提示，不覆盖当前文档
+  await leftMargin.fill('999')
+  await leftMargin.press('Tab')
+  await page.waitForFunction((expected) => {
+    const raw = localStorage.getItem('dls.sheet-template.v2')
+    return raw ? JSON.parse(raw).template.margins.left === expected : false
+  }, 999)
+  await page.reload()
+  await expect(page.locator('.draft-notice')).toContainText('检测到上次本地草稿')
+  await page.getByRole('button', { name: '图纸预览' }).click()
+  await expect(leftMargin).toHaveValue('25')
+
+  await page.getByRole('button', { name: '忽略' }).click()
+  await expect(page.locator('.draft-notice')).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('dls.sheet-template.v2'))).toBeNull()
+})
+
+test('单文件导出：JSON 与 DXF 的文件名和内容', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/tools/sheet_template')
+
+  const jsonPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: /导出 JSON/ }).click()
+  const jsonDownload = await jsonPromise
+  expect(jsonDownload.suggestedFilename()).toBe('sheet-A2-landscape.json')
+  const data = JSON.parse(readFileSync((await jsonDownload.path())!, 'utf8')) as {
+    schemaVersion: number
+  }
+  expect(data.schemaVersion).toBe(2)
+  await jsonDownload.delete()
+
+  await page.getByRole('button', { name: '图纸预览' }).click()
+  await page.getByRole('button', { name: '展开导出' }).click()
+  const dxfPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'DXF', exact: true }).click()
+  const dxfDownload = await dxfPromise
+  expect(dxfDownload.suggestedFilename()).toBe('sheet-A2-landscape.dxf')
+  const dxf = readFileSync((await dxfDownload.path())!, 'utf8')
+  expect(dxf).toContain('SHEET-FRAME')
+  expect(dxf).toContain('SHEET-TITLE')
+  await dxfDownload.delete()
 })

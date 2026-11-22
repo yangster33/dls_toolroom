@@ -543,7 +543,7 @@ npm run build-only          # B2/B4/B6/B8/B9 边界
 
 - [x] `src/tools/sheet_template/**` 生产文件**全部 ≤500 有效行**，最大 **484**（`model/presets/gb.ts`），`maxLines` allowlist 为空。未压到 ≤430：`gb.ts` 是预设字面量，压缩会牺牲可读性（§11.3 已记录）。
 - [x] `sheetTemplate.ts` 已删除（引用改到 `model/*`）；`useSheetEditor.ts` 257、`SheetTemplatePage.vue` 131、`TitleBlockGridEditor.vue` 103、`GridTable.vue` 423。
-- [x] 单测 41 → **121 用例**；E2E 保持 **8**（未扩到 14：现有 8 条已覆盖路由、面板、折叠、多选、预览手势、批量导出；导入/撤销/草稿恢复改为单测覆盖，见 §7.3 缺口表）。
+- [x] 单测 41 → **121 用例**；E2E 8 → **12**（新增导入、撤销/重做、草稿恢复、单文件下载，见 §11.17）。
 - [x] 撤销覆盖 §3.5 全部写 `doc` 路径；`editor.spec.ts` 历史矩阵通过。
 - [x] 网格显示单一真值（`viewState.groups`）；表格与图纸排版同源（`grid.spec.ts` 的 `showLabel / labelAlign / valueAlign` 与 inline 用例）。
 - [x] 死代码清单 §5.3 全部勾完；零引用导出为 0（allowlist 空）。
@@ -1176,3 +1176,66 @@ npm run build-only          # B2/B4/B6/B8/B9 边界
 #### 收尾状态
 
 B0–B9 全部完成。计划从 `SheetTemplatePage.vue` 1206 + `sheetTemplate.ts` 2345 的双巨文件，收敛为 70 个生产文件、最大 484 行、allowlist 为空的模块；三条守卫（500 行 / 架构边界 / 样式前缀）继续防回归。
+
+### 11.17 后续可选（已执行两项 + 一项实测结论）
+
+#### 11.17.1 E2E 补 4 条（已完成）
+
+| 用例 | 断言 |
+|---|---|
+| 导入：v2 JSON 恢复文档，旧版 JSON 被拒绝 | 导出 → 改宽 181 → `setInputFiles` 导入 → 宽回到 200；`schemaVersion:1` 只提示、文档不变 |
+| 撤销 / 重做 | 预览页改上边距 12 → 点空白 → `Ctrl+Z` 回原值（toast「已撤销」）→ `Ctrl+Shift+Z` 回 12（「已重做」） |
+| 草稿：刷新保留 / 坏草稿只提示 | 左边距 12 → 等草稿写入 → 刷新后仍 12；改 999 → 刷新出现 `.draft-notice`、文档为默认 25；点「忽略」后提示消失且 storage 清空 |
+| 单文件下载 | JSON 文件名 `sheet-A2-landscape.json` 且 `schemaVersion===2`；DXF 文件名 `sheet-A2-landscape.dxf`，内容含 `SHEET-FRAME` / `SHEET-TITLE` |
+
+实现细节：草稿等待用 `page.waitForFunction` 轮询 `dls.sheet-template.v2`，替代固定 `waitForTimeout`（避免 flaky，也消掉 `playwright/no-wait-for-timeout` 警告）。E2E 8 → **12**。
+
+#### 11.17.2 `gb.ts` 按区域拆 4 份（已完成）
+
+| 文件 | 有效行 |
+|---|---:|
+| `model/presets/gb.ts`（组合） | 13 |
+| `gb/changeArea.ts` | 131 |
+| `gb/signatureArea.ts` | 115 |
+| `gb/otherArea.ts` | 137 |
+| `gb/nameArea.ts` | 115 |
+
+44 个单元格逐一搬移、注释保留；`gbTitleBlockCells()` 返回四段拼接。三份布局快照零差异，`model.presets.spec.ts` 全过。**未转 JSON**：会丢注释与结构校验。
+
+#### 11.17.3 `issues` 去抖：实测后决定不做
+
+用临时基准（500 次 `validateTemplate`，39 个解析后的单元格）：
+
+```text
+validateTemplate avg: 0.017 ms
+```
+
+单帧预算 16ms，一次校验占 **0.1%**；拖动列宽时每帧重算也远低于阈值。结论：**不去抖**，也不做「拖动冻结」，避免给校验徽章引入滞后状态。
+
+#### 11.17.4 `GridTable` 样式：维持现状
+
+423 行 = template 88 + script 188 + style 169，已 <500；样式与表格几何强绑定，拆出去只换位置不降复杂度。触发条件：文件涨到 480+，或新增表格能力（冻结表头等）。
+
+#### 最终度量（含可选两项）
+
+| 指标 | B9 后 | 本次后 |
+|---|---:|---:|
+| 模块有效行合计 | 7,969 | 7,996（+27：gb 分片的文件头与 import） |
+| 生产文件数 | 70 | **74** |
+| 最大生产文件 | 484 | **448**（`SheetCanvas.vue`） |
+| `maxLines` allowlist | 0 条 | 0 条 |
+| 模块用例 | 121 | 121 |
+| 全量单测 | 1,569 | 1,569 |
+| E2E | 8 | **12** |
+
+#### 门禁
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run type-check` | ✅ |
+| `npx vitest run src/tools/sheet_template` | ✅ 13 文件 / 121 用例，快照零差异 |
+| `npx vitest run`（全量） | ✅ 148 文件 / 1,569 用例 |
+| `npm run build-only` | ✅ |
+| oxlint / eslint（模块 86 文件 + e2e） | ✅ 0 error；e2e 的 `waitForTimeout` 警告已消除 |
+| prettier（模块 + e2e） | ✅ |
+| `npx playwright test e2e/sheet-template.spec.ts` | ✅ **12 passed**（29.5s） |
