@@ -20,9 +20,10 @@ import {
   type GridCell,
   type GridRange,
   type SheetDocument,
-  type TitleBlockCell,
   type TitleBlockGrid,
 } from './sheetTemplate'
+import { createGridCell } from './grid/gridFactory'
+import { useSheetGridCells } from './grid/useSheetGridCells'
 
 export interface SheetGridOptions {
   doc: Ref<SheetDocument>
@@ -35,15 +36,8 @@ export interface SheetGridOptions {
 }
 
 export function useSheetGrid(options: SheetGridOptions) {
-  const {
-    doc,
-    selectedCellId,
-    selectedCellIds,
-    selectedGridCell,
-    centerTab,
-    mutate,
-    flash,
-  } = options
+  const { doc, selectedCellId, selectedCellIds, selectedGridCell, centerTab, mutate, flash } =
+    options
 
   function selectGridCell(id: string | null): void {
     selectedCellId.value = id
@@ -111,21 +105,6 @@ export function useSheetGrid(options: SheetGridOptions) {
     return count
   }
 
-  function createGridCellAt(row: number, col: number, rowSpan = 1, colSpan = 1): GridCell {
-    return {
-      id: `cell-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      row,
-      col,
-      rowSpan,
-      colSpan,
-      label: '新单元格',
-      textStyle: 'body',
-      align: 'center',
-      valign: 'middle',
-      border: true,
-    }
-  }
-
   function gridInsertRow(index: number): void {
     const grid = gridOf()
     if (!grid) return
@@ -134,7 +113,7 @@ export function useSheetGrid(options: SheetGridOptions) {
       const split = splitCellsAcrossRow(grid, index)
       insertGridRow(grid, index)
       normalizeGrid(grid, doc.value.template.titleBlock.width, doc.value.template.titleBlock.height)
-      const cell = createGridCellAt(index, selected?.col ?? 0, 1, selected?.colSpan ?? 1)
+      const cell = createGridCell(index, selected?.col ?? 0, 1, selected?.colSpan ?? 1)
       grid.cells.push(cell)
       selectGridCell(cell.id)
       syncCellsFromGrid(doc.value.template)
@@ -157,7 +136,7 @@ export function useSheetGrid(options: SheetGridOptions) {
       const split = splitCellsAcrossColumn(grid, index)
       insertGridColumn(grid, index)
       normalizeGrid(grid, doc.value.template.titleBlock.width, doc.value.template.titleBlock.height)
-      const cell = createGridCellAt(selected?.row ?? 0, index, selected?.rowSpan ?? 1, 1)
+      const cell = createGridCell(selected?.row ?? 0, index, selected?.rowSpan ?? 1, 1)
       grid.cells.push(cell)
       selectGridCell(cell.id)
       syncCellsFromGrid(doc.value.template)
@@ -170,29 +149,6 @@ export function useSheetGrid(options: SheetGridOptions) {
       deleteGridColumn(grid, index)
       normalizeGrid(grid, doc.value.template.titleBlock.width, doc.value.template.titleBlock.height)
     }, '已删除列')
-  }
-
-  function gridAddCellAt(row: number, col: number): void {
-    const grid = gridOf()
-    if (!grid) return
-    const occupied = grid.cells.some(
-      (cell) =>
-        row >= cell.row &&
-        row < cell.row + cell.rowSpan &&
-        col >= cell.col &&
-        col < cell.col + cell.colSpan,
-    )
-    if (occupied) {
-      flash('该位置已有单元格')
-      return
-    }
-    mutate(() => {
-      const cell = createGridCellAt(row, col)
-      grid.cells.push(cell)
-      selectGridCell(cell.id)
-      syncCellsFromGrid(doc.value.template)
-    })
-    flash('已添加单元格')
   }
 
   function gridUpdateCellText(cellId: string, value: string, target: 'label' | 'text'): void {
@@ -283,88 +239,16 @@ export function useSheetGrid(options: SheetGridOptions) {
     )
   }
 
-  function findFreeSlot(grid: TitleBlockGrid): { row: number; col: number } | null {
-    for (let row = 0; row < grid.rows.length; row += 1) {
-      for (let col = 0; col < grid.columns.length; col += 1) {
-        const occupied = grid.cells.some(
-          (cell) =>
-            row >= cell.row &&
-            row < cell.row + cell.rowSpan &&
-            col >= cell.col &&
-            col < cell.col + cell.colSpan,
-        )
-        if (!occupied) return { row, col }
-      }
-    }
-    return null
-  }
-
-  function addGridCell(): void {
-    const grid = gridOf()
-    if (!grid) return
-    const slot = findFreeSlot(grid)
-    if (!slot) {
-      flash('没有空位，请先插入行列')
-      return
-    }
-    mutate(() => {
-      const cell: GridCell = {
-        id: `cell-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        row: slot.row,
-        col: slot.col,
-        rowSpan: 1,
-        colSpan: 1,
-        label: '新单元格',
-        textStyle: 'body',
-        align: 'center',
-        valign: 'middle',
-        border: true,
-      }
-      grid.cells.push(cell)
-      selectGridCell(cell.id)
-      syncCellsFromGrid(doc.value.template)
-    })
-  }
-
-  function duplicateGridCell(current: TitleBlockCell): void {
-    const grid = gridOf()
-    if (!grid) return
-    const slot = findFreeSlot(grid)
-    if (!slot) {
-      flash('没有空位，请先插入行列')
-      return
-    }
-    mutate(() => {
-      const source = grid.cells.find((cell) => cell.id === current.id)
-      const clone: GridCell = {
-        ...(source ?? {
-          id: current.id,
-          row: slot.row,
-          col: slot.col,
-          rowSpan: 1,
-          colSpan: 1,
-          label: current.label,
-          text: current.text,
-          textStyle: current.textStyle,
-          align: current.align,
-          valign: current.valign,
-          border: current.border,
-        }),
-        id: `${current.id}-copy-${Date.now().toString(36)}`,
-        row: slot.row,
-        col: slot.col,
-        rowSpan: 1,
-        colSpan: 1,
-      }
-      grid.cells.push(clone)
-      selectGridCell(clone.id)
-      syncCellsFromGrid(doc.value.template)
-    })
-  }
-
   function setCenterTab(tab: 'grid' | 'preview'): void {
     centerTab.value = tab
   }
+
+  const cells = useSheetGridCells({
+    doc,
+    mutate,
+    flash,
+    selectGridCell,
+  })
 
   return {
     withGrid,
@@ -372,7 +256,6 @@ export function useSheetGrid(options: SheetGridOptions) {
     gridDeleteRow,
     gridInsertColumn,
     gridDeleteColumn,
-    gridAddCellAt,
     gridUpdateCellText,
     gridMerge,
     gridSplit,
@@ -382,8 +265,7 @@ export function useSheetGrid(options: SheetGridOptions) {
     gridEqualizeRows,
     gridAutoFit,
     gridNormalize,
-    addGridCell,
-    duplicateGridCell,
     setCenterTab,
+    ...cells,
   }
 }

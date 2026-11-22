@@ -145,9 +145,12 @@
             @blur="commitEdit"
           />
           <template v-else>
-            <span v-if="cell.label" class="cell-label" :style="labelStyle(cell)">{{
-              cell.label
-            }}</span>
+            <span
+              v-if="cell.label && cellTypography(cell).showLabel"
+              class="cell-label"
+              :style="labelStyle(cell)"
+              >{{ cell.label }}</span
+            >
             <span v-if="cell.text" class="cell-value" :style="valueStyle(cell)">{{
               cellValue(cell)
             }}</span>
@@ -181,13 +184,8 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import {
-  measureTextWidth,
-  wrapText,
-  type GridCell,
-  type GridRange,
-  type SheetTemplate,
-} from './sheetTemplate'
+import { type GridCell, type GridRange, type SheetTemplate } from './sheetTemplate'
+import { resolveCellTypography } from './model/layout/cellTypography'
 
 const props = defineProps<{
   template: SheetTemplate
@@ -379,43 +377,30 @@ function cellStyle(cell: GridCell): Record<string, string> {
 }
 
 function cellTypography(cell: GridCell) {
-  const styles = props.template.styles
-  const style = styles.textStyles[cell.textStyle ?? 'body'] ?? styles.textStyles.body!
-  const fontFamily = cell.fontFamily ?? styles.fontFamily
-  const valueFontMm = cell.fontSize ?? style.fontSize
-  const baseLabelFont = styles.textStyles.label?.fontSize ?? Math.min(style.fontSize, 3.5)
   const cellWidth = grid.value.columns
     .slice(cell.col, cell.col + cell.colSpan)
     .reduce((sum, column) => sum + column.size, 0)
   const cellHeight = grid.value.rows
     .slice(cell.row, cell.row + cell.rowSpan)
     .reduce((sum, row) => sum + row.size, 0)
-  const labelWidth = cell.label ? measureTextWidth(cell.label, baseLabelFont, fontFamily) : 0
-  const fittedLabelFont =
-    labelWidth > cellWidth - 3 && labelWidth > 0
-      ? Math.max(1.8, (baseLabelFont * (cellWidth - 3)) / labelWidth)
-      : baseLabelFont
-  const valueText = cell.text ?? ''
-  // 与 buildSheetLayout 的 inline 判定同源：短单元格里的“预设 + 用户文字”左右排一行
-  const valueLines = valueText
-    ? wrapText(valueText, valueFontMm, Math.max(1, cellWidth - 3), fontFamily)
-    : []
-  const valueWidth = valueText ? measureTextWidth(valueText, valueFontMm, fontFamily) : 0
-  const inline =
-    Boolean(cell.label) &&
-    Boolean(valueText) &&
-    valueLines.length === 1 &&
-    cellHeight < fittedLabelFont + valueFontMm + 3.5 &&
-    labelWidth + valueWidth + 4 <= cellWidth
+  // 与 buildSheetLayout 同源：同一份字号、标签缩放与 inline 判定
+  const typography = resolveCellTypography(cell, {
+    template: props.template,
+    width: cellWidth,
+    height: cellHeight,
+  })
   return {
-    fontFamily,
-    fontSize: valueFontMm * scale.value,
-    labelFontSize: fittedLabelFont * scale.value,
-    fontWeight: (cell.bold ?? style.bold) ? '700' : '400',
-    lineHeight: style.lineHeight,
-    align: cell.align ?? 'center',
-    valign: cell.valign ?? 'middle',
-    inline,
+    fontFamily: typography.fontFamily,
+    fontSize: typography.fontSize * scale.value,
+    labelFontSize: typography.labelFont * scale.value,
+    fontWeight: typography.bold ? '700' : '400',
+    lineHeight: typography.style.lineHeight,
+    align: typography.align,
+    valign: typography.valign,
+    labelAlign: typography.labelAlign,
+    valueAlign: typography.valueAlign,
+    showLabel: typography.showLabel,
+    inline: typography.canInline,
   }
 }
 
@@ -426,7 +411,7 @@ function valueStyle(cell: GridCell): Record<string, string> {
     fontSize: `${typography.fontSize}px`,
     fontWeight: typography.fontWeight,
     lineHeight: String(typography.lineHeight),
-    textAlign: typography.align,
+    textAlign: typography.valueAlign,
   }
 }
 
@@ -437,7 +422,7 @@ function labelStyle(cell: GridCell): Record<string, string> {
     fontSize: `${typography.labelFontSize}px`,
     fontWeight: '400',
     lineHeight: '1.2',
-    textAlign: typography.align,
+    textAlign: typography.labelAlign,
   }
 }
 
