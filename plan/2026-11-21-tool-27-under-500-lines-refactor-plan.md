@@ -1076,3 +1076,62 @@ npm run build-only          # B2/B4/B6/B8/B9 边界
 | 3 个令牌替换 9 档灰 / 圆角 / 间距 | 只定义令牌（`--sheet-ink-2` / `--sheet-radius` / `--sheet-gap`），未批量替换 | 批量替换会同时改视觉，留给 B8 组件化时逐块替换并逐块验证 |
 | 组件 scoped 仅留 SheetCanvas / GridTable ≤120 | SheetCanvas 99、GridTable 230（含表格几何与单元格排版） | GridTable 样式与 DOM 强绑定，等 B8 之后再看是否再拆；当前 423 行 < 500 |
 | 页面 ≤150 | 1209 | B8 未做 |
+
+### 11.15 B8 实施记录（2026-11-22）
+
+#### 完成范围
+
+| 新增 / 变更 | 有效行 | 内容 |
+|---|---:|---|
+| `SheetTemplatePage.vue` | 1209 → **131** | 只留页头、提示、草稿条、工作台编排、状态条、隐藏文件框 |
+| `panels/PanelSection.vue` | 40 | 折叠面板：标题 / 提示 / `#sheet-group-*` / aria-label（`收起|展开 + label`） |
+| `panels/SheetCanvasPanel.vue` | 146 | 页签、工具条、网格编辑器 / 只读画布、页脚状态 |
+| `panels/SheetCellPanel.vue` | 174 | 单元格内容与逐格样式、复制 / 删除 / 新增 |
+| `panels/SheetPaperPanel.vue` | 167 | 图幅 + 边距 / 图框两个 section |
+| `panels/SheetFontPanel.vue` | 139 | 分区字高 / 图签字高两个 section（props 控制显示） |
+| `panels/SheetExportPanel.vue` | 113 | 导入 / JSON / DXF / 批量矩阵 |
+| `panels/SheetTitleBlockPanel.vue` | 96 | 模板类型、宽高、位置 |
+| `panels/SheetDisplayPanel.vue` | 46 | 元素级显示开关 |
+| `panels/SheetIssuesPanel.vue` | 31 | 校验列表（点击定位单元格） |
+| `panels/useCanvasPan.ts` | 80 | 滚轮缩放与左键平移，从页面抽出 |
+| `editor/editorContext.ts` | 9 | `SHEET_EDITOR_KEY` + `useSheetEditorContext()` |
+
+`maxLines` allowlist 已**清空（0 条）**：全模块最大生产文件是 `model/presets/gb.ts` 484 行，页面 131。
+
+#### 架构要点
+
+- **provide/inject 传编辑器**：页面 `provide(SHEET_EDITOR_KEY, editor)`，面板 `inject` 一次后解构所需 ref / 命令；ref 解构在 setup 顶层，模板仍自动解包，不需要十几层 props。
+- **折叠状态下沉到 PanelSection**：每个面板自己持有 `open`，页面不再维护 `groupOpen` 字典；`groupId` 与 aria-label 保持不变，e2e 的 `收起边距图框` / `展开图签模板` 断言原样通过。
+- **画布交互独立**：滚轮缩放 / 左键平移收进 `useCanvasPan`，页面不再持有 `panState`。
+- **字体面板双段可见性**：同一个组件用 `zone` / `title` props 控制「分区字高」与「图签字高」两个 section，避免复制两份模板。
+
+#### 度量
+
+| 指标 | B7 后 | B8 后 |
+|---|---:|---:|
+| 模块有效行合计 | 8,282 | 8,245 |
+| 生产文件数 | 61 | 72 |
+| 最大生产文件 | 1209（页面） | **484**（`gb.ts`） |
+| `maxLines` allowlist | 2 条 | **0 条（清空）** |
+| 模块用例 | 115 | **120**（新增 `panels.spec.ts` 5 条） |
+| 全量单测 | 1,563 | **1,568** |
+
+#### 门禁
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run type-check` | ✅ |
+| `npx vitest run src/tools/sheet_template` | ✅ 13 文件 / 120 用例，快照零差异 |
+| `npx vitest run`（全量） | ✅ 148 文件 / 1,568 用例 |
+| `npm run build-only` | ✅ |
+| oxlint / eslint（模块，84 文件） | ✅ 0 warning / 0 error |
+| prettier（整个模块） | ✅ |
+| `npx playwright test e2e/sheet-template.spec.ts` | ✅ 8 passed（30.5s，面板标题 / 折叠 aria / 画布 / 批量全过） |
+
+#### 与计划的差异
+
+| 计划 | 实际 | 原因 |
+|---|---|---|
+| 9 个 section 组件 | 8 个面板（图幅+边距合并、两段字体合并） | 保持同域内聚，单文件仍 ≤174 |
+| `PanelSection` 只做壳 | 同时承接折叠状态与 aria 契约 | 页面因此不再需要 `groupOpen` / `toggleGroup` |
+| 校验面板可折叠 | 固定展开（`collapsible=false`） | 原页面本来就没有校验面板的折叠按钮 |
