@@ -920,3 +920,53 @@ npm run build-only          # B2/B4/B6/B8/B9 边界
 
 - `TitleBlockGridEditor.vue` 831 行：拆 `GridToolbar.vue`（工具条 + 缩放）、`GridTable.vue`（表格 / 内联编辑 / 选区框）、`composables/useGridSelection.ts`、`composables/useGridResize.ts`、`gridActions.ts`（18 个动作的注入接口，避免子组件二次转发 emit）；
 - 完成后 `TitleBlockGridEditor.vue` 应 ≤120，并从 allowlist 移除。
+
+### 11.12 B5 后半实施记录（2026-11-22）
+
+#### 完成范围
+
+| 新增 / 变更 | 有效行 | 内容 |
+|---|---:|---|
+| `TitleBlockGridEditor.vue` | 831 → **103** | facade：18 个 emit、动作表、选区组合、provide；模板只剩工具条 + 表格 + 页脚 |
+| `grid/GridToolbar.vue` | 145 | 行/列/合并/尺寸/缩放；全部通过注入的 actions 调用 |
+| `grid/GridTable.vue` | 423 | 行列头、单元格、内联编辑、空位、选区框、列宽行高拖拽（约 190 逻辑 + 230 样式） |
+| `grid/gridContext.ts` | 52 | `SheetGridActions` / `GridSelectionApi` / `SheetGridContext` 与 `SHEET_GRID_KEY` |
+| `grid/composables/useGridSelection.ts` | 196 | 选区范围、锚点、拖选、方向键、空位、合并/拆分可用性、外部选中回填 |
+| `grid/composables/useGridResize.ts` | 61 | 手柄拖拽 → mm 换算，包在 begin/end 事务里 |
+
+#### 架构要点
+
+- **单层转发**：子组件 `inject` 到 `actions` 后直接调用；facade 只把动作映射成 18 个 emit（页面 API 不变），没有「子组件 emit → facade 再 emit」的二次转发。
+- **单一选区真值**：选区只存在 `useGridSelection`，工具条读 `canMerge/canSplit/currentCellId`，表格读 `selection/emptySlots/selectionStyle`，两侧不会各算一份。
+- **去重**：表格不再自带 `columnLabel`（改用 `sheetGridLabels`）、不再手写空位扫描（改用选区 composable 的 `findCellAt`）。
+- **样式随组件走**：工具条 / 表格的 scoped CSS 一并迁出，facade 只留 `.grid-editor` 与 `.grid-footer`。
+
+#### 度量
+
+| 指标 | B5 前半 | B5 后半 |
+|---|---:|---:|
+| 模块有效行合计 | 8,125 | 8,259（+134：动作/上下文接口与组件头） |
+| 模块生产文件数 | 47 | 52 |
+| `TitleBlockGridEditor.vue` | 831 | **103** |
+| 最大生产文件 | 1206 | 1206（页面，B8） |
+| `maxLines` allowlist | 4 条 | **3 条**（移除 `TitleBlockGridEditor`；`useSheetEditor` 下限 257） |
+| 模块用例 | 93 | **98**（新增 `gridToolbar.spec.ts` 5 条） |
+| 全量单测 | 1541 | **1546** |
+
+#### 门禁
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run type-check` | ✅ |
+| `npx vitest run src/tools/sheet_template` | ✅ 10 文件 / 98 用例，三份快照零差异 |
+| `npx vitest run`（全量） | ✅ 145 文件 / 1546 用例 |
+| `npm run build-only` | ✅ |
+| oxlint / eslint（模块，64 文件） | ✅ 0 warning / 0 error |
+| prettier（整个模块） | ✅ 首次检查 10 个文件有历史格式漂移，`--write` 后全模块通过 |
+| `npx playwright test e2e/sheet-template.spec.ts` | ✅ 8 passed（21.2s）——工具条/表格拆分后 e2e 锚点全部保持 |
+
+#### 剩余（B6 起）
+
+- `GridTable.vue` 423 行里约 230 行是 scoped CSS，逻辑约 190；`.mini-btn` 在工具条与页面 CSS 各有一份，等 B7 样式前缀化时合并；
+- 页面 1206 行（B8 组件化 → ≤150）；
+- export/dxf 拆分（B6）、schema 单源（B9）。
