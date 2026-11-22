@@ -970,3 +970,54 @@ npm run build-only          # B2/B4/B6/B8/B9 边界
 - `GridTable.vue` 423 行里约 230 行是 scoped CSS，逻辑约 190；`.mini-btn` 在工具条与页面 CSS 各有一份，等 B7 样式前缀化时合并；
 - 页面 1206 行（B8 组件化 → ≤150）；
 - export/dxf 拆分（B6）、schema 单源（B9）。
+
+### 11.13 B6 实施记录（2026-11-22）
+
+#### 完成范围
+
+| 新增 / 变更 | 有效行 | 内容 |
+|---|---:|---|
+| `export/useSheetExport.ts` | 73 | facade：DXF 设置、JSON / DXF 单文件导出，组合导入与批量 |
+| `export/useSheetExportBatch.ts` | 177 | A 系列勾选、单 DXF 并排 / ZIP、缩放提示 |
+| `export/useSheetImport.ts` | 59 | 读文件、schemaVersion 检查、Schema 校验、迁移、写入 |
+| `export/sheetDownload.ts` | 20 | 文件名清洗（`/` → `-`）、图幅文件名、文本 / JSON 下载 |
+| `export/sheetSchemaValidator.ts` | 16 | Ajv 懒加载 + 错误压行 |
+| `dxf/sheetDxf.ts` | 77 | `sheetToDxf` / `sheetToDxfMulti`（块引用 / 多图幅并排） |
+| `dxf/dxfWriter.ts` | 71 | writer 初始化、实体写入、图层选择 |
+| `dxf/dxfStyle.ts` | 52 | 图层 / 样式 / 块名、cap-height 0.6875、ACI 取色、对齐映射 |
+
+删除根目录 `useSheetExport.ts`（324）与 `sheetDxf.ts`（237），引用改到 `export/`、`dxf/`；架构守卫里 `export/**`、`dxf/**` 不反向依赖 editor/page/grid/canvas 的规则开始真正生效。
+
+#### 关键点
+
+- **DXF 生成不再重复**：`dxfWriter.writeLayoutEntities` 同时服务单图幅（写入 block）与多图幅（写入 writer），靠 `filter` + `layerFor` + `toPoint` 区分；单图幅现在严格按原行为把图框实体放 `SHEET-FRAME-BLOCK`、图签实体放 `SHEET-TITLE-BLOCK`。
+- **导入不动半成品**：schemaVersion 不匹配或 Schema 校验失败时只 flash、不写文档；成功后统一走 `mutate`，可撤销。
+- **下载细节集中在 `sheetDownload`**：`A3+1/2` 的 `/` 换成 `-`（浏览器会当路径分隔符）；`+` 保留（合法文件名字符）。
+- **Ajv 仍懒加载**：schema 编译只在首次导入时发生，首屏不加载。
+
+#### 度量
+
+| 指标 | B5 后 | B6 后 |
+|---|---:|---:|
+| 模块有效行合计 | 8,259 | 8,334（+75：接口/模块头，实体写入去重抵消部分） |
+| 生产文件数 | 52 | 58 |
+| 最大生产文件 | 1206 | 1206（页面，B8） |
+| `maxLines` allowlist | 3 条 | 3 条（无增长） |
+| 模块用例 | 98 | **111**（新增 `export.spec.ts` 13 条） |
+| 全量单测 | 1,546 | **1,559** |
+
+#### 门禁
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run type-check` | ✅ |
+| `npx vitest run src/tools/sheet_template` | ✅ 11 文件 / 111 用例，三份快照零差异 |
+| `npx vitest run`（全量） | ✅ 146 文件 / 1,559 用例 |
+| `npm run build-only` | ✅ |
+| oxlint / eslint（模块，71 文件） | ✅ 0 warning / 0 error |
+| prettier（整个模块） | ✅ |
+| `npx playwright test e2e/sheet-template.spec.ts` | ✅ 8 passed（21.7s，导入/导出锚点保持） |
+
+#### 剩余
+
+- B7 样式前缀化（`.sheet-page` 祖先选择器，合并 `.mini-btn` 重复）、B8 页面组件化（1206 → ≤150）、B9 schema 单源 + 删 shim + 清空 allowlist。
