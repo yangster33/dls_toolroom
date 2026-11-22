@@ -1249,4 +1249,7 @@ function onCanvasPanEnd(): void {
 }
 </script>
 
-<style scoped src="./SheetTemplatePage.css"></style>
+<style src="./styles/sheet-page.css"></style>
+<style src="./styles/sheet-controls.css"></style>
+<style src="./styles/sheet-canvas.css"></style>
+<style src="./styles/sheet-inspector.css"></style>

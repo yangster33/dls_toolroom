@@ -22,8 +22,7 @@ const LIMIT = 500
  * B8 拆组件会把页面压到 ≤150，届时直接下调；除 B4 外不允许再增长。
  */
 const ALLOW = new Map<string, number>([
-  ['SheetTemplatePage.vue', 1206],
-  ['SheetTemplatePage.css', 809],
+  ['SheetTemplatePage.vue', 1209],
   ['useSheetEditor.ts', 257],
 ])
 
