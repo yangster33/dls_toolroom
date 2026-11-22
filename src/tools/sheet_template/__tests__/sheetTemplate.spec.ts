@@ -6,10 +6,12 @@ import {
   defaultMargins,
   deleteGridRow,
   gridFromAbsolute,
+  gridToAbsoluteCells,
   insertGridRow,
   matchTemplateKind,
   measureTextWidth,
   mergeGridCells,
+  migrateToGrid,
   normalizeGrid,
   paperDimensions,
   recommendedFontSizes,
@@ -264,6 +266,31 @@ describe('grid model', () => {
     const height = grid.rows.reduce((sum, row) => sum + row.size, 0)
     expect(width).toBeCloseTo(template.titleBlock.width, 1)
     expect(height).toBeCloseTo(template.titleBlock.height, 1)
+  })
+
+  it('migrates a legacy absolute-coordinate template into grid mode (idempotent)', () => {
+    const template = createTemplate('gb', 'A2', 'landscape')
+    // 旧 JSON 只有绝对坐标：没有 grid，layoutMode 为 absolute
+    template.titleBlock.layoutMode = 'absolute'
+    template.titleBlock.grid = undefined
+    template.titleBlock.cells = [
+      { id: 'legacy-a', label: '工程名称', x: 0, y: 0, w: 90, h: 14 },
+      // 旧格式的「预设文字格 + 用户文字格」占用同一矩形，迁移时应合并成一格
+      { id: 'legacy-a-value', text: '示例工程', x: 0, y: 0, w: 90, h: 14 },
+      { id: 'legacy-b', label: '图号', x: 0, y: 14, w: 90, h: 14 },
+    ]
+
+    migrateToGrid(template)
+    expect(template.titleBlock.layoutMode).toBe('grid')
+    expect(template.titleBlock.grid!.cells.length).toBeGreaterThan(0)
+    expect(template.titleBlock.cells).toEqual(gridToAbsoluteCells(template.titleBlock.grid!))
+    // 同矩形上的「预设格 + 文字格」应被合并成一格，保留 label 与 text
+    const merged = template.titleBlock.grid!.cells.find((cell) => cell.id === 'legacy-a')
+    expect(merged).toMatchObject({ label: '工程名称', text: '示例工程' })
+
+    const gridBefore = template.titleBlock.grid
+    migrateToGrid(template)
+    expect(template.titleBlock.grid).toBe(gridBefore)
   })
 })
 

@@ -43,7 +43,7 @@ SheetDocument (schemaVersion 2)
   - 预设文字、用户文字、分区编号；
   - 每个单元格的命中框。
 - `SheetCanvas.vue` 直接渲染布局，不生成中间 SVG 文件；
-- 预览支持滚轮按光标缩放（0.2–3）与左键拖拽平移；网格模板只读，绝对坐标模板单元格拖动优先；
+- 预览支持滚轮按光标缩放（0.2–3）与左键拖拽平移；预览为只读渲染，点击单元格联动右侧检查器；
 - 图签编辑表格与图纸预览共享 `buildSheetLayout()`，保证所见即所得。
 
 ## 五、DXF 导出
@@ -110,8 +110,7 @@ const height = text.fontSize * DXF_CAP_HEIGHT_RATIO * textScale
 ## 六、交互编辑
 
 - `SheetCanvas.vue` 用 SVG 渲染，不用 Canvas，保证预览与导出同源；
-- 指针坐标通过 `getScreenCTM().inverse()` 转 mm；
-- 支持拖动、右下角缩放、1/2/5/10mm 吸附；网格模板预览只读，吸附控件禁用；
+- 预览是只读渲染：悬停看语义提示，点击单元格选中并联动右侧检查器；位置与行列结构只在“图签编辑”里改；
 - 预览支持滚轮按光标缩放（0.2–3）与左键拖拽平移；
 - 单元格面板保留文字输入和全部逐格样式：字体、字号、加粗、文字样式、水平/垂直对齐、边框；
 - 网格 Shift/拖动多选后，一次修改应用到所有选中单元格；
@@ -219,10 +218,9 @@ interface ViewState {
 ### 2. 图框 / 图签双状态
 
 - `centerTab === 'grid'` 为图签编辑，`centerTab === 'preview'` 为图纸预览（图框）；
-- 仅网格模板（`isGridMode`）启用严格互斥：`showFrameSettings` 控制图幅 / 边距 / 分区字高，`showTitleSettings` 控制图签 / 图签字体，`showCellPanel` 控制单元格；校验两种状态都保留；
+- 严格互斥：`showFrameSettings` 控制图幅 / 边距 / 分区字高，`showTitleSettings` 控制图签 / 图签字体，`showCellPanel` 控制单元格；校验两种状态都保留；
 - `sheetView.ts` 顶层组带 `scope: 'frame' | 'titleBlock' | 'both'`，`viewGroupsFor()` 返回“图框 + 辅助”或“图签 + 辅助”；“全部显示 / 隐藏”只遍历当前状态的组；
 - 字体拆分：`title / body / note` 归图签，`zone`（分区编号）归图框，`label` 仅用于图签单元格标签；字体族 `styles.fontFamily` 两边共用，换图幅仍重算四类字高；
-- 绝对坐标模板不启用过滤，两个状态仍显示全量面板；
 - 视图状态键 `dls.sheet-template.view.v1` 不变，切状态不清空选中单元格、显示状态和草稿。
 
 ### 3. 两栏 + 吸顶画布
@@ -242,7 +240,7 @@ interface ViewState {
 - `fit=false`：沿用 `width: zoom * 100%` 手动缩放；
 - 预览工具栏 `+ / -` 自动退出 fit，“适应”恢复；手动缩放范围 0.2–3；
 - 滚轮按光标位置缩放，左键拖拽修改滚动容器的 `scrollLeft/scrollTop`；
-- 网格模板只读，左键任意处拖拽平移；绝对坐标模板在单元格上拖拽仍是移动单元格。
+- 预览只读，左键任意处拖拽都是平移；单元格位置由“图签编辑”的行列工具维护。
 
 ### 5. 单元格文字与逐格样式
 

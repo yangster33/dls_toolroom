@@ -35,7 +35,6 @@ import {
   isGroupVisible,
   setGroupState,
   viewGroupsFor,
-  VIEW_TREE,
   type ViewGroup,
   type ViewState,
 } from './sheetView'
@@ -60,8 +59,6 @@ export function useSheetEditor() {
   const selectedCellIds = ref<string[]>([])
   const zoom = ref(1)
   const fitMode = ref(true)
-  const snapEnabled = ref(true)
-  const snapStep = ref(1)
   const history = ref<SheetDocument[]>([])
   const future = ref<SheetDocument[]>([])
   const dragSnapshot = ref<SheetDocument | null>(null)
@@ -82,16 +79,11 @@ export function useSheetEditor() {
     () => issues.value.filter((issue) => issue.severity === 'warning').length,
   )
   const titleBlockCells = computed(() => resolveTitleBlockCells(doc.value.template))
-  const isGridMode = computed(
-    () =>
-      doc.value.template.titleBlock.layoutMode === 'grid' &&
-      Boolean(doc.value.template.titleBlock.grid),
-  )
   const paperOrientationLocked = computed(() => isLandscapeOnlyPaper(doc.value.template.paper.size))
-  // 双状态收口：只有网格模板按 tab 切面板；绝对坐标模板保持全量面板
-  const showFrameSettings = computed(() => !isGridMode.value || centerTab.value === 'preview')
-  const showTitleSettings = computed(() => !isGridMode.value || centerTab.value === 'grid')
-  const showCellPanel = computed(() => !isGridMode.value || centerTab.value === 'grid')
+  // 双状态收口：图签编辑只给图签/单元格，图纸预览只给图幅/边距/图框
+  const showFrameSettings = computed(() => centerTab.value === 'preview')
+  const showTitleSettings = computed(() => centerTab.value === 'grid')
+  const showCellPanel = computed(() => centerTab.value === 'grid')
   const selectedCell = computed<TitleBlockCell | null>(
     () => titleBlockCells.value.find((cell) => cell.id === selectedCellId.value) ?? null,
   )
@@ -145,9 +137,7 @@ export function useSheetEditor() {
     )
   })
   const viewTree = computed(() =>
-    isGridMode.value
-      ? viewGroupsFor(centerTab.value === 'preview' ? 'frame' : 'titleBlock')
-      : VIEW_TREE,
+    viewGroupsFor(centerTab.value === 'preview' ? 'frame' : 'titleBlock'),
   )
   // 图签字体只留标题/正文/注释；分区编号（label）归图框侧
   const fontRows = computed(() => [
@@ -181,11 +171,16 @@ export function useSheetEditor() {
     return JSON.parse(JSON.stringify(doc.value)) as SheetDocument
   }
 
-  function mutate(fn: () => void): void {
-    history.value.push(snapshot())
+  /**
+   * 事务：先拍快照再执行；`false` 表示这次没有实际变更，丢弃快照、不写历史。
+   * 这样「合并失败」「目标格不存在」之类空操作不会在撤销栈里留一条空记录。
+   */
+  function mutate(fn: () => boolean | void): void {
+    const before = snapshot()
+    if (fn() === false) return
+    history.value.push(before)
     if (history.value.length > 60) history.value.shift()
     future.value = []
-    fn()
   }
 
   function applyToSelected(fn: (cell: GridCell | TitleBlockCell) => void): void {
@@ -414,16 +409,6 @@ export function useSheetEditor() {
     })
   }
 
-  function onCanvasUpdateCell(
-    id: string,
-    patch: { x?: number; y?: number; w?: number; h?: number },
-  ): void {
-    if (isGridMode.value) return
-    const cell = doc.value.template.titleBlock.cells.find((item) => item.id === id)
-    if (!cell) return
-    Object.assign(cell, patch)
-  }
-
   function onBeginEdit(): void {
     dragSnapshot.value = snapshot()
   }
@@ -493,20 +478,6 @@ export function useSheetEditor() {
     flash('已忽略上次草稿')
   }
 
-  function nudge(dx: number, dy: number): void {
-    if (isGridMode.value) {
-      flash('网格模式下请用行列工具调整')
-      return
-    }
-    const cell = selectedCell.value
-    if (!cell) return
-    mutate(() => {
-      const tb = doc.value.template.titleBlock
-      cell.x = Math.min(Math.max(0, cell.x + dx), Math.max(0, tb.width - cell.w))
-      cell.y = Math.min(Math.max(0, cell.y + dy), Math.max(0, tb.height - cell.h))
-    })
-  }
-
   function isViewVisible(id: string): boolean {
     if (id === 'grid') return viewState.value.showGrid
     if (id === 'tooltip') return viewState.value.showTooltips
@@ -557,75 +528,28 @@ export function useSheetEditor() {
     selectedCellId,
     selectedCellIds,
     selectedGridCell,
-    isGridMode,
     centerTab,
     mutate,
     flash,
   })
 
   function addCell(): void {
-    if (isGridMode.value) {
-      grid.addGridCell()
-      selectCell(selectedCellId.value)
-      return
-    }
-    mutate(() => {
-      const cells = doc.value.template.titleBlock.cells
-      const id = `cell-${Date.now().toString(36)}`
-      const cell: TitleBlockCell = {
-        id,
-        label: '新单元格',
-        x: 0,
-        y: 0,
-        w: 40,
-        h: 10,
-        textStyle: 'body',
-        align: 'center',
-        valign: 'middle',
-        border: true,
-      }
-      cells.push(cell)
-      selectCell(id)
-    })
+    grid.addGridCell()
   }
 
   function deleteCell(): void {
     const id = selectedCellId.value
     if (!id) return
-    if (isGridMode.value) {
-      grid.withGrid((gridValue) => {
-        gridValue.cells = gridValue.cells.filter((cell) => cell.id !== id)
-        selectCell(null)
-      }, '已删除单元格')
-      return
-    }
-    mutate(() => {
-      const cells = doc.value.template.titleBlock.cells
-      const index = cells.findIndex((cell) => cell.id === id)
-      if (index >= 0) cells.splice(index, 1)
+    grid.withGrid((gridValue) => {
+      gridValue.cells = gridValue.cells.filter((cell) => cell.id !== id)
       selectCell(null)
-    })
+    }, '已删除单元格')
   }
 
   function duplicateCell(): void {
     const current = selectedCell.value
     if (!current) return
-    if (isGridMode.value) {
-      grid.duplicateGridCell(current)
-      selectCell(selectedCellId.value)
-      return
-    }
-    mutate(() => {
-      const cells = doc.value.template.titleBlock.cells
-      const clone: TitleBlockCell = {
-        ...current,
-        id: `${current.id}-copy-${Date.now().toString(36)}`,
-        x: current.x + 2,
-        y: current.y + 2,
-      }
-      cells.push(clone)
-      selectCell(clone.id)
-    })
+    grid.duplicateGridCell(current)
   }
 
   function currentFitZoom(): number {
@@ -700,21 +624,6 @@ export function useSheetEditor() {
         event.preventDefault()
         deleteCell()
       }
-      return
-    }
-    const step = event.shiftKey ? 5 : 1
-    if (event.key === 'ArrowLeft') {
-      event.preventDefault()
-      nudge(-step, 0)
-    } else if (event.key === 'ArrowRight') {
-      event.preventDefault()
-      nudge(step, 0)
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      nudge(0, -step)
-    } else if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      nudge(0, step)
     }
   }
 
@@ -836,8 +745,6 @@ export function useSheetEditor() {
     selectedCellId,
     zoom,
     fitMode,
-    snapEnabled,
-    snapStep,
     history,
     future,
     dragSnapshot,
@@ -850,7 +757,6 @@ export function useSheetEditor() {
     errorCount,
     warningCount,
     titleBlockCells,
-    isGridMode,
     selectedCell,
     selectedGridCell,
     selectedCellIds,
@@ -901,7 +807,6 @@ export function useSheetEditor() {
     applyRecommendedZoneFont,
     snapFont,
     setTemplateKind,
-    onCanvasUpdateCell,
     onBeginEdit,
     onEndEdit,
     undo,
@@ -909,7 +814,6 @@ export function useSheetEditor() {
     reset,
     restoreDraft,
     dismissDraft,
-    nudge,
     isViewVisible,
     toggleView,
     onViewCheck,

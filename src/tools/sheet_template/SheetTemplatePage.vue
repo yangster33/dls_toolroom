@@ -73,11 +73,7 @@
             图纸预览
           </button>
           <span class="editor-tabs-hint">{{
-            isGridMode
-              ? centerTab === 'preview'
-                ? '图纸预览 · 图框只读'
-                : '图签编辑 · 行列轨道'
-              : '绝对坐标模式'
+            centerTab === 'preview' ? '图纸预览 · 图框只读' : '图签编辑 · 行列轨道'
           }}</span>
         </div>
 
@@ -90,29 +86,6 @@
             <input v-model="viewState.showGrid" type="checkbox" />
             网格
           </label>
-          <label
-            class="check compact"
-            :class="{ disabled: isGridMode }"
-            :title="
-              isGridMode
-                ? '网格模板的图签在“图签编辑”里修改，图纸预览只读；拖动吸附仅对绝对坐标模板生效'
-                : '拖动单元格时按下方步长取整'
-            "
-          >
-            <input v-model="snapEnabled" type="checkbox" :disabled="isGridMode" />
-            拖动吸附
-          </label>
-          <select
-            v-model.number="snapStep"
-            class="snap-select"
-            :disabled="!snapEnabled || isGridMode"
-            :title="isGridMode ? '网格模板的图纸预览为只读，吸附步长不可用' : '拖动吸附步长'"
-          >
-            <option :value="1">1 mm</option>
-            <option :value="2">2 mm</option>
-            <option :value="5">5 mm</option>
-            <option :value="10">10 mm</option>
-          </select>
           <button type="button" class="mini-btn" title="缩小" @click="adjustZoom(-0.1)">−</button>
           <span class="zoom-label">{{ zoomLabel }}</span>
           <button type="button" class="mini-btn" title="放大" @click="adjustZoom(0.1)">+</button>
@@ -130,7 +103,6 @@
 
         <div v-if="centerTab === 'grid'" class="grid-tab">
           <TitleBlockGridEditor
-            v-if="isGridMode"
             :template="doc.template"
             :selected-cell-id="selectedCellId"
             @select-cell="onSelectCell"
@@ -152,12 +124,6 @@
             @add-cell-at="gridAddCellAt"
             @update-cell-text="gridUpdateCellText"
           />
-          <div v-else class="grid-empty">
-            <p>当前模板还是绝对坐标模式。转换为网格后，可以用 Excel 式行列编辑。</p>
-            <button type="button" class="btn btn-sm btn-primary" @click="convertToGrid">
-              转换为网格模式
-            </button>
-          </div>
         </div>
 
         <div
@@ -174,13 +140,8 @@
             :zoom="zoom"
             :fit="fitMode"
             :show-grid="viewState.showGrid"
-            :snap-step="snapEnabled ? snapStep : 0.1"
             :view-state="viewState"
-            :readonly="isGridMode"
             @select-cell="onSelectCell"
-            @begin-edit="onBeginEdit"
-            @update-cell="onCanvasUpdateCell"
-            @end-edit="onEndEdit"
             @toggle-group="toggleView"
           />
         </div>
@@ -189,8 +150,7 @@
           <span v-if="centerTab === 'grid'"
             >在表格中选中单元格；用工具栏增删行列、合并拆分、自动对齐。</span
           >
-          <span v-else-if="isGridMode">图纸预览只读展示；修改图签请回到“图签编辑”。</span>
-          <span v-else>点击单元格选中；拖动移动；右下角手柄缩放；方向键微调。</span>
+          <span v-else>图纸预览只读展示；修改图签请回到“图签编辑”。</span>
           <span :class="['issue-badge', errorCount ? 'error' : warningCount ? 'warning' : 'ok']">
             {{ errorCount }} 错误 / {{ warningCount }} 警告
           </span>
@@ -198,7 +158,7 @@
       </main>
 
       <aside class="panel inspector">
-        <p v-if="isGridMode" class="scope-note">
+        <p class="scope-note">
           {{
             centerTab === 'preview'
               ? '图纸预览：这里只显示图幅、边距与图框设置；修改图签请切到“图签编辑”。'
@@ -352,7 +312,7 @@
               <p class="hint">在表格中点击一个单元格，或添加新单元格。</p>
               <button type="button" class="btn btn-sm btn-primary wide" @click="addCell">
                 <PhPlus aria-hidden="true" />
-                {{ isGridMode ? '在空位添加单元格' : '添加单元格' }}
+                在空位添加单元格
               </button>
             </template>
           </div>
@@ -995,8 +955,6 @@ const {
   selectedCellId,
   zoom,
   fitMode,
-  snapEnabled,
-  snapStep,
   history,
   future,
   canvasScrollRef,
@@ -1007,7 +965,6 @@ const {
   errorCount,
   warningCount,
   titleBlockCells,
-  isGridMode,
   editCell,
   selectedCells,
   isMultiSelection,
@@ -1055,7 +1012,6 @@ const {
   applyRecommendedZoneFont,
   snapFont,
   setTemplateKind,
-  onCanvasUpdateCell,
   onBeginEdit,
   onEndEdit,
   undo,
@@ -1092,7 +1048,6 @@ const {
   gridEqualizeRows,
   gridAutoFit,
   gridNormalize,
-  convertToGrid,
   setCenterTab,
   fileInputRef,
   dxfCalibrate,
@@ -1147,12 +1102,6 @@ function onCanvasPanStart(event: PointerEvent): void {
   if (event.button !== 0) return
   const element = canvasScrollRef.value
   if (!element) return
-  // 绝对坐标模板里，单元格/文字/手柄上的拖动优先给 SheetCanvas 的编辑逻辑；
-  // 网格模板预览只读，从图签区域开始拖动也应该能平移。
-  const target = event.target as Element | null
-  if (!isGridMode.value && target?.closest('#sheet-cells, #sheet-text, #sheet-selection')) {
-    return
-  }
   panState = {
     pointerId: event.pointerId,
     startX: event.clientX,

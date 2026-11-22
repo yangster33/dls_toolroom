@@ -1,7 +1,7 @@
 /**
  * 图框图签的网格编辑（从 SheetTemplatePage.vue 抽出）。
  *
- * 负责行列增删、合并拆分、尺寸调整、自适应、归一化与网格/绝对坐标转换。
+ * 负责行列增删、合并拆分、尺寸调整、自适应与归一化。
  */
 import type { ComputedRef, Ref } from 'vue'
 import {
@@ -14,7 +14,6 @@ import {
   insertGridColumn,
   insertGridRow,
   mergeGridCells,
-  migrateToGrid,
   normalizeGrid,
   splitGridCell,
   syncCellsFromGrid,
@@ -30,9 +29,8 @@ export interface SheetGridOptions {
   selectedCellId: Ref<string | null>
   selectedCellIds: Ref<string[]>
   selectedGridCell: ComputedRef<GridCell | null>
-  isGridMode: ComputedRef<boolean>
   centerTab: Ref<'grid' | 'preview'>
-  mutate: (fn: () => void) => void
+  mutate: (fn: () => boolean | void) => void
   flash: (message: string) => void
 }
 
@@ -42,7 +40,6 @@ export function useSheetGrid(options: SheetGridOptions) {
     selectedCellId,
     selectedCellIds,
     selectedGridCell,
-    isGridMode,
     centerTab,
     mutate,
     flash,
@@ -203,7 +200,7 @@ export function useSheetGrid(options: SheetGridOptions) {
     if (!grid) return
     mutate(() => {
       const cell = grid.cells.find((item) => item.id === cellId)
-      if (!cell) return
+      if (!cell) return false
       if (target === 'text') cell.text = value
       else cell.label = value
       syncCellsFromGrid(doc.value.template)
@@ -217,7 +214,7 @@ export function useSheetGrid(options: SheetGridOptions) {
       const result = mergeGridCells(grid, range)
       if (!result.ok) {
         flash(result.reason ?? '无法合并')
-        return
+        return false
       }
       if (result.cell) selectGridCell(result.cell.id)
       syncCellsFromGrid(doc.value.template)
@@ -312,7 +309,7 @@ export function useSheetGrid(options: SheetGridOptions) {
     }
     mutate(() => {
       const cell: GridCell = {
-        id: `cell-${Date.now().toString(36)}`,
+        id: `cell-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         row: slot.row,
         col: slot.col,
         rowSpan: 1,
@@ -365,33 +362,7 @@ export function useSheetGrid(options: SheetGridOptions) {
     })
   }
 
-  function gridColumnLabel(index: number): string {
-    let value = index + 1
-    let label = ''
-    while (value > 0) {
-      const remainder = (value - 1) % 26
-      label = String.fromCharCode(65 + remainder) + label
-      value = Math.floor((value - 1) / 26)
-    }
-    return label
-  }
-
-  function convertToGrid(): void {
-    if (isGridMode.value) return
-    mutate(() => {
-      migrateToGrid(doc.value.template)
-      syncCellsFromGrid(doc.value.template)
-      selectGridCell(null)
-      centerTab.value = 'grid'
-      flash('已转换为网格模式')
-    })
-  }
-
   function setCenterTab(tab: 'grid' | 'preview'): void {
-    if (tab === 'grid' && !isGridMode.value) {
-      convertToGrid()
-      return
-    }
     centerTab.value = tab
   }
 
@@ -413,8 +384,6 @@ export function useSheetGrid(options: SheetGridOptions) {
     gridNormalize,
     addGridCell,
     duplicateGridCell,
-    gridColumnLabel,
-    convertToGrid,
     setCenterTab,
   }
 }

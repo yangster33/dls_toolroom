@@ -224,17 +224,13 @@ test('图框图签：多选单元格批量修改样式并导出 v2 JSON', async 
   expect(sized.length).toBeGreaterThanOrEqual(3)
 })
 
-test('图纸预览：滚轮缩放、左键平移，网格模式禁用吸附', async ({ page }) => {
+test('图纸预览：滚轮缩放与左键平移', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/tools/sheet_template')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
 
   await page.getByRole('button', { name: '图纸预览' }).click()
-
-  const snapLabel = page.locator('.canvas-toolbar .check').filter({ hasText: '拖动吸附' })
-  await expect(snapLabel.locator('input')).toBeDisabled()
-  await expect(page.locator('.canvas-toolbar .snap-select')).toBeDisabled()
 
   const canvas = page.locator('.sheet-canvas')
   const before = await canvas.evaluate((element) => element.getBoundingClientRect().width)

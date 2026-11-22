@@ -65,7 +65,6 @@ const LEAF_GROUPS: ViewGroup[] = VIEW_TREE.flatMap((group) => group.children ?? 
 
 /**
  * 按双状态取显示树：图框预览只给图框 + 辅助，图签编辑只给图签 + 辅助。
- * 绝对坐标模板不分状态，调用方直接使用 VIEW_TREE。
  */
 export function viewGroupsFor(scope: 'frame' | 'titleBlock'): ViewGroup[] {
   return VIEW_TREE.filter((group) => group.scope === scope || group.scope === 'both')

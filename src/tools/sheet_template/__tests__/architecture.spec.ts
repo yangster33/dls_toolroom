@@ -8,9 +8,11 @@
  * 4. 生产文件不得 import 测试代码；
  * 5. 路由入口必须仍是模块根部的 `SheetTemplatePage.vue`（ToolDetailView 的 glob 契约）。
  *
- * 「零引用导出」检查放在 B1 收尾启用：当前还有 templateKinds / hasUserText /
- * gridColumnLabel / frameLayerFor 等死导出，等它们删掉后再加"运行时导出必须有消费者"，
- * 这样一开始的 allowlist 就是空的，而不是先挂一堆豁免。
+ * 「零引用导出」检查推迟到 B3（model 拆分）启用：现在还有 PAPER_SIZES /
+ * FONT_SIZE_TABLE / TEXT_HEIGHT_SERIES / BATCH_PAPER_ORDER 只在定义文件内部使用，
+ * 以及 gridFromAbsolute / gridToAbsoluteCells / frameLayerFor 只被测试引用。
+ * 等 B3 把常量搬进 model/paper.ts、工具函数搬进 grid/dxf 模块后，这些导出自然有跨文件消费者，
+ * 那时启用检查可以让 allowlist 从空开始，而不是先挂 7 条豁免。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
