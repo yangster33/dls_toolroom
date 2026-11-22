@@ -496,8 +496,8 @@ SheetTemplatePage.vue
 |---|---|---|
 | **B0 护栏** | 落 `maxLines`（6 条基线）+ `architecture` + 三预设几何快照 + DXF 归一化快照 + `presetsCharacterization`；不改生产代码 | 新守卫全绿；快照记录当前几何 |
 | **B1 死代码 + 删绝对坐标模式** | 删 §5.3 全部条目（除 schema 单源）；**执行 D1**（页面空态/吸附、画布拖动与手柄、绝对坐标 CRUD、nudge、`snapStep/readonly` props）；修文件名 `/`、`addGridCell` id、空历史、二次判断；`gridColumnName` 三合一 | `vue-tsc` + 单测 + e2e 全绿；`sheetTemplate.spec.ts:167,182` 仍通过；有效行 −约 520 |
-| **B2 model 前半** | `types/*`、`paper.ts`、`grid/*`、`serialize.ts`；`sheetTemplate.ts` 变 ≤60 行 shim | `model.grid/migration` 单测通过；`sheetTemplate.ts` ≤60 |
-| **B3 model 后半** | `presets/*`（默认值工厂压缩 gb 490→约 250）、`layout/*`、`validate/*`；排版函数单一实现 | 几何快照逐字一致；`layout` 与 `validate` 单测通过；全部 model 文件 ≤300 |
+| **B2 model 前半** | `types/*`、`paper.ts`、`text.ts`、`grid/*`、`serialize.ts`；`sheetTemplate.ts` 保留预设/布局/校验并 re-export 公共 API | `model.grid/migration` 单测通过；`sheetTemplate.ts` ≤1730；快照零差异 |
+| **B3 model 后半** | `presets/*`（默认值工厂压缩 gb 490→约 250）、`layout/*`、`validate/*`；排版函数单一实现；`sheetTemplate.ts` 降到 ≤60 行 re-export shim | 几何快照逐字一致；`layout` 与 `validate` 单测通过；全部 model 文件 ≤300；shim 删除 |
 | **B4 editor 拆分** | 9 个域 composable + facade；检查器 `v-model` 全部命令化；网格显示单真值；撤销覆盖矩阵 | `editor.*` 单测通过；E2E #1 通过；`useSheetEditor` ≤260 |
 | **B5 grid 域** | `useSheetGrid` 二分 + `gridFactory` + `gridActions` + `GridToolbar/GridTable` + 选区/尺寸 composable；表格改用共享排版 | e2e #4 通过；`typographyParity` 通过；`TitleBlockGridEditor` ≤90 |
 | **B6 export / dxf 域** | `useSheetExport` 三分 + `sheetDownload`（文件名归一）+ `sheetSchemaValidator` + `dxfWriter/dxfStyle`（单图/批量共用） | e2e #2/#3 通过；DXF 快照不变 |
@@ -693,3 +693,57 @@ npm run build-only          # B2/B4/B6/B8/B9 边界
 - `sheetTemplate.ts` 仍是 2345 行单体（B2/B3）；
 - `isGridMode` 的模型侧字段 `layoutMode` 仍保留（JSON 兼容），但代码里不再有分支；
 - 页面 1113 行仍是「模板墙」（B8），`useSheetEditor` 756 行仍是聚合根（B4）。
+
+### 11.8 B2 实施记录（2026-11-22）
+
+#### 完成范围
+
+| 新增文件 | 有效行 | 内容 |
+|---|---:|---|
+| `model/types/model.ts` | 165 | JSON 契约类型（幅面、边距、图框、图签、单元格、网格、文档、校验） |
+| `model/types/layout.ts` | 73 | 布局输出类型（矩形/线/文字/单元格/形状/SheetLayout） |
+| `model/paper.ts` | 75 | 幅面表、装订边、字高系列、推荐字高、`formatPaper` |
+| `model/text.ts` | 31 | `measureTextWidth` / `wrapText` |
+| `model/serialize.ts` | 14 | `stableStringify` / `cloneTemplate` |
+| `model/grid/gridModel.ts` | 168 | 轨道 ↔ 绝对坐标、同矩形合并、镜像同步、旧模板迁移 |
+| `model/grid/gridOps.ts` | 119 | 行列增删、合并 / 拆分 |
+| `model/grid/gridSizing.ts` | 71 | 归一化、等宽等高、按内容自适应 |
+| `model/grid/index.ts` | 25 | 网格域 re-export（唯一的 barrel） |
+
+`sheetTemplate.ts` **2345 → 1730**（−615），保留三套预设、模板工厂、布局引擎、语义校验，其余改为：
+- `export type *` 两个类型文件 + 显式 runtime re-export（paper / text / serialize / grid）；
+- 内部按需 `import`（避免 `sheetTemplate` ↔ `model` 循环依赖）。
+
+#### 度量
+
+| 指标 | B1 后 | B2 后 |
+|---|---:|---:|
+| 模块有效行合计 | 7,523 | 7,649（+126：模块头/import/re-export 开销） |
+| `sheetTemplate.ts` | 2345 | **1730** |
+| 最大生产文件 | 2345 | **1730**（仍超 500，B3 处理） |
+| `maxLines` ALLOW | 6 条 | 6 条（`sheetTemplate.ts` 下调到 1730） |
+
+#### 与计划的差异
+
+| 计划 | 实际 | 原因 |
+|---|---|---|
+| `sheetTemplate.ts` 在 B2 变成 ≤60 行 shim | 只降到 1730 | 预设（777 行）、布局（641 行）、校验（141 行）仍在文件内；这三块 B3 才拆。计划 §8 的 B2/B3 退出条件已据此修正 |
+| `measureTextWidth` / `wrapText` 归 `layout/text.ts`（B3） | 提前到 `model/text.ts`（B2） | `gridSizing.autoFitGridColumns` 依赖它；先下沉可避免 `grid → sheetTemplate` 反向依赖或循环 |
+| 计划未列 | 新增 `model/grid/index.ts`（25 行） | 网格域被 3 个文件消费，用一个小 barrel 收敛，避免每个调用点记 3 条路径 |
+
+#### 门禁
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run type-check` | ✅ |
+| `npx vitest run src/tools/sheet_template` | ✅ 7 文件 / 68 用例，**三份快照零差异** |
+| `npx vitest run`（全量） | ✅ 142 文件 / 1516 用例 |
+| `npm run build-only` | ✅ |
+| oxlint / eslint（模块） | ✅ 0 warning / 0 error |
+| `npx playwright test e2e/sheet-template.spec.ts` | ✅ 8 passed（20.3s） |
+
+#### 行为不变量
+
+- 外部 import 面完全不变：页面、DXF、测试仍从 `./sheetTemplate` 引用 `buildSheetLayout`、`createTemplate`、`validateTemplate`、`migrateToGrid`、`GridRange` 等；
+- 预设几何、GB/A2 布局、DXF 块与引用三份快照逐字相同 → 纯搬移；
+- 网格函数语义未改（`insertGridRow` 仍用 `trackId`，仅移动到 `gridModel`）。

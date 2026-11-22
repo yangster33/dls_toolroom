@@ -16,9 +16,9 @@ import { effectiveLines, walkFiles } from './helpers/effectiveLines'
 const ROOT = path.join(process.cwd(), 'src', 'tools', 'sheet_template')
 const LIMIT = 500
 
-/** 2026-11-22 基线；每完成一个批次只能删条目或下调数值。B1 后已下调。 */
+/** 2026-11-22 基线；每完成一个批次只能删条目或下调数值。B1/B2 后已下调。 */
 const ALLOW = new Map<string, number>([
-  ['sheetTemplate.ts', 2345],
+  ['sheetTemplate.ts', 1730],
   ['SheetTemplatePage.vue', 1113],
   ['TitleBlockGridEditor.vue', 846],
   ['SheetTemplatePage.css', 809],
