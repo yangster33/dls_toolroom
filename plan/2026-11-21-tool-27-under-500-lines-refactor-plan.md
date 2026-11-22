@@ -805,3 +805,70 @@ npm run build-only          # B2/B4/B6/B8/B9 边界
 - B4：`useSheetEditor`（756）拆 9 个域 composable + facade；检查器 `v-model` 命令化；撤销覆盖矩阵；
 - B5：`useSheetGrid`（357）二分 + `GridTable` 改用共享排版（`typographyParity`）；
 - B6–B9：export/dxf、页面组件化、样式前缀化、schema 单源与收尾。
+
+### 11.10 B4 实施记录（2026-11-22）
+
+#### 完成范围
+
+| 新增文件 | 有效行 | 内容 |
+|---|---:|---|
+| `editor/useSheetHistory.ts` | 64 | 快照 / `mutate`（false 丢弃）/ begin-end 事务 / undo / redo / 60 上限 |
+| `editor/useSheetSelection.ts` | 66 | 选中 id、派生单元格、多选判定、位置提示 |
+| `editor/useSheetCellEdit.ts` | 116 | 内容与 6 个样式 setter + `applyToSelected`（全部走事务） |
+| `editor/useSheetPaper.ts` | 277 | 幅面 / 方向 / 装订 / 边距 / 字高 / 预设 + 7 个检查器命令 |
+| `editor/useSheetView.ts` | 59 | 显示开关（单一真值 `groups`）、全显/全隐、分组状态 |
+| `editor/useSheetViewport.ts` | 55 | 缩放夹紧、适应、聚焦、滚动容器 |
+| `editor/useSheetKeyboard.ts` | 30 | 撤销 / 重做 / 删除选中 |
+| `editor/useSheetPersistence.ts` | 168 | 4 个 storage key、草稿校验、3 个防抖写、旧键清理 |
+| `sheetGridLabels.ts` | 10 | 列名 A→Z（与表格头共用的唯一实现） |
+
+`useSheetEditor.ts` **756 → 264**（facade：装配 + 公共 API 平铺）。
+
+#### 行为修复（§3.5 撤销破洞）
+
+| 路径 | 之前 | 现在 |
+|---|---|---|
+| 检查器边距 / 线宽 / 图签宽高 / 位置 / 字高 / 字体族 | 17 处 `v-model` 直写，不可撤销 | 全部改命令（`setMargin` / `setFrameNumber` / `setFrameFlag` / `setTitleBlock*` / `setTextStyle*` / `setFontFamilyValue`），一次输入一条历史 |
+| 单元格文字输入 | 逐键直写、无历史 | 输入实时写值；`@focus/@blur` 复用 begin/end 事务，一次编辑只记一条 |
+| 字体预设切换 | 直写 | `mutate` 包裹 |
+| 恢复草稿 | 直写文档 | `mutate` 包裹（可撤销） |
+| 改图签宽高 | 网格轨道不重算，自造校验警告 | 命令内同步 `normalizeGrid` |
+| 网格显示开关 | `showGrid` + `groups.grid` 双源 | `groups` 单一真值，`showGrid` 为 computed；旧草稿加载时从 `showGrid` 回落 |
+
+#### 度量
+
+| 指标 | B3 后 | B4 后 |
+|---|---:|---:|
+| 模块有效行合计 | 7,607 | 8,057（+450：facade/模块头/命令层开销） |
+| 最大生产文件 | 1113 | **1206**（`SheetTemplatePage.vue`，B8 压到 ≤150） |
+| `useSheetEditor.ts` | 756 | **264** |
+| `maxLines` allowlist | 4 条 | 4 条（`useSheetEditor` 下限 264；页面临时上限 1206） |
+| 模块用例 | 69 | **85**（新增 `editor.spec.ts` 16 条） |
+| 全量单测 | 1517 | **1533** |
+
+#### 与计划的差异
+
+| 计划 | 实际 | 原因 |
+|---|---|---|
+| `useSheetValidation.ts` 独立文件（含去抖） | 未拆，`issues/errorCount/warningCount` 3 行留在 facade | 校验是纯 computed，拆出去只有一个消费者；去抖等到真出现拖动卡顿再加（B5 排版统一时评估） |
+| 页面保持 ≤1113 | 1206（临时） | 命令化后每个输入多一层 `:value + @change`；B8 组件化会压到 ≤150，已在 allowlist 注释中说明这是唯一一次上调 |
+| `ViewState` 去掉 `showGrid/showTooltips` | 保留字段、只作旧数据兼容；运行时以 `groups` 为准 | 已落盘的 `view.v1` 草稿仍带这两个字段，删除会破坏读取；持久化时它们不再被写入 |
+| 计划 9 个 composable | 8 个 + 1 个 `sheetGridLabels` | 校验并入 facade（见上），列名单独成文件避免第 4 份拷贝 |
+
+#### 门禁
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run type-check` | ✅ |
+| `npx vitest run src/tools/sheet_template` | ✅ 8 文件 / 85 用例，三份快照零差异 |
+| `npx vitest run`（全量） | ✅ 143 文件 / 1533 用例 |
+| `npm run build-only` | ✅ |
+| oxlint / eslint（模块，54 文件） | ✅ 0 warning / 0 error |
+| `npx prettier --check`（改动文件） | ✅（首次检查 6 个文件未格式化，已 `--write` 后复检） |
+| `npx playwright test e2e/sheet-template.spec.ts` | ✅ 8 passed（21.9s） |
+
+#### 已知剩余
+
+- `useSheetGrid` 仍是 357 行单体（B5）；
+- 页面 1206 行仍是模板墙 + 命令包装（B8）；
+- `issues` 未去抖：拖拽时逐帧 `validateTemplate`（O(n²)）偶发重算，B5 再评估。
