@@ -872,3 +872,51 @@ npm run build-only          # B2/B4/B6/B8/B9 边界
 - `useSheetGrid` 仍是 357 行单体（B5）；
 - 页面 1206 行仍是模板墙 + 命令包装（B8）；
 - `issues` 未去抖：拖拽时逐帧 `validateTemplate`（O(n²)）偶发重算，B5 再评估。
+
+### 11.11 B5 前半实施记录（2026-11-22）
+
+> B5 按「TS 层 / SFC 层」两步做。本次完成 TS 层（网格命令拆分 + 排版去重），SFC 拆分（toolbar/table/selection/resize）留到 B5 后半。
+
+#### 完成范围
+
+| 新增 / 变更 | 有效行 | 内容 |
+|---|---:|---|
+| `grid/gridFactory.ts` | 42 | `createGridCell`（唯一新格工厂）、`isSlotOccupied`、`findFreeSlot`；id 带时间戳 + 随机后缀 |
+| `grid/useSheetGridCells.ts` | 72 | 空位新增 / 指定位置新增 / 复制，统一 `commit()` |
+| `useSheetGrid.ts` | 357 → **243** | 行列结构、合并拆分、尺寸、归一化；单元格命令改为组合 `useSheetGridCells` |
+| `model/layout/cellTypography.ts` | 90 | **排版唯一实现**：字号、标签缩放、inline 判定、`showLabel` / `labelAlign` / `valueAlign` |
+| `model/layout/titleBlock.ts` | 225 → **187** | 删除内联排版计算，改为调用 `resolveCellTypography` |
+| `TitleBlockGridEditor.vue` | 846 → **831** | `cellTypography` 改为共享实现；新增 `showLabel` 渲染与标签/文字分别对齐 |
+
+#### 行为修复
+
+- 网格表格此前漏掉 `showLabel` / `labelAlign` / `valueAlign`：隐藏标签时表格仍显示、标签与文字对齐不跟随 —— 现在与图纸预览同源（`grid.spec.ts` 的 `showLabel / labelAlign / valueAlign` 用例锁定）。
+- 排版阈值（`labelFont + fontSize + 3.5`、`labelWidth + valueWidth + 4 <= w`）只有一份，B3 快照零差异证明预览侧未变。
+
+#### 度量
+
+| 指标 | B4 后 | B5 前半后 |
+|---|---:|---:|
+| 模块有效行合计 | 8,057 | 8,125（+68：新模块头/import/命令层） |
+| `useSheetGrid.ts` | 357 | **243** |
+| `TitleBlockGridEditor.vue` | 846 | **831**（SFC 拆分未做，仍在 allowlist） |
+| 最大生产文件 | 1206 | 1206（页面，B8） |
+| 模块用例 | 85 | **93**（新增 `grid.spec.ts` 8 条） |
+| 全量单测 | 1533 | **1541** |
+
+#### 门禁
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run type-check` | ✅ |
+| `npx vitest run src/tools/sheet_template` | ✅ 9 文件 / 93 用例，三份快照零差异 |
+| `npx vitest run`（全量） | ✅ 144 文件 / 1541 用例 |
+| `npm run build-only` | ✅ |
+| oxlint / eslint（模块，58 文件） | ✅ 0 warning / 0 error |
+| prettier（改动文件） | ✅ `--write` 后复检 |
+| `npx playwright test e2e/sheet-template.spec.ts` | ✅ 8 passed（20.1s） |
+
+#### 剩余（B5 后半）
+
+- `TitleBlockGridEditor.vue` 831 行：拆 `GridToolbar.vue`（工具条 + 缩放）、`GridTable.vue`（表格 / 内联编辑 / 选区框）、`composables/useGridSelection.ts`、`composables/useGridResize.ts`、`gridActions.ts`（18 个动作的注入接口，避免子组件二次转发 emit）；
+- 完成后 `TitleBlockGridEditor.vue` 应 ≤120，并从 allowlist 移除。
