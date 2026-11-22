@@ -58,6 +58,16 @@ export interface SheetExportOptions {
 
 let validateDocumentSchema: ValidateFunction | null = null
 
+/** `A3+1/2` 这类幅面含 `/`，直接进下载文件名会被浏览器当成路径分隔符。 */
+function sanitizePaperSize(size: string): string {
+  return size.replace(/\//g, '-')
+}
+
+function sheetFileStem(template: SheetTemplate): string {
+  const { size, orientation } = template.paper
+  return `sheet-${sanitizePaperSize(size)}-${orientation}`
+}
+
 async function getDocumentValidator(): Promise<ValidateFunction> {
   if (validateDocumentSchema) return validateDocumentSchema
   const { default: Ajv2020 } = await import('ajv/dist/2020')
@@ -176,8 +186,7 @@ export function useSheetExport(options: SheetExportOptions) {
   }
 
   function batchFileName(size: BatchPaperSize, orientation: BatchOrientation): string {
-    const safeSize = size.replace(/\//g, '-')
-    return `sheet-${safeSize}-${orientation}.dxf`
+    return `sheet-${sanitizePaperSize(size)}-${orientation}.dxf`
   }
 
   async function exportBatchDxf(jobs: BatchJob[]): Promise<void> {
@@ -238,7 +247,7 @@ export function useSheetExport(options: SheetExportOptions) {
     data.exportedAt = new Date().toISOString()
     downloadBlob(
       new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' }),
-      `sheet-${doc.value.template.paper.size}-${doc.value.template.paper.orientation}.json`,
+      `${sheetFileStem(data.template)}.json`,
     )
     flash('JSON 已导出')
   }
@@ -253,7 +262,7 @@ export function useSheetExport(options: SheetExportOptions) {
       })
       downloadBlob(
         new Blob([dxf], { type: 'application/dxf;charset=utf-8' }),
-        `sheet-${doc.value.template.paper.size}-${doc.value.template.paper.orientation}.dxf`,
+        `${sheetFileStem(doc.value.template)}.dxf`,
       )
       flash('DXF 已导出')
     } catch (error) {
@@ -286,10 +295,6 @@ export function useSheetExport(options: SheetExportOptions) {
         return
       }
       const imported = parsed as SheetDocument
-      if (imported.schemaVersion !== 2) {
-        flash('旧版 JSON（schemaVersion 1）不再支持，请使用 v2 数据')
-        return
-      }
       ensureTextStyles(imported.template)
       migrateToGrid(imported.template)
       syncCellsFromGrid(imported.template)
