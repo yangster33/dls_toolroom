@@ -6,7 +6,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref, type Ref } from 'vue'
-import { createDefaultDocument, createTemplate, type SheetDocument } from '../sheetTemplate'
+import { createDefaultDocument, createTemplate } from '../model/presets'
+import type { SheetDocument } from '../model/types/model'
 import { createDefaultViewState } from '../sheetView'
 import { useSheetHistory } from '../editor/useSheetHistory'
 import { useSheetSelection } from '../editor/useSheetSelection'

@@ -12,7 +12,8 @@
  * 归一化剔除句柄（5）、所有者（330）与 `$HANDSEED`，见 helpers/dxf.ts。
  */
 import { describe, expect, it } from 'vitest'
-import { createTemplate, type SheetTemplate } from '../sheetTemplate'
+import { createTemplate } from '../model/presets'
+import type { SheetTemplate } from '../model/types/model'
 import { createDefaultViewState } from '../sheetView'
 import { frameLayerFor, sheetToDxf, sheetToDxfMulti } from '../dxf/sheetDxf'
 import { countRecords, dxfBlocks, dxfRecords, dxfSections, textEntities } from './helpers/dxf'

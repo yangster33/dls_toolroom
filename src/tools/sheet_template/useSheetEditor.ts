@@ -14,12 +14,10 @@
  * 网格编辑与导出分别留在 `useSheetGrid` / `useSheetExport`；这里只做装配与公共 API 平铺。
  */
 import { computed, onBeforeUnmount, ref } from 'vue'
-import {
-  createDefaultDocument,
-  resolveTitleBlockCells,
-  validateTemplate,
-  type SheetDocument,
-} from './sheetTemplate'
+import { createDefaultDocument } from './model/presets'
+import { resolveTitleBlockCells } from './model/grid'
+import { validateTemplate } from './model/validate'
+import type { SheetDocument } from './model/types/model'
 import { createDefaultViewState } from './sheetView'
 import { alignOptions, fontPresets, paperSizes, valignOptions } from './sheetTemplateUi'
 import { useSheetStatus } from './useSheetStatus'

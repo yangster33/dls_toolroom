@@ -5,7 +5,8 @@
  * 中文文字样式 simhei.ttf。
  */
 import { point3d } from '@tarikjabiri/dxf'
-import { buildSheetLayout, type SheetTemplate } from '../sheetTemplate'
+import { buildSheetLayout } from '../model/layout'
+import type { SheetTemplate } from '../model/types/model'
 import {
   FRAME_BLOCK,
   FRAME_LAYER,

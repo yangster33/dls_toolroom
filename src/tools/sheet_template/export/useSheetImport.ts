@@ -4,12 +4,8 @@
  * 只在通过校验后才动文档；失败时保留当前内容并给出提示。
  */
 import { ref, type Ref } from 'vue'
-import {
-  migrateToGrid,
-  syncCellsFromGrid,
-  type SheetDocument,
-  type SheetTemplate,
-} from '../sheetTemplate'
+import { migrateToGrid, syncCellsFromGrid } from '../model/grid'
+import type { SheetDocument, SheetTemplate } from '../model/types/model'
 import { formatSchemaErrors, getDocumentValidator } from './sheetSchemaValidator'
 
 export interface SheetImportOptions {

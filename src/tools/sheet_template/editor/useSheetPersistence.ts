@@ -5,12 +5,9 @@
  * 草稿结构错误时只提示、不覆盖当前文档，由用户选择恢复或忽略。
  */
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
-import {
-  migrateToGrid,
-  syncCellsFromGrid,
-  validateTemplate,
-  type SheetDocument,
-} from '../sheetTemplate'
+import { migrateToGrid, syncCellsFromGrid } from '../model/grid'
+import { validateTemplate } from '../model/validate'
+import type { SheetDocument } from '../model/types/model'
 import { createDefaultViewState, type ViewState } from '../sheetView'
 
 const STORAGE_KEY = 'dls.sheet-template.v2'

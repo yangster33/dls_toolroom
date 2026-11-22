@@ -3,12 +3,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { ref } from 'vue'
-import {
-  createDefaultDocument,
-  createTemplate,
-  type SheetDocument,
-  type SheetTemplate,
-} from '../sheetTemplate'
+import { createDefaultDocument, createTemplate } from '../model/presets'
+import type { SheetDocument, SheetTemplate } from '../model/types/model'
 import { createDefaultViewState } from '../sheetView'
 import { batchFileName, sheetFileStem } from '../export/sheetDownload'
 import { formatSchemaErrors, getDocumentValidator } from '../export/sheetSchemaValidator'

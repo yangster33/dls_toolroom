@@ -7,15 +7,9 @@
  * 不锁：`description` 之类文案由 e2e 与文档负责。
  */
 import { describe, expect, it } from 'vitest'
-import {
-  createDefaultDocument,
-  createTemplate,
-  matchTemplateKind,
-  type Orientation,
-  type PaperSize,
-  type SheetTemplate,
-  type TemplatePresetKind,
-} from '../sheetTemplate'
+import { createDefaultDocument, createTemplate, matchTemplateKind } from '../model/presets'
+import type { Orientation, PaperSize, SheetTemplate } from '../model/types/model'
+import type { TemplatePresetKind } from '../model/presets'
 
 interface PresetCase {
   kind: TemplatePresetKind

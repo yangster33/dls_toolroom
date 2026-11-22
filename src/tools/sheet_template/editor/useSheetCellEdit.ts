@@ -12,7 +12,8 @@ import type {
   TextVAlign,
   TitleBlockCell,
 } from '../model/types/model'
-import { snapToSeries, syncCellsFromGrid } from '../sheetTemplate'
+import { snapToSeries } from '../model/paper'
+import { syncCellsFromGrid } from '../model/grid'
 import { cellPresetText, cellText, resetCellText, setCellText } from '../sheetCellContent'
 
 type EditableCell = GridCell | TitleBlockCell

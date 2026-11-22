@@ -106,6 +106,19 @@ describe('架构守卫 · 分层', () => {
     )
     expect(violations).toEqual([])
   })
+
+  it('schema 只有 schema/ 一份：旧的 TS 副本、根 JSON 与 docs 副本都不存在', () => {
+    expect(existsSync(path.join(MODULE_ROOT, 'sheetTemplate.ts'))).toBe(false)
+    expect(existsSync(path.join(MODULE_ROOT, 'sheetTemplateSchema.ts'))).toBe(false)
+    expect(existsSync(path.join(MODULE_ROOT, 'sheetTemplate.schema.json'))).toBe(false)
+    expect(existsSync(path.join(process.cwd(), 'docs/assets/sheet-template.schema.json'))).toBe(
+      false,
+    )
+    const schema = JSON.parse(
+      readFileSync(path.join(MODULE_ROOT, 'schema', 'sheetTemplate.schema.json'), 'utf8'),
+    ) as { $id?: string; required?: string[] }
+    expect(schema.$id).toBe('https://dlslab.cn/schemas/sheet-template.schema.json')
+  })
 })
 
 /** 已知的零引用导出；删掉一个就从这里删一个，最终为空。 */

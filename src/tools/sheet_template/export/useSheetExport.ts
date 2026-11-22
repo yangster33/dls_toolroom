@@ -8,7 +8,8 @@
  * - `dxf/sheetDxf`：DXF 生成。
  */
 import { ref, type Ref } from 'vue'
-import { syncCellsFromGrid, type SheetDocument, type SheetTemplate } from '../sheetTemplate'
+import { syncCellsFromGrid } from '../model/grid'
+import type { SheetDocument, SheetTemplate } from '../model/types/model'
 import type { ViewState } from '../sheetView'
 import { downloadJson, downloadText, sheetFileStem } from './sheetDownload'
 import { useSheetImport } from './useSheetImport'

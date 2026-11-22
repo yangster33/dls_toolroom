@@ -1,4 +1,4 @@
-import type { GridCell, TitleBlockCell } from './sheetTemplate'
+import type { GridCell, TitleBlockCell } from './model/types/model'
 
 type CellContent = Pick<TitleBlockCell | GridCell, 'label' | 'text'>
 

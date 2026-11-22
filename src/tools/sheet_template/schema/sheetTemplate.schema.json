@@ -29,7 +29,8 @@
         "frame",
         "titleBlock",
         "styles",
-        "theme"
+        "theme",
+        "bindingEdge"
       ],
       "properties": {
         "schemaVersion": {
@@ -388,7 +389,8 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/textStyle"
-          }
+          },
+          "required": ["title", "body", "note", "label", "zone"]
         }
       },
       "additionalProperties": false

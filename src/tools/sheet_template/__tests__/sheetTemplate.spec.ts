@@ -1,25 +1,20 @@
 import { describe, expect, it } from 'vitest'
+import { buildSheetLayout } from '../model/layout'
+import { createDefaultDocument, createTemplate, matchTemplateKind } from '../model/presets'
+import { defaultMargins, paperDimensions, recommendedFontSizes, snapToSeries } from '../model/paper'
 import {
-  buildSheetLayout,
-  createDefaultDocument,
-  createTemplate,
-  defaultMargins,
   deleteGridRow,
   gridFromAbsolute,
   gridToAbsoluteCells,
   insertGridRow,
-  matchTemplateKind,
-  measureTextWidth,
   mergeGridCells,
   migrateToGrid,
   normalizeGrid,
-  paperDimensions,
-  recommendedFontSizes,
   resolveTitleBlockCells,
-  snapToSeries,
   splitGridCell,
-  validateTemplate,
-} from '../sheetTemplate'
+} from '../model/grid'
+import { measureTextWidth } from '../model/text'
+import { validateTemplate } from '../model/validate'
 import {
   createDefaultViewState,
   groupState,
@@ -28,7 +23,7 @@ import {
   VIEW_TREE,
 } from '../sheetView'
 import { sheetToDxf, sheetToDxfMulti, frameLayerFor } from '../dxf/sheetDxf'
-import { SHEET_TEMPLATE_SCHEMA } from '../sheetTemplateSchema'
+import SHEET_TEMPLATE_SCHEMA from '../schema/sheetTemplate.schema.json'
 
 function textEntityY(dxf: string, text: string): number | null {
   const lines = dxf.split(/\r?\n/).map((line) => line.trim())

@@ -5,7 +5,7 @@
  */
 import type { Ref } from 'vue'
 import type { GridCell, SheetDocument, TitleBlockCell, TitleBlockGrid } from '../model/types/model'
-import { syncCellsFromGrid } from '../sheetTemplate'
+import { syncCellsFromGrid } from '../model/grid'
 import { createGridCell, findFreeSlot, isSlotOccupied } from './gridFactory'
 
 export interface SheetGridCellsOptions {

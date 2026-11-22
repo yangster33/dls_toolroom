@@ -14,7 +14,9 @@
  * 坐标圆整到 0.001mm，避免浮点噪声。
  */
 import { describe, expect, it } from 'vitest'
-import { buildSheetLayout, createTemplate, type SheetLayout } from '../sheetTemplate'
+import { buildSheetLayout } from '../model/layout'
+import { createTemplate } from '../model/presets'
+import type { SheetLayout } from '../model/types/layout'
 
 function round(value: number): number {
   const rounded = Math.round(value * 1000) / 1000

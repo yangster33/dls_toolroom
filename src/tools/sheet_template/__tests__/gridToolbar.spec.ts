@@ -6,7 +6,7 @@ import { computed, defineComponent, h, provide, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import GridToolbar from '../grid/GridToolbar.vue'
 import { SHEET_GRID_KEY, type SheetGridContext } from '../grid/gridContext'
-import { createTemplate } from '../sheetTemplate'
+import { createTemplate } from '../model/presets'
 
 function mountToolbar() {
   const template = createTemplate('gb', 'A2', 'landscape')

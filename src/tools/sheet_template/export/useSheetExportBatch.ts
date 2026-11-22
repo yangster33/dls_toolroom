@@ -4,14 +4,9 @@
  * 每张图幅以当前模板为底，替换纸张、方向与边距，其余（图签、字体、显示开关）保持不变。
  */
 import { computed, reactive, ref, type Ref } from 'vue'
-import {
-  cloneTemplate,
-  defaultMargins,
-  isLandscapeOnlyPaper,
-  paperDimensions,
-  type SheetDocument,
-  type SheetTemplate,
-} from '../sheetTemplate'
+import { cloneTemplate } from '../model/serialize'
+import { defaultMargins, isLandscapeOnlyPaper, paperDimensions } from '../model/paper'
+import type { SheetDocument, SheetTemplate } from '../model/types/model'
 import type { ViewState } from '../sheetView'
 import { downloadBlob } from '@/utils/download'
 import { batchFileName, type BatchOrientation, type BatchPaperSize } from './sheetDownload'

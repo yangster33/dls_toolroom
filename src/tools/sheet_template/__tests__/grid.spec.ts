@@ -3,12 +3,9 @@
  */
 import { describe, expect, it } from 'vitest'
 import { ref, type Ref } from 'vue'
-import {
-  buildSheetLayout,
-  createDefaultDocument,
-  createTemplate,
-  type SheetDocument,
-} from '../sheetTemplate'
+import { buildSheetLayout } from '../model/layout'
+import { createDefaultDocument, createTemplate } from '../model/presets'
+import type { SheetDocument } from '../model/types/model'
 import { createGridCell, findFreeSlot, isSlotOccupied } from '../grid/gridFactory'
 import { useSheetGridCells } from '../grid/useSheetGridCells'
 import { resolveCellTypography } from '../model/layout/cellTypography'

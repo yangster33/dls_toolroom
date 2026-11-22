@@ -4,25 +4,24 @@
  * 检查器的数字输入都走这里的命令（一次输入一条历史），不再用 v-model 直写文档。
  */
 import { computed, type Ref } from 'vue'
+import { createDefaultDocument, createTemplate, matchTemplateKind } from '../model/presets'
 import {
-  createDefaultDocument,
-  createTemplate,
   defaultMargins,
   formatPaper,
   isLandscapeOnlyPaper,
-  matchTemplateKind,
-  normalizeGrid,
   normalizePaperOrientation,
   paperDimensions,
   recommendedFontSizes,
-  resolveTitleBlockCells,
   snapToSeries,
-  type Margins,
-  type Orientation,
-  type PaperSize,
-  type SheetDocument,
-  type SheetTemplate,
-} from '../sheetTemplate'
+} from '../model/paper'
+import { normalizeGrid, resolveTitleBlockCells } from '../model/grid'
+import type {
+  Margins,
+  Orientation,
+  PaperSize,
+  SheetDocument,
+  SheetTemplate,
+} from '../model/types/model'
 import type { TemplatePresetKind } from '../model/presets'
 import { fontPresets } from '../sheetTemplateUi'
 

@@ -2,7 +2,7 @@
  * 导入用的 JSON Schema 校验器（懒加载 Ajv，避免首屏加载 schema 编译）。
  */
 import type { ValidateFunction } from 'ajv'
-import { SHEET_TEMPLATE_SCHEMA } from '../sheetTemplateSchema'
+import SHEET_TEMPLATE_SCHEMA from '../schema/sheetTemplate.schema.json'
 
 let validateDocumentSchema: ValidateFunction | null = null
 
