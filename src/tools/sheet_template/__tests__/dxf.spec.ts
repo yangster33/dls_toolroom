@@ -14,7 +14,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTemplate, type SheetTemplate } from '../sheetTemplate'
 import { createDefaultViewState } from '../sheetView'
-import { frameLayerFor, sheetToDxf, sheetToDxfMulti } from '../sheetDxf'
+import { frameLayerFor, sheetToDxf, sheetToDxfMulti } from '../dxf/sheetDxf'
 import { countRecords, dxfBlocks, dxfRecords, dxfSections, textEntities } from './helpers/dxf'
 
 function gbA2(): SheetTemplate {

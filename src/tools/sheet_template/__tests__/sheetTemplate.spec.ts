@@ -27,7 +27,7 @@ import {
   viewGroupsFor,
   VIEW_TREE,
 } from '../sheetView'
-import { sheetToDxf, sheetToDxfMulti, frameLayerFor } from '../sheetDxf'
+import { sheetToDxf, sheetToDxfMulti, frameLayerFor } from '../dxf/sheetDxf'
 import { SHEET_TEMPLATE_SCHEMA } from '../sheetTemplateSchema'
 
 function textEntityY(dxf: string, text: string): number | null {
