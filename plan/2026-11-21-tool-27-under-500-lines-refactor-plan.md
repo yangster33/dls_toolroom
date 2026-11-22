@@ -519,6 +519,7 @@ npm run build-only          # B2/B4/B6/B8/B9 边界
 
 > **B0 已于 2026-11-22 全量落地**（只新增测试与快照，未改任何生产文件），实施记录见 §11.1–§11.6。
 > **B1 已于 2026-11-22 落地**（死代码 + D1 + 缺陷修复），实施记录见 §11.7。
+> **B2/B3 已于 2026-11-22 落地**（model 分层 + presets/layout/validate 拆分，`sheetTemplate.ts` 收成 45 行 shim），实施记录见 §11.8–§11.9。
 
 ## 9. 风险与对策
 
@@ -747,3 +748,60 @@ npm run build-only          # B2/B4/B6/B8/B9 边界
 - 外部 import 面完全不变：页面、DXF、测试仍从 `./sheetTemplate` 引用 `buildSheetLayout`、`createTemplate`、`validateTemplate`、`migrateToGrid`、`GridRange` 等；
 - 预设几何、GB/A2 布局、DXF 块与引用三份快照逐字相同 → 纯搬移；
 - 网格函数语义未改（`insertGridRow` 仍用 `trackId`，仅移动到 `gridModel`）。
+
+### 11.9 B3 实施记录（2026-11-22）
+
+#### 完成范围
+
+| 新增文件 | 有效行 | 内容 |
+|---|---:|---|
+| `model/presets/textStyles.ts` | 19 | `DEFAULT_TEXT_STYLES` + `textStylesFor` |
+| `model/presets/gb.ts` / `simple.ts` / `minimal.ts` | 484 / 203 / 74 | 三套预设数据（原样搬，未重编码） |
+| `model/presets/index.ts` | 97 | `createTemplate` / `createDefaultDocument` / `matchTemplateKind` / `DEFAULT_THEME` |
+| `model/layout/entities.ts` | 54 | `rectBorderLines`：四边框工厂（top→right→bottom→left 顺序固定） |
+| `model/layout/frame.ts` | 258 | 装订边 / 纸张边界 / 图框 / 对中 / 分区标记与编号 |
+| `model/layout/titleBlock.ts` | 225 | 图签外框 / 单元格边框 / 单元格文字四分支 |
+| `model/layout/index.ts` | 66 | 矩形与缩放 + `buildSheetLayout` 装配 |
+| `model/validate/index.ts` / `cells.ts` / `grid.ts` | 33 / 56 / 67 | 边距图框、单元格、网格三组规则 |
+
+`sheetTemplate.ts` **1730 → 45**（纯 re-export shim，`export type *` + 显式 runtime re-export），达到 §4.1 的 facade 目标；`normalizePaperOrientation` 下沉到 `model/paper.ts`。
+
+排版去重：`buildSheetLayout` 里 4 段「四边框循环」（纸张 / 图框 / 图签 / 单元格，约 162 行）收敛为 `rectBorderLines` 的 4 次调用。
+
+#### 度量
+
+| 指标 | B2 后 | B3 后 |
+|---|---:|---:|
+| 模块有效行合计 | 7,649 | 7,607 |
+| `sheetTemplate.ts` | 1730 | **45** |
+| 最大生产文件 | 1730 | **1113**（`SheetTemplatePage.vue`，B8 处理） |
+| `maxLines` allowlist | 6 条 | **4 条**（page / 网格编辑器 / CSS / useSheetEditor）；`SheetCanvas.vue` 460 与 `gb.ts` 484 已自然回到 500 内 |
+| 模块用例 | 68 | **69**（新增死导出守卫） |
+| 全量单测 | 1516 | **1517** |
+
+#### 与计划的差异
+
+| 计划 | 实际 | 原因 |
+|---|---|---|
+| `presets/gb.ts` ≤430（默认值工厂压缩） | 484，未压缩 | 压到 430 需要重编码 40 个单元格字面量，收益是可读性而非合规（已 <500）；留作可选优化，改动时必须用几何快照验收 |
+| `layout/text.ts` 单独成文件 | 复用 `model/text.ts` | `measureTextWidth/wrapText` 已在 B2 下沉；单元格标签自适应逻辑仍与 `titleBlock.ts` 同文件，B5 与 `GridTable` 统一时再抽 |
+| 零引用导出检查「B1 收尾」 | B3 收尾启用 | 拆分后所有运行时导出都有跨文件消费者（测试算消费者），allowlist 为空；用临时探针验证过守卫会失败 |
+| 计划未列 | 顺带 `BATCH_PAPER_ORDER` 去掉 `export` | 唯一只在文件内使用的常量，去掉后守卫可空 allowlist 启动 |
+
+#### 门禁
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run type-check` | ✅ |
+| `npx vitest run src/tools/sheet_template` | ✅ 7 文件 / 69 用例，**三份快照零差异** |
+| `npx vitest run`（全量） | ✅ 142 文件 / 1517 用例 |
+| `npm run build-only` | ✅ |
+| oxlint / eslint（模块，43 文件） | ✅ 0 warning / 0 error |
+| `npx playwright test e2e/sheet-template.spec.ts` | ✅ 8 passed（26.0s） |
+| 死导出守卫反向探针 | ✅ 临时 `export const __unusedProbe` 被报 `__probe_export.ts:__unusedProbe`，删除后恢复 |
+
+#### 下一批入口
+
+- B4：`useSheetEditor`（756）拆 9 个域 composable + facade；检查器 `v-model` 命令化；撤销覆盖矩阵；
+- B5：`useSheetGrid`（357）二分 + `GridTable` 改用共享排版（`typographyParity`）；
+- B6–B9：export/dxf、页面组件化、样式前缀化、schema 单源与收尾。

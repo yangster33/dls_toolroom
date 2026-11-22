@@ -8,11 +8,8 @@
  * 4. 生产文件不得 import 测试代码；
  * 5. 路由入口必须仍是模块根部的 `SheetTemplatePage.vue`（ToolDetailView 的 glob 契约）。
  *
- * 「零引用导出」检查推迟到 B3（model 拆分）启用：现在还有 PAPER_SIZES /
- * FONT_SIZE_TABLE / TEXT_HEIGHT_SERIES / BATCH_PAPER_ORDER 只在定义文件内部使用，
- * 以及 gridFromAbsolute / gridToAbsoluteCells / frameLayerFor 只被测试引用。
- * 等 B3 把常量搬进 model/paper.ts、工具函数搬进 grid/dxf 模块后，这些导出自然有跨文件消费者，
- * 那时启用检查可以让 allowlist 从空开始，而不是先挂 7 条豁免。
+ * 「零引用导出」检查在 B3 收尾启用：model 拆完后，运行时导出的常量/函数都应有跨文件消费者；
+ * 只被测试引用的导出也算消费者（测试本身就是契约的一部分）。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
@@ -108,6 +105,42 @@ describe('架构守卫 · 分层', () => {
         .filter((spec) => UPPER_OF_EXPORT.test(spec))
         .map((spec) => `${rel(file)} -> ${spec}`),
     )
+    expect(violations).toEqual([])
+  })
+})
+
+/** 已知的零引用导出；删掉一个就从这里删一个，最终为空。 */
+const KNOWN_UNREFERENCED_EXPORTS = new Set<string>([])
+
+describe('架构守卫 · 死导出', () => {
+  it('运行时导出必须有本文件之外的消费者（类型导出不计）', () => {
+    const roots = ['src', 'e2e', 'scripts']
+      .map((name) => path.join(process.cwd(), name))
+      .filter((dir) => existsSync(dir))
+    const everything = roots
+      .flatMap((root) => walk(root))
+      .filter((file) => /\.(ts|vue|mjs|js)$/.test(file))
+      .filter((file) => !file.includes(`${path.sep}node_modules${path.sep}`))
+
+    const sources = new Map<string, string>()
+    for (const file of everything) sources.set(file, readFileSync(file, 'utf8'))
+
+    const violations: string[] = []
+    for (const file of PRODUCTION) {
+      const source = sources.get(file) ?? ''
+      const names = [...source.matchAll(/export\s+(?:async\s+)?(?:const|let|function|class)\s+(\w+)/g)]
+        .map((match) => match[1]!)
+        .filter((name) => !KNOWN_UNREFERENCED_EXPORTS.has(`${rel(file)}:${name}`))
+
+      for (const name of names) {
+        const pattern = new RegExp(`\\b${name}\\b`)
+        const consumed = [...sources.entries()].some(
+          ([other, text]) => other !== file && pattern.test(text),
+        )
+        if (!consumed) violations.push(`${rel(file)}:${name}`)
+      }
+    }
+
     expect(violations).toEqual([])
   })
 })
