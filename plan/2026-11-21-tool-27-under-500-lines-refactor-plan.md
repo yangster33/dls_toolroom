@@ -1021,3 +1021,58 @@ npm run build-only          # B2/B4/B6/B8/B9 边界
 #### 剩余
 
 - B7 样式前缀化（`.sheet-page` 祖先选择器，合并 `.mini-btn` 重复）、B8 页面组件化（1206 → ≤150）、B9 schema 单源 + 删 shim + 清空 allowlist。
+
+### 11.14 B7 实施记录（2026-11-22）
+
+#### 完成范围
+
+| 变更 | 有效行 | 内容 |
+|---|---:|---|
+| `styles/sheet-page.css` | 114 | 根（含 3 个局部令牌）、页头、提示、草稿条、读值、工作台 |
+| `styles/sheet-controls.css` | 215 | 分段选择、字段、复选、按钮、字体行 + 网格工具条样式 |
+| `styles/sheet-canvas.css` | 178 | 预览面板、编辑器页签、显示开关、工具条、状态栏、滚动区 |
+| `styles/sheet-inspector.css` | 311 | 面板、导出/批量、单元格、校验列表、状态提示 + 3 个媒体查询 |
+| `SheetTemplatePage.vue` | 1209 | 一个 scoped 样式块 → 4 个全局样式块 |
+| `grid/GridToolbar.vue` | 145 → 106 | 删除 scoped 样式（`mini-btn` 复用页面样式，工具条专属规则迁到 controls） |
+
+删除 `SheetTemplatePage.css`（809）；`maxLines` allowlist 只剩 2 条（页面 + `useSheetEditor` 下限）。
+
+#### 做法与验证
+
+- 用一次性脚本按「顶层规则 / @media」切块，对每条选择器加 `.sheet-page ` 前缀（根规则除外），`:deep(.grid-editor)` / `:deep(.sheet-canvas)` 直接降为后代选择器。
+- 按类名分桶：页面骨架 / 表单控件 / 画布 / 检查器；媒体查询跟随检查器。
+- 新增 `styles.spec.ts` 守卫：4 个文件且每个 ≤400 行、所有选择器以 `.sheet-page` 开头、禁止 `:deep()` 与 `!important`、`.mini-btn` 基样式只有一份。
+- 视觉回归靠 e2e：8 条全过（含画布尺寸、工具条、检查器布局断言），说明前缀化未改变布局。
+
+#### 度量
+
+| 指标 | B6 后 | B7 后 |
+|---|---:|---:|
+| 模块有效行合计 | 8,334 | 8,282（−52：删除页面 scoped CSS 与工具条重复样式） |
+| 生产文件数 | 58 | 61（4 个 CSS 替换 1 个） |
+| 最大生产文件 | 1206 | 1209（页面，B8 压到 ≤150） |
+| 最大 CSS 文件 | 809 | 311 |
+| `maxLines` allowlist | 3 条 | **2 条** |
+| 模块用例 | 111 | **115**（新增 `styles.spec.ts` 4 条） |
+| 全量单测 | 1,559 | **1,563** |
+
+#### 门禁
+
+| 门禁 | 结果 |
+|---|---|
+| `npm run type-check` | ✅ |
+| `npx vitest run src/tools/sheet_template` | ✅ 12 文件 / 115 用例，快照零差异 |
+| `npx vitest run`（全量） | ✅ 147 文件 / 1,563 用例 |
+| `npm run build-only` | ✅ |
+| oxlint / eslint（模块，72 文件） | ✅ 0 warning / 0 error |
+| prettier（整个模块） | ✅ |
+| `npx playwright test e2e/sheet-template.spec.ts` | ✅ 8 passed（22.8s，全局样式下布局断言全过） |
+
+#### 与计划的差异
+
+| 计划 | 实际 | 原因 |
+|---|---|---|
+| page 226 / controls 214 / canvas 289 / inspector 122 | 114 / 215 / 178 / 311 | 检查器内容（面板 + 导出 + 批量 + 校验）比预估集中，仍 ≤400 |
+| 3 个令牌替换 9 档灰 / 圆角 / 间距 | 只定义令牌（`--sheet-ink-2` / `--sheet-radius` / `--sheet-gap`），未批量替换 | 批量替换会同时改视觉，留给 B8 组件化时逐块替换并逐块验证 |
+| 组件 scoped 仅留 SheetCanvas / GridTable ≤120 | SheetCanvas 99、GridTable 230（含表格几何与单元格排版） | GridTable 样式与 DOM 强绑定，等 B8 之后再看是否再拆；当前 423 行 < 500 |
+| 页面 ≤150 | 1209 | B8 未做 |
