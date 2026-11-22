@@ -3,7 +3,7 @@
  *
  * 纯函数 + 常量，不依赖 vue；上层模板工厂与布局引擎共用同一份数据。
  */
-import type { BindingEdge, FontSizeSet, Margins, Orientation, PaperSize, PaperSpec } from './types/model'
+import type { BindingEdge, FontSizeSet, Margins, Orientation, PaperSize, PaperSpec, SheetTemplate } from './types/model'
 
 /** ISO 216 / GB/T 14689 基本幅面，竖向；A3+1、A3+1/2 为工程加长横版。 */
 export const PAPER_SIZES: Record<Exclude<PaperSize, 'custom'>, PaperSpec> = {
@@ -93,4 +93,13 @@ export function formatPaper(
   height: number,
 ): string {
   return `${size} ${orientation === 'landscape' ? '横版' : '竖版'} ${width}×${height}mm`
+}
+
+/** 把加长图幅强制归一到横版，兼容旧草稿或外部 JSON。 */
+export function normalizePaperOrientation(template: SheetTemplate): void {
+  if (!isLandscapeOnlyPaper(template.paper.size)) return
+  const dims = paperDimensions(template.paper.size, 'landscape')
+  template.paper.orientation = 'landscape'
+  template.paper.width = dims.width
+  template.paper.height = dims.height
 }
