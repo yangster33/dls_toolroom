@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  cellPresetText,
-  cellText,
-  hasUserText,
-  resetCellText,
-  setCellText,
-} from '../sheetCellContent'
+import { cellPresetText, cellText, resetCellText, setCellText } from '../sheetCellContent'
 
 describe('cell content', () => {
   it('prefers user text and falls back to template preset', () => {
@@ -14,11 +8,6 @@ describe('cell content', () => {
     expect(cellText({ text: '自定义' })).toBe('自定义')
     expect(cellText(null)).toBe('')
     expect(cellPresetText({ label: '设计' })).toBe('设计')
-  })
-
-  it('detects whether the user has typed anything', () => {
-    expect(hasUserText({ label: '设计' })).toBe(false)
-    expect(hasUserText({ label: '设计', text: '张三' })).toBe(true)
   })
 
   it('writes text cells without overwriting the preset', () => {

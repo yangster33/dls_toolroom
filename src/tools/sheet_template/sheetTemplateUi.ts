@@ -17,8 +17,6 @@ export const fontPresets = [
   { label: '思源黑体', value: "'Source Han Sans SC', sans-serif" },
 ] as const
 
-export const templateKinds = ['gb', 'simple', 'minimal'] as const
-
 export const alignOptions = [
   { value: 'left', label: '左' },
   { value: 'center', label: '中' },

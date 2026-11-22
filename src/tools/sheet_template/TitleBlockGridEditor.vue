@@ -85,7 +85,6 @@
         class="grid-table"
         :style="gridStyle"
         tabindex="0"
-        @pointerdown="onTablePointerDown"
         @keydown="onGridKeydown"
       >
         <div class="grid-corner" :style="{ gridColumn: 1, gridRow: 1 }"></div>
@@ -588,10 +587,6 @@ function onGridKeydown(event: KeyboardEvent): void {
 onBeforeUnmount(() => {
   window.removeEventListener('pointerup', endDrag)
 })
-
-function onTablePointerDown(): void {
-  // 点击空白区域不清空选区，避免误操作
-}
 
 interface ResizeState {
   axis: 'col' | 'row'

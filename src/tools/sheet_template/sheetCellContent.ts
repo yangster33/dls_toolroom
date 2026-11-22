@@ -13,11 +13,6 @@ export function cellPresetText(cell: CellContent | null | undefined): string {
   return cell?.label ?? ''
 }
 
-/** 用户是否已经输入过文字。 */
-export function hasUserText(cell: CellContent | null | undefined): boolean {
-  return Boolean(cell?.text)
-}
-
 /**
  * 写单元格文字：
  * - 已有用户文字，或没有任何预设 → 写 text；
