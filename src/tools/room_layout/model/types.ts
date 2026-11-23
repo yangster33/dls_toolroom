@@ -122,6 +122,8 @@ export interface RowItem {
   label: string
   /** 绕 (x,y) 旋转的角度；默认 0 */
   angle?: number
+  /** 本行带排深 mm（柜深）；缺省回落到 `rules.cabinetD`。第 4 步 */
+  depth?: number
   /** 所属楼层；缺省为第一层 */
   levelId?: string
   locked: true
@@ -137,9 +139,40 @@ export interface EquipmentItem {
   rotation?: number
   /** 所属楼层；缺省为第一层 */
   levelId?: string
-  /** 配套属性（第 3 步；机柜不使用） */
+  /**
+   * 物理规格（功率 / 发热 / 重量 / 安装方式）。
+   *
+   * 机柜与配套共用这一份：冷量、功率密度、楼面荷载校核都从这里取数
+   * （`engine/checks/cooling.ts`、`engine/support.ts`）。
+   */
   props?: SupportProps
+  /** 机柜专属属性（柜型 / U 高 / 朝向 / 所属列头柜）；仅 `kind === 'cabinet'` 有 */
+  cabinetProps?: CabinetProps
   locked: boolean
+}
+
+/** 机柜类型（第 4 步） */
+export type CabinetType = 'server' | 'network' | 'transmission' | 'odf' | 'other'
+
+/** 机柜朝向：正面法线方向（n = 房间坐标 -Y）；缺省 `s` */
+export type CabinetFacing = 'n' | 's' | 'e' | 'w'
+
+/**
+ * 机柜专属属性（第 4 步）。
+ *
+ * 只放「机柜才有」的字段；功率/发热/重量/安装方式仍在 `props` 里，
+ * 因为校核与设备清单已经按 `props` 读，搬过来会分裂同一事实。
+ * 全部可选，缺省值在 `model/cabinetSpec.ts` 读时补，不写回文档。
+ */
+export interface CabinetProps {
+  cabinetType?: CabinetType
+  /** U 高，默认 42 */
+  uHeight?: number
+  facing?: CabinetFacing
+  /** 朝向角度（度，顺时针，0 = 正北）；缺省由 `facing` 推导 */
+  facingAngle?: number
+  /** 所属列头柜（第 3 步 `power` + `family === 'column-head'` 的 id） */
+  servedByColumnHeadId?: string
 }
 
 export interface ColumnItem {
@@ -512,8 +545,10 @@ export interface SceneEquipment {
   rotation: number
   origin: Origin
   locked: boolean
-  /** 配套属性 */
+  /** 物理规格（机柜与配套共用） */
   props?: SupportProps
+  /** 机柜专属属性；仅机柜有 */
+  cabinetProps?: CabinetProps
   /** 安装标高（mm，绝对）：落地 = 地板面 + 基础，挂墙 = 地板面 + 安装高度 */
   elevation?: number
 }

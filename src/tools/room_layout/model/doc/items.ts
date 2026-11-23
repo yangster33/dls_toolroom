@@ -3,13 +3,34 @@
  */
 import type {
   AcPipeItem,
+  CabinetProps,
   EquipmentItem,
   LayoutItem,
   RowItem,
   SupportKind,
   TrayItem,
 } from '../types'
+import { cabinetSpecOf } from '../cabinetSpec'
 import { finite, normalizeSupportProps } from './values'
+
+/**
+ * 机柜专属属性：只保留用户显式写过的字段（缺的字段读时补默认，不写回文档）；
+ * 写了但越界的夹回合法值（例如 `uHeight: 999` → 60）。
+ */
+function normalizeCabinetProps(input: unknown): CabinetProps | undefined {
+  if (!input || typeof input !== 'object') return undefined
+  const raw = input as Record<string, unknown>
+  const spec = cabinetSpecOf({ cabinetProps: raw as CabinetProps })
+  const out: CabinetProps = {}
+  if (raw.cabinetType !== undefined) out.cabinetType = spec.cabinetType
+  if (raw.uHeight !== undefined) out.uHeight = spec.uHeight
+  if (raw.facing !== undefined) out.facing = spec.facing
+  if (raw.facingAngle !== undefined) out.facingAngle = spec.facingAngle
+  if (typeof raw.servedByColumnHeadId === 'string' && raw.servedByColumnHeadId) {
+    out.servedByColumnHeadId = raw.servedByColumnHeadId
+  }
+  return Object.keys(out).length ? out : undefined
+}
 
 export function normalizeItem(
   item: LayoutItem,
@@ -30,6 +51,9 @@ export function normalizeItem(
         length: Math.max(100, finite(item.length, 1800)),
         label: item.label || 'A',
         angle: finite(item.angle, 0),
+        ...(typeof item.depth === 'number' && Number.isFinite(item.depth) && item.depth >= 100
+          ? { depth: Math.round(item.depth) }
+          : {}),
         levelId,
         locked: true,
       }
@@ -42,6 +66,9 @@ export function normalizeItem(
     case 'ac-outdoor':
     case 'generator':
     case 'ground-bar': {
+      // 机柜专属属性只在机柜上出现；其它 kind 即使带了也丢掉
+      const cabinetProps =
+        item.kind === 'cabinet' ? normalizeCabinetProps(item.cabinetProps) : undefined
       const equipment: EquipmentItem = {
         id: item.id,
         kind: item.kind,
@@ -60,6 +87,7 @@ export function normalizeItem(
         ...(item.props
           ? { props: normalizeSupportProps(item.kind as SupportKind, item.props) }
           : {}),
+        ...(cabinetProps ? { cabinetProps } : {}),
       }
       return equipment
     }

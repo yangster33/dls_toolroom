@@ -129,6 +129,7 @@ export function placeCabinets(
         rowId: row.id,
         slotKey: slot.key,
         props: item.props,
+        ...(item.cabinetProps ? { cabinetProps: item.cabinetProps } : {}),
         rotation,
         origin: 'manual',
         locked: true,
@@ -151,6 +152,7 @@ export function placeCabinets(
         rect: { ...item.rect },
         label: item.label,
         props: item.props,
+        ...(item.cabinetProps ? { cabinetProps: item.cabinetProps } : {}),
         rotation,
         origin: 'manual',
         locked: true,
@@ -208,11 +210,13 @@ export function placeCabinets(
     for (const slot of row.slots) {
       if (placed >= target) break
       if (slot.state !== 'free') continue
+      // 机柜填满行带排深：行带可以逐行带覆盖柜深，槽位与柜体必须同深，否则碰撞判定按槽位算会漏
+      const depth = Math.max(100, row.depth)
       const rect: Rect = {
         x: slot.center.x - doc.rules.cabinetW / 2,
-        y: slot.center.y - doc.rules.cabinetD / 2,
+        y: slot.center.y - depth / 2,
         w: doc.rules.cabinetW,
-        h: doc.rules.cabinetD,
+        h: depth,
       }
       const rotation = row.angle
       if (

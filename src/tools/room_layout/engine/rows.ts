@@ -7,6 +7,7 @@
 import type { LayoutDoc, Issue, SceneRow, SceneSlot } from '../model/types'
 import type { Point, Rect } from '../types'
 import { nextRowLabel } from '../model/doc'
+import { rowDepthOf } from '../model/cabinetSpec'
 import {
   bboxOfPoints,
   orientedRectInsidePolygon,
@@ -166,7 +167,7 @@ export function buildRows(
       x: item.x,
       y: item.y,
       length: item.length,
-      depth: doc.rules.cabinetD,
+      depth: rowDepthOf(item, doc.rules.cabinetD),
       angle: item.axis === 'y' ? 90 + (item.angle ?? 0) : (item.angle ?? 0),
       slots: [],
       origin: 'manual',
