@@ -1,6 +1,6 @@
 # 2026-11-23 · 出图内核「原生抽取 → 触发式下沉」计划
 
-> 状态：**b1 / b2 / b3 已于 2026-11-23 落地**（见 §13），b4 待实施。本文件最初仅为计划，实施记录按批追加。
+> 状态：**M0 全部落地（b1–b4，2026-11-23）**，见 §13。下一步是 M1 触发式下沉与 M2 消费方接入，均未启动。
 > 本文件不含代码改动，实施按 §8 批次另起提交，一批一提交。
 > 关联：[工具 27 重构计划](2026-11-21-tool-27-under-500-lines-refactor-plan.md)（已完工）、
 > [工具 28 拆行计划](2026-11-20-tool28-under-500-lines-plan.md)（结构 P0–P8 已完成、业务开发中）、
@@ -96,8 +96,8 @@
 ```text
 src/tools/sheet_template/
   plot/                                  # 出图内核（候选下沉模块）
-    index.ts                    ≤60      # 唯一对外入口，导出面固定（§6.3）
-    contract.ts                 ≤90      # SheetPage v1 + toSheetPage + contentAreaOf
+    index.ts                    ≤60      # 唯一对外入口，导出面固定（§6.2）
+    contract.ts                 ≤110     # SheetPage v1 + toSheetPage + contentAreaOf（实测 97）
     README.md                   ≤30      # 边界说明：可下沉、新增能力需消费方证明
     types/model.ts              165
     types/layout.ts              73
@@ -238,28 +238,38 @@ export function contentAreaOf(frame: LayoutRect, titleBlock: LayoutRect): Layout
 | 规则 | 位置 | 何时启用 |
 |---|---|---|
 | 1. `plot/**` import 白名单（只允许内核内部相对路径 + `@tarikjabiri/dxf`，禁 `vue`/`@/`） | `plot/__tests__/boundary.spec.ts` | b3 ✅ |
-| 3. `plot/index.ts` 导出面固定（26 个名字，逐字比对；根目录只许一个入口） | `plot/__tests__/boundary.spec.ts` | b3 ✅ |
-| 2. 工具内其他文件访问内核只允许 `./plot`（禁深路径） | `__tests__/architecture.spec.ts` | b4（与薄壳化同批） |
+| 3. `plot/index.ts` 导出面固定（逐字比对；根目录只许一个入口） | `plot/__tests__/boundary.spec.ts` | b3 ✅ |
+| 2. 工具内其他文件（含测试）访问内核只允许 `./plot`（禁深路径） | `__tests__/architecture.spec.ts` | b4 ✅ |
 
-### 6.2 `plot/index.ts` 导出面（v1 固定：11 个类型 + 13 个运行时 + 2 个契约类型 = 26 个名字）
+### 6.2 `plot/index.ts` 导出面（v1 固定：43 个名字 / 9 组）
+
+> b3 先按「内核自身需要」定了 26 个名字；b4 薄壳化时按**真实消费方**补齐到 43 个
+> （主要是模板模型类型、纸面工具与 DXF 样式函数）。守卫逐字锁定这 43 个，多一个少一个都红。
 
 ```ts
-// 类型
-export type { SheetTemplate, SheetLayout, LayoutLine, LayoutText, LayoutRect,
-              LayoutShape, LayoutCell, PaperSize, Orientation, TitleBlockCell, ViewState }
-// 布局
+// 模板模型类型（12）
+export type { GridCell, GridTrack, Margins, Orientation, PaperSize, SheetDocument,
+              SheetTemplate, TextAlign, TextVAlign, TitleBlockCell, TitleBlockGrid, ValidationIssue }
+// 布局模型类型（6）
+export type { LayoutCell, LayoutLine, LayoutRect, LayoutShape, LayoutText, SheetLayout }
+// 纸面（7 + 1）
+export { defaultMargins, formatPaper, isLandscapeOnlyPaper, normalizePaperOrientation,
+         paperDimensions, recommendedFontSizes, snapToSeries }
+export { textStylesFor }
+// 文本与单元格排版（2）
+export { measureTextWidth }
+export { resolveCellTypography }
+// 网格 → 单元格（2）
+export { gridToAbsoluteCells, resolveTitleBlockCells }
+// 可见性（2）
+export { isGroupVisible }  export type { ViewState }
+// 布局装配（1）
 export { buildSheetLayout }
-export { resolveTitleBlockCells, gridToAbsoluteCells }
-// 纸张
-export { paperDimensions, recommendedFontSizes, formatPaper, defaultMargins }
-// 可见性
-export { isGroupVisible }
-// 契约
-export { SHEET_PAGE_VERSION, toSheetPage, contentAreaOf }
-export type { SheetPage }
-// 写出
-export { sheetToDxf, sheetToDxfMulti }
-export type { DxfRenderOptions }
+// 图纸页契约（4）
+export { SHEET_PAGE_VERSION, contentAreaOf, toSheetPage }  export type { SheetPage }
+// DXF 写出（6）
+export { aciColor, dxfTextHeight, frameLayerFor }
+export { sheetToDxf, sheetToDxfMulti }  export type { DxfRenderOptions }
 ```
 
 ### 6.3 为什么这三条是「后搬 0.5 天」的唯一保证
@@ -288,7 +298,7 @@ export type { DxfRenderOptions }
 | **M0-b1 目录与类型** ✅ 2026-11-23 · `d644261` | 建 `plot/`；搬 `types/*`、`paper.ts`、`text.ts`、`presets/textStyles.ts`（19 行，必须同批搬，否则 `frame.ts` 搬进 `plot/` 后反向依赖 `presets/`）、`layout/{index,frame,titleBlock,entities,cellTypography}.ts`；修全部 import | 已完成：121 例全绿、3 组快照零差异、`vue-tsc` 通过 |
 | **M0-b2 泄漏点** ✅ 2026-11-23 · `0bfc955` | 切 `resolveCells.ts`（`gridModel` 瘦身）+ 并入 `visibility.ts` + `sheetView.ts` 变 re-export 薄壳 | 已完成：同上，`grid.spec` / `editor.spec` 全绿 |
 | **M0-b3 内核成型 + 契约** ✅ 2026-11-23 · `6979fc9` | 搬 `dxf/{sheetDxf,dxfWriter,dxfStyle}.ts` 进 `plot/dxf/`；`contract.ts` + `index.ts` + `plot/README.md` + `__tests__/contract.spec.ts` + `__tests__/boundary.spec.ts`；守卫规则 **1、3** | 已完成：134 单测全绿、快照零差异、契约 9 例 + 边界 4 例、e2e 12/12 |
-| **M0-b4 薄壳化** | 页面/画布/editor/validate/export 全部改走 `./plot` 入口；删旧深路径引用；守卫规则 **2**（只允许 `./plot`） | e2e 12 条全绿；`build-only` 通过 |
+| **M0-b4 薄壳化** ✅ 2026-11-23 · `7b8e867` | 页面/画布/editor/validate/export/grid/presets/测试全部改走 `./plot` 入口；删旧深路径引用；守卫规则 **2** | 已完成：135 单测、e2e 12/12、`build-only` 通过 |
 | **M1 触发式下沉** | `git mv src/tools/sheet_template/plot src/tools/shared/sheet`；改 import 前缀；把 §6 第 1/2/3 条守卫迁到 `shared/sheet/__tests__`；tool27 侧改为「禁止反向引用工具内部」 | 搬迁提交内快照零差异；允许外部工具 import `shared/sheet` |
 | **M2 消费方接入**（不在本计划实施） | ① tool28：`export.ts` 用 `plot` 的 `contentArea` + 双层变换替换 420mm 白条；② GIS：`compose()` + 分幅 | 见 §9 |
 
@@ -344,15 +354,15 @@ npm run build-only          # M0-b1 / M0-b4 / M1 边界
 
 ## 11. DoD
 
-- [ ] `plot/` 17 个生产文件**全部 ≤500 有效行**（目标 ≤450，无一个到 400 触发线），`ALLOW` 仍为空、无新增豁免；总行数 1,450–1,600，交付附实测表；
-- [ ] `plot/**` 对 `vue`、`@/`、工具内其他目录的 import 为 **0**；
-- [ ] 工具内其他目录对 `plot/**` 的深路径引用为 **0**（全部经 `./plot`）；
-- [ ] `plot/index.ts` 导出面与 §6.2 清单逐字一致；
-- [ ] `toSheetPage` 契约测试覆盖：结构、A3/A4/A3+1/2 三组向量、`contentArea` 三条不变量、深拷贝、可序列化、两次调用深相等；
-- [ ] 3 组单测快照（layout / presets / dxf）零差异，e2e 12 条断言不变；
-- [ ] 单测 121 → 约 140，e2e 12 条保持全绿；
-- [ ] `SheetCanvas.vue` / `useSheetEditor` / `validate/**` 不再直接引用 `model/layout`、`dxf/*`；
-- [ ] `plot/README.md` 写明「本目录可下沉；新增能力需第二个消费方证明」。
+- [x] `plot/` 17 个生产文件**全部 ≤500 有效行**（最大 253，无一个到 400 触发线），`ALLOW` 仍为空、无新增豁免；总有效行 **1,472**，实测表见 §13.3 / §13.6；
+- [x] `plot/**` 对 `vue`、`@/`、工具内其他目录的 import 为 **0**（`boundary.spec` 守卫）；
+- [x] 工具内其他目录对 `plot/**` 的深路径引用为 **0**（`architecture.spec` 守卫）；
+- [x] `plot/index.ts` 导出面与 §6.2 清单逐字一致（43 个名字，`boundary.spec` 锁定）；
+- [x] `toSheetPage` 契约测试覆盖：结构、A3/A4/A3+1/2 三组向量、`contentArea` 三条不变量、深拷贝、可序列化、同一 `bakedAt` 下深相等（9 例）；
+- [x] 3 组单测快照（layout / presets / dxf）零差异，e2e 12 条断言不变；
+- [x] 单测 121 → **135**，e2e 12 条保持全绿；
+- [x] `SheetCanvas.vue` / `useSheetEditor` / `validate/**` 不再直接引用 `model/layout`、`dxf/*`（全部经 `./plot`）；
+- [x] `plot/README.md` 写明「本目录可下沉；新增能力需第二个消费方证明」。
 
 ## 12. 待确认
 
@@ -430,3 +440,32 @@ b3 补齐 `dxf/`（201 行）+ `contract.ts` + `index.ts` 后，预计 **约 1,4
 | 无 `undefined` | 实体对象用 `compact()` 去键，保证 `JSON.stringify` 与深比较一致；`LayoutLine.dash` 等可选字段缺省时不落键 |
 | `bakedAt` 可注入 | 时间戳会破坏「两次调用深相等」，因此 `toSheetPage(template, { bakedAt })` 允许固定；默认仍取当前时间 |
 | `contentArea` 退化 | 图签铺满整框高度时退回整框（宁可保守，不产出 0 面积内容区） |
+
+### 13.6 b4（2026-11-23 · `7b8e867`）· 薄壳化
+
+| 项 | 结果 |
+|---|---|
+| 收敛范围 | `plot/` 之外 **48 个文件**（页面/画布/editor/grid/presets/validate/export/测试）统一 `from './plot'` |
+| 深路径清零 | `plot/layout`、`plot/types/*`、`plot/dxf/*`、`plot/paper`、`plot/text`、`plot/textStyles`、`plot/visibility`、`plot/contract` 全部只在注释里出现 |
+| 入口导出面 | 26 → **43 个名字 / 9 组**（按真实消费方补齐：模板模型类型 12、布局类型 6、纸面 8、文本 2、网格 2、可见性 2、装配 1、契约 4、DXF 6） |
+| 动态 import | `await import('../plot')`（原 `../plot/dxf/sheetDxf`） |
+| 新守卫 | `__tests__/architecture.spec.ts`：`plot/` 之外（含测试）只允许 `./plot`；顺手把 `dxf/**` 升为 `plot/dxf/**`、`model/**` 禁依赖集合加入 `plot` |
+| 门禁 | 135 单测全绿（121→135）、快照零差异、`maxLines` 全绿（`ALLOW` 空）、`vue-tsc` 通过、`oxlint`/`eslint` 0、`build-only` 通过（5.8s）、e2e 12/12（29.6s） |
+| `plot/` 规模 | **17 个生产文件 / 1,472 有效行 / 最大 253**（`layout/frame.ts`），`index.ts` 43 行 |
+
+**记录**：`sheetView.ts` 保留「导入 + 裸 re-export」的薄壳写法（`import { isGroupVisible } from './plot'; export { isGroupVisible }`），
+这样 UI 侧 import 路径完全不变；如需更严格，可在 M1 下沉时改成 `export ... from`。
+
+**预算偏差**：`contract.ts` 实测 97 行，超出原定 ≤90（+7）——多出的是 `compact()`（去 `undefined` 键）、
+`contentAreaOf` 的两条贴边分支与内联 options 类型；仍在 400 拆线以内，预算上调为 ≤110。
+
+### 13.7 M0 完成后的状态
+
+| 项 | 数值 |
+|---|---|
+| 内核文件 | 17 个生产文件 + 2 个测试（`contract.spec` 9 例、`boundary.spec` 4 例） |
+| 内核有效行 | 1,472（最大 253，无文件到 400 拆线） |
+| 导出面 | 43 个名字，守卫逐字锁定 |
+| 消费方接入 | 工具内 48 文件全部经入口；工具外仍为 0（守卫拦着） |
+| 单测 / e2e | 135 例 / 12 条 |
+| 待办 | M1 下沉（触发条件见 §7）、M2 消费方接入（tool28 出图 / GIS） |
