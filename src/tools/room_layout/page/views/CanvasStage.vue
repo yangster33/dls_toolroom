@@ -47,8 +47,15 @@ const {
 } = api.panels
 const { showFloorLegend } = api.floor
 const { cursorWorld } = api.keyboard
-const { onCanvasSelect, onToggleSelect, onAddSelect, onSelectBox, commitMoveMany, brushTarget } =
-  api.selection
+const {
+  onCanvasSelect,
+  onToggleSelect,
+  onAddSelect,
+  onSelectBox,
+  onSelectRow,
+  commitMoveMany,
+  brushTarget,
+} = api.selection
 const {
   commitOutline,
   commitVertex,
@@ -121,6 +128,7 @@ const { deleteSelection } = api.items
         @toggle-select="onToggleSelect"
         @add-select="onAddSelect"
         @select-box="onSelectBox"
+        @select-row="onSelectRow"
         @commit-move-many="commitMoveMany"
         @brush-target="brushTarget"
         @commit-outline="commitOutline"

@@ -165,6 +165,31 @@
   outline: 1px solid var(--color-primary);
 }
 
+.cabinet-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.cabinet-group-head {
+  align-self: stretch;
+  padding: 0.08rem 0.2rem;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  text-align: left;
+  color: var(--color-base-content);
+  background: transparent;
+  border: 1px dashed var(--color-base-300);
+  border-radius: 0.2rem;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.cabinet-group-head:hover {
+  border-color: var(--color-primary);
+  opacity: 1;
+}
+
 .cabinet-row-name {
   line-height: 1.3;
 }

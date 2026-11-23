@@ -245,6 +245,29 @@ export function useLayoutSelection(session: LayoutSession) {
     if (ids.length) notify(`框选 ${ids.length} 项`)
   }
 
+  /**
+   * 整排选中：入参可以是**机柜**（展开它所在行带）或**行带**（直接展开该排）。
+   *
+   * 点中的那台作为主选中；其它图元退化成单选，避免双击手感丢失。
+   */
+  function onSelectRow(id: string): void {
+    const cabinet = scene.value.equipment.find(
+      (equipment) => equipment.id === id && equipment.kind === 'cabinet',
+    )
+    const rowId = cabinet?.rowId ?? (scene.value.rows.some((row) => row.id === id) ? id : undefined)
+    if (!rowId) {
+      selection.value = id
+      return
+    }
+    const ids = scene.value.equipment
+      .filter((equipment) => equipment.kind === 'cabinet' && equipment.rowId === rowId)
+      .map((equipment) => equipment.id)
+    if (ids.length === 0) return
+    const primary = cabinet?.id ?? ids[ids.length - 1]!
+    selectionIds.value = [...ids.filter((equipmentId) => equipmentId !== primary), primary]
+    if (ids.length > 1) notify(`整排选中 ${ids.length} 台机柜`)
+  }
+
   function clearSelection(): void {
     selectionIds.value = []
   }
@@ -397,6 +420,7 @@ export function useLayoutSelection(session: LayoutSession) {
     onToggleSelect,
     onAddSelect,
     onSelectBox,
+    onSelectRow,
     clearSelection,
     remapSelection,
     commitMoveMany,

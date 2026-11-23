@@ -90,3 +90,22 @@ export function rowDepthOf(item: Pick<RowItem, 'depth'>, fallback: number): numb
   if (typeof own === 'number' && Number.isFinite(own) && own >= 100) return Math.round(own)
   return Math.max(100, Math.round(fallback))
 }
+
+/** 判定「朝向与行带平行」的容差（度）：正面本来应垂直于行进方向。 */
+const FACING_ROW_TOLERANCE = 22.5
+
+/**
+ * 朝向是否与行带方向平行。
+ *
+ * 机柜正面应垂直于行带走向（一排柜一起朝冷通道）；平行说明朝向填错了，
+ * 只用于 UI 提示，不改数据、不改几何。
+ */
+export function facingParallelToRow(facingAngle: number, rowAngle: number): boolean {
+  const diff = Math.abs((((facingAngle - rowAngle) % 180) + 180) % 180)
+  return diff < FACING_ROW_TOLERANCE || diff > 180 - FACING_ROW_TOLERANCE
+}
+
+/** U 高夹取（面板输入用）。 */
+export function clampUHeight(value: unknown): number {
+  return clampU(value)
+}

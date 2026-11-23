@@ -473,6 +473,15 @@ export function useCanvasPointer(d: Record<string, any>) {
       closeAcPipe()
       return
     }
+    if (props.tool === 'select' && props.stage !== 'room') {
+      // 双击机柜 = 整排选中；父组件负责判断是不是机柜、有没有行带。
+      // 只在非房间阶段生效，避免抢走房间阶段「双击边插顶点」的既有手感。
+      const id = (event.target as Element | null)?.closest?.('[data-id]')?.getAttribute('data-id')
+      if (id) {
+        emit('select-row', id)
+        return
+      }
+    }
     if (props.tool !== 'select' || props.stage !== 'room') return
     const world = worldFromEvent(event)
     const vertex = nearestVertex(world)

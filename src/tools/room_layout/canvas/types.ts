@@ -40,6 +40,8 @@ export interface RoomCanvasEmits {
   'add-select': [id: string]
   /** 框选：世界坐标矩形 */
   'select-box': [rect: Rect]
+  /** 双击机柜：整排选中（父组件展开成同排的机柜集合） */
+  'select-row': [id: string]
   /** 多选拖动松手：整组位移 */
   'commit-move-many': [ids: string[], dx: number, dy: number]
   /** 格式刷：点中的目标 */
