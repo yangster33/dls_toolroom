@@ -487,8 +487,9 @@ interface UiState {
 
 ### 第 4 步 · 机柜
 
-> 方案：[`2026-11-23-tool28-step4-cabinets-plan.md`](./2026-11-23-tool28-step4-cabinets-plan.md)（**已拍板 2026-11-23**，默认口径）。
-> 与本节提纲的差异：该方案补了「顺序账」（`STAGE_ORDER` 仍是旧序）与「完成判据 / 步骤卡」的落法。
+> 方案：[`2026-11-23-tool28-step4-cabinets-plan.md`](./2026-11-23-tool28-step4-cabinets-plan.md)（**已实施 2026-11-23**，P0–P5）。
+> 实施汇总：[`../docs/2026-11-23-room-layout-cabinet-step.md`](../docs/2026-11-23-room-layout-cabinet-step.md)。
+> 与本节提纲的差异：顺序账、完成判据、步骤卡、属性与归属推导都已落地，细节以实施记录为准。
 
 **目标**：在配套之后布置机柜；机柜列只作为本步的辅助对象。
 
@@ -835,12 +836,13 @@ interface UiState {
 | 7 | 连接拓扑 + 路由 + 长度 | L | 四类连接自动生成 |
 | 8 | 标注三类 + 导出 | M | 名称/类型、线缆长度、距离 |
 
-> 状态（2026-11-23 按代码核对）：第 0、1、2、3 步已完成（第 3 步配套设备含家族/挂墙/端子/空调铜管，
-> 正式入口 `unlockedStep = 3`）；**第 4~8 步未完成**，其中第 6、8 步完全未开工。
+> 状态（2026-11-24 按代码核对）：第 0、1、2、3、**4** 步已完成（第 4 步机柜含步骤卡、完成判据、
+> 属性与列头柜归属；正式入口 `unlockedStep = 4`）；**第 5~8 步未完成**，其中第 6、8 步完全未开工。
 > 第 1 步见 [`2026-11-14-tool28-step1-room-plan.md`](./2026-11-14-tool28-step1-room-plan.md)，
 > 第 2 步见 [`2026-11-18-tool28-step2-raised-floor-plan.md`](./2026-11-18-tool28-step2-raised-floor-plan.md)，
 > 第 3 步见 [`2026-11-18-tool28-step3-support-plan.md`](./2026-11-18-tool28-step3-support-plan.md)，
-> 第 4 步见 [`2026-11-23-tool28-step4-cabinets-plan.md`](./2026-11-23-tool28-step4-cabinets-plan.md)（已拍板；**P0 顺序账已修**，2026-11-23）。
+> 第 4 步见 [`2026-11-23-tool28-step4-cabinets-plan.md`](./2026-11-23-tool28-step4-cabinets-plan.md)
+> （汇总：[完成记录](../docs/2026-11-23-room-layout-cabinet-step.md)）。
 > 第 5~8 步还没有独立方案文档，现状与缺口核对见 §9.9。
 
 每步固定动作：
@@ -1007,7 +1009,7 @@ interface UiState {
 
 | 步骤 | 数据模型 | 引擎 | 工具 | 页面 | 完成判据 | 结论 |
 |---|---|---|---|---|---|---|
-| **4 机柜** | `RowItem` / `EquipmentItem` 有；**无机柜属性**（`types.ts:140` 写明 `props` 「机柜不使用」）、行带无排深 | `rows.ts` 278 + `cabinets.ts` 259，斜向行带、目标柜数、配套当障碍均已就绪 | `place-row` / `place-cabinet` 已注册 | **无步骤卡**；`ActionPanel` 按引擎 stage 分支，`rows` 工具在第 4 步不可达（`ActionPanel.vue:125-142`） | **无**（`steps.ts:104-112`） | 引擎 ≈ 七成，缺步骤外壳 + 属性；顺序账 **P0 已修**（2026-11-23）→ 方案：[第 4 步方案](2026-11-23-tool28-step4-cabinets-plan.md) |
+| **4 机柜** | `CabinetProps`（柜型/U 高/朝向/列头柜）、`RowItem.depth` 已落；`props` 保留功率/发热/重量 | 行带/机柜引擎 + 归属推导 `cabinetBinding` | `place-row` / `place-cabinet` + 整排选中（双击机柜 / 点行带） | **`CabinetPanel`**（目标、报名、清单、属性、自检、跳过） | `finishCabinetStep` 六条 | ✅ **已完成（2026-11-23，P0–P5）**：方案 [第 4 步方案](2026-11-23-tool28-step4-cabinets-plan.md)，汇总 [完成记录](../docs/2026-11-23-room-layout-cabinet-step.md) |
 | **5 走线架** | `TrayItem` 只有 `points/width/role(main\|branch)/rowId/levelId`；**无** `tier/medium/elevation/riser/fiber-trough/supportSpacing/fillRatio/groundBar`（`types.ts:165-175`） | `trays.ts` 51 + `router.ts` 480：主干/分支自动路由可用 | `draw-tray` 已注册 | 无步骤卡；`LinearPanel` 只能改宽度 | **无** | 单层主干/分支能画能自动布，分层、尾纤槽、竖井、标高、接地铜排全未做；**无方案文档** |
 | **6 其他配套** | **无** `FixtureItem`（照明/消防/环境/安防/杂物连字段都没有） | 无 | `steps.ts:127-130`：`stages: []`、`tools: ['select','pan']`、`ready: false` | 无 | **无** | **完全未开工**；**无方案文档**；消防管线决议（§10）也还悬着 |
 | **7 线缆** | 只有第 3 步预留的 `Terminal`（`types.ts:50-76`）；**无** `ConnectionItem` / `doc.connections` | `cables.ts` 260 仍是「机柜 → 分支 → 主干 → 馈线窗」旧拓扑，且 `feeder` 恒为 `null`（`cables.ts:187`） | 无（线缆自动生成，无绘制工具） | 无步骤卡；只有 `CanvasStage` 的线缆开关 | **无** | 设备到设备拓扑**未做**，且数据模型尚未预留；**无方案文档** |
@@ -1021,26 +1023,47 @@ interface UiState {
    `mergeScenes()` 的 `through` 判定也按旧序读（`engine/view.ts:48-52`）。
    现在顺序已对齐、`through` 改存 stage key 并升 `ui.v3`，守卫见 `__tests__/stageOrder.spec.ts`，
    记录见 [P0 实施记录](../docs/2026-11-23-room-layout-stage-order.md)。**后续步骤不必再背着这笔账开工。**
-2. **解锁是常量**：`unlockedStep = 3`（`page/session.ts:55`）；§8.2 第 3 条承诺的「可递增 UI 状态」未兑现，
-   所以每放一步都要改代码 + 改 e2e 断言（`e2e/room-layout.spec.ts:11` 锁的是 3 个 `.step-item`）。
-3. **只有 3 步有完成判据**：`finish.ts` 里只有 `finishRoomStep` / `finishFloorStep` / `finishSupportStep`；
-   第 4~8 步的 `finish` 全为 `undefined`，`StepFinishPanel` 与「本步自检」对它们无从显示。
-4. **步骤卡只有 3 张**：`page/steps/` 只有 `room/ floor/ support/`，`page/views/` 只有 `LevelPanel` /
-   `FloorPanel` / `SupportPanel` 三张卡；第 4 步起没有「本步读什么/改什么/怎么算完成」的落点。
+2. **解锁是常量**：`unlockedStep = 4`（第 1~4 步）；每放一步仍要改常量 + 改 e2e 断言
+   （`e2e/room-layout.spec.ts` 现在锁 4 个 `.step-item`）。§8.2 第 3 条承诺的「可递增 UI 状态」仍未兑现——
+   等第 5~8 步都有 `finish` 再做点击式解锁才有意义。
+3. **四步有完成判据**：`finishRoomStep` / `finishFloorStep` / `finishSupportStep` / `finishCabinetStep`；
+   第 5~8 步的 `finish` 仍是 `undefined`。
+4. **步骤卡四张**：`LevelPanel` / `FloorPanel` / `SupportPanel` / `CabinetPanel`；第 5 步起还没有落点。
 
 #### 9.9.2 文档缺口与建议顺序
 
 | 步骤 | 方案文档 | 开工前必须先定的 |
 |---|---|---|
-| 4 机柜 | ✅ 已拍板（2026-11-23，默认口径）：[第 4 步方案](2026-11-23-tool28-step4-cabinets-plan.md) | 已定，无待定项（10 条决议见该文 §8） |
+| 4 机柜 | ✅ 已实施（2026-11-23，P0–P5）：[第 4 步方案](2026-11-23-tool28-step4-cabinets-plan.md) | 已定并落地，无待定项 |
 | 5 走线架 | ❌ 缺 | `TrayItem` 新字段的归一化与旧文档默认值；`kind` 是否复用 `role`；起算标高是否统一读 `floor.height` |
 | 6 其他配套 | ❌ 缺 | 分组清单是否照 §3 第 6 步；消防管线是否本期做；`FixtureItem` 的 `mount/height` 默认表 |
 | 7 线缆 | ❌ 缺 | `ConnectionItem` 形状与 `Terminal` 对接；长度口径是否按「走线架路径 + 垂直段 + 余量」重算 |
 | 8 标注 | ❌ 缺 | 三类标注的分组键；是否本期接 tool27 图框（[图纸页契约计划](2026-11-23-sheet-page-contract-plan.md) §8 M2） |
 
-建议顺序：**4 → 7 → 5 → 6 → 8**。理由：4 的引擎已七成，先落步骤外壳能立刻把「机柜可编辑」打通；
-7 必须先定数据模型（`ConnectionItem`），而定得越晚，第 4/5 步的属性越容易白留；5 动 `TrayItem` 字段会牵扯
-引擎、导出与画布三层，放中间；6/8 是从零起，且 8 的图签依赖 tool27 的 `plot` 契约（M2 未启动）。
+建议顺序：**5 → 7 → 6 → 8**（第 4 步已于 2026-11-23 完成）。理由：`unlockedStep` 是单指针，
+只能按步骤轨顺序落，所以**第 5 步必须先上屏**；而第 5 步新加的 `TrayItem.tier/medium/elevation`
+会直接决定第 7 步的路由与长度口径，所以 7 紧跟 5 最省返工；6/8 从零起，且 8 的图签依赖 tool27 的
+`plot` 契约（M2 未启动）。
+
+### 9.10 第 4 步 · 机柜（2026-11-23 完成，P0–P5）
+
+> 汇总记录：[`../docs/2026-11-23-room-layout-cabinet-step.md`](../docs/2026-11-23-room-layout-cabinet-step.md)；
+> 方案：[`2026-11-23-tool28-step4-cabinets-plan.md`](./2026-11-23-tool28-step4-cabinets-plan.md)。
+
+按六个批次（P0–P5）落地，每批代码一条提交 + 文档一条提交：
+
+| 批次 | 落地内容 | 提交 |
+|---|---|---|
+| P0 | `STAGE_ORDER` 对齐 `compute()`；`through` 改存 stage key 并升 `ui.v3`（v2 数字按超集口径迁移）；顺序源码守卫 | `cc6d64e` |
+| P1 | `CabinetProps`（柜型/U 高/朝向/列头柜）与 `RowItem.depth`；读时补默认、归一化只写显式字段；自动机柜取行带排深 | `2073508` |
+| P2 | `finishCabinetStep` 六条判据（无机柜/目标未达/行带越界/行带失效/列头柜未绑定/机柜重叠） | `0ab9db8` |
+| P3 | `useCabinetStep` + `CabinetPanel`；`ActionPanel` 按步骤分支并合并行带与机柜；`STEP_UNLOCKED = 4`；目标参数搬进本步卡；修 `stage` 初值 bug | `1a705cc` |
+| P4 | `model/cabinetBinding.ts` 三级归属推导 + 批量回填；属性编辑；整排选中（双击机柜 / 点行带）；清单按行带分组 | `2d2963e` |
+| P5 | e2e 补「改柜型 + 整排选中」；五份批次记录 + 总记录；本文回填 | 本次 |
+
+**行为变化**：第 3 步「生成下一步」改为「生成机柜」；第 2 步改为「生成配套」；第 3 步生成后不再带出机柜；
+`unlockedStep` 3 → 4。**遗留**：推挤/通道带/编号模板（需一等通道对象）、`servedRowIds` 仍需人工、
+批量改柜型、清单虚拟滚动、第 5 步解锁与方案文档。
 
 
 ---
@@ -1070,4 +1093,7 @@ interface UiState {
 
 ## 11. 一句话
 
-**框架不用推倒，但步骤要重排、数据要加层、前端要加门禁。截至 2026-11-23：第 0~3 步（脚手架、基础、静电地板、配套）已落地并进入正式入口，第 4 步「机柜」引擎已七成、缺步骤外壳（方案已拍板、P0 可开工），第 5、7 步部分数据/引擎在但缺口明确，第 6、8 步完全未开工；另有一笔顺序账（`STAGE_ORDER` / `through` 仍是旧序）必须在第 4 步开工前结清。**
+**框架不用推倒，但步骤要重排、数据要加层、前端要加门禁。截至 2026-11-24：第 0~4 步（脚手架、基础、静电地板、
+配套、机柜）已完成并进入正式入口（`unlockedStep = 4`），第 4 步含步骤卡/完成判据/属性/列头柜归属；
+第 5 步（走线架）部分数据与引擎在但缺口明确，第 6、8 步完全未开工，第 7 步缺 `ConnectionItem` 数据模型；
+顺序账已结清，后续步骤不再背着它开工。**

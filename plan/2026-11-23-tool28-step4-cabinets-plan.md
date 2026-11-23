@@ -1,7 +1,7 @@
 # 2026-11-23 · 工具 28 · 第 4 步「机柜」实施方案
 
-> 状态：**已拍板（2026-11-23，全部按默认口径）**；**P0 顺序对齐、P1 数据模型、P2 完成判据、P3 步骤外壳、
-> P4 属性与批量已落地（2026-11-23）**，只剩 P5 测试与回填收尾
+> 状态：**已拍板（2026-11-23，全部按默认口径）**；**P0–P5 全部落地（2026-11-23）**，
+> 汇总记录见 [第 4 步完成记录](../docs/2026-11-23-room-layout-cabinet-step.md)
 > 分支：`feat/tool28-interactive`
 > 上游：[八步渐进式计划](2026-11-14-tool28-seven-step-progressive-plan.md) §3 第 4 步、§6 实施顺序
 > 前置：第 1~3 步已落地（`unlockedStep = 3`，见 `page/session.ts:55`）
@@ -261,7 +261,7 @@ const unlockedStep = ref(STEP_UNLOCKED)
 | **P2 完成判据** ✅ 2026-11-23 | `finishCabinetStep` + `cabinetStep.spec.ts`（6 条判据逐条正反例） | ✅ 已达成：单测覆盖 §3.3 全表，共 9 例（含「无 scene」「接线」两侧）。实施口径三处修订见 [P2 记录](../docs/2026-11-23-room-layout-cabinet-finish.md) |
 | **P3 步骤外壳** ✅ 2026-11-23 | `useCabinetStep` + `CabinetPanel` + `ActionPanel` 合并 + `unlockedStep=4` + 目标参数搬家 + e2e 数量断言（顺带修正该用例标题的笔误：它写「第 1、2 步」却断言 3 个） | ✅ 已达成：正式入口可见第 4 步，能「自动布列 → 放机柜 → 看到自检」；e2e 5 条（含新增第 4 步用例）。实施记录：[P3 记录](../docs/2026-11-23-room-layout-cabinet-step-shell.md) |
 | **P4 属性与批量** ✅ 2026-11-23 | 机柜属性面板（柜型/U 高/朝向/列头柜）、列头柜归属推导、整排选中、清单按行带聚合 | ✅ 已达成：属性改动同步进 `doc` 与 `scene`、一次一条撤销；归属三级推导 + 批量回填；整排选中走「双击机柜 / 点行带」。记录：[P4 记录](../docs/2026-11-23-room-layout-cabinet-p4.md) |
-| **P5 测试与回填** | e2e 第 4 步用例、文档回填、`docs/2026-11-2x-room-layout-cabinet-step.md` | 门禁全绿 + 实施记录成文 |
+| **P5 测试与回填** ✅ 2026-11-23 | e2e 第 4 步用例、文档回填、`docs/2026-11-23-room-layout-cabinet-step.md` | ✅ 已达成：e2e 补到「改柜型 + 整排选中」，五份批次记录 + 一份总记录成文，主干计划 §9.10 回填 |
 
 每批固定门禁：
 
