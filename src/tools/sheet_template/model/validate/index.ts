@@ -3,7 +3,7 @@
  *
  * 结构校验（字段类型、必填、多余字段）由 JSON Schema 负责，这里只查“数值是否合理”。
  */
-import type { SheetTemplate, ValidationIssue } from '../types/model'
+import type { SheetTemplate, ValidationIssue } from '../../plot/types/model'
 import { collectCellIssues } from './cells'
 import { collectGridIssues } from './grid'
 

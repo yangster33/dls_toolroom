@@ -4,7 +4,7 @@
  * 只处理单元格本身；行列结构命令留在 `useSheetGrid`。
  */
 import type { Ref } from 'vue'
-import type { GridCell, SheetDocument, TitleBlockCell, TitleBlockGrid } from '../model/types/model'
+import type { GridCell, SheetDocument, TitleBlockCell, TitleBlockGrid } from '../plot/types/model'
 import { syncCellsFromGrid } from '../model/grid'
 import { createGridCell, findFreeSlot, isSlotOccupied } from './gridFactory'
 

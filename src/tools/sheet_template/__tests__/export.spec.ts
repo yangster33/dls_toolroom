@@ -4,14 +4,14 @@
 import { describe, expect, it } from 'vitest'
 import { ref } from 'vue'
 import { createDefaultDocument, createTemplate } from '../model/presets'
-import type { SheetDocument, SheetTemplate } from '../model/types/model'
+import type { SheetDocument, SheetTemplate } from '../plot/types/model'
 import { createDefaultViewState } from '../sheetView'
 import { batchFileName, sheetFileStem } from '../export/sheetDownload'
 import { formatSchemaErrors, getDocumentValidator } from '../export/sheetSchemaValidator'
 import { useSheetImport } from '../export/useSheetImport'
 import { useSheetExportBatch } from '../export/useSheetExportBatch'
 import { aciColor, dxfTextHeight, frameLayerFor } from '../dxf/dxfStyle'
-import type { LayoutText } from '../model/types/layout'
+import type { LayoutText } from '../plot/types/layout'
 
 function layoutText(overrides: Partial<LayoutText> = {}): LayoutText {
   return {

@@ -1,7 +1,7 @@
 /**
  * 文档序列化辅助：稳定字符串（用于预设比对）与深拷贝。
  */
-import type { SheetTemplate } from './types/model'
+import type { SheetTemplate } from '../plot/types/model'
 
 /** 键排序后的 JSON 字符串：用于比较两份模板结构是否一致，不受键顺序影响。 */
 export function stableStringify(value: unknown): string {

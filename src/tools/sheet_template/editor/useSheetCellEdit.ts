@@ -11,8 +11,8 @@ import type {
   TextAlign,
   TextVAlign,
   TitleBlockCell,
-} from '../model/types/model'
-import { snapToSeries } from '../model/paper'
+} from '../plot/types/model'
+import { snapToSeries } from '../plot/paper'
 import { syncCellsFromGrid } from '../model/grid'
 import { cellPresetText, cellText, resetCellText, setCellText } from '../sheetCellContent'
 

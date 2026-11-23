@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { createDefaultDocument, createTemplate, matchTemplateKind } from '../model/presets'
-import type { Orientation, PaperSize, SheetTemplate } from '../model/types/model'
+import type { Orientation, PaperSize, SheetTemplate } from '../plot/types/model'
 import type { TemplatePresetKind } from '../model/presets'
 
 interface PresetCase {

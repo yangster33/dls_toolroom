@@ -2,7 +2,7 @@
  * GB 图签 · 名称及代号区（右侧）。
  * 纯数据，坐标单位 mm；改默认值只影响 createTemplate('gb')。
  */
-import type { TitleBlockCell } from '../../types/model'
+import type { TitleBlockCell } from '../../../plot/types/model'
 
 export function gbNameAreaCells(): TitleBlockCell[] {
   return [

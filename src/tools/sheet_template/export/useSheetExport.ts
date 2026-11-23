@@ -9,7 +9,7 @@
  */
 import { ref, type Ref } from 'vue'
 import { syncCellsFromGrid } from '../model/grid'
-import type { SheetDocument, SheetTemplate } from '../model/types/model'
+import type { SheetDocument, SheetTemplate } from '../plot/types/model'
 import type { ViewState } from '../sheetView'
 import { downloadJson, downloadText, sheetFileStem } from './sheetDownload'
 import { useSheetImport } from './useSheetImport'

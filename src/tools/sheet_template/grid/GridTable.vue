@@ -89,8 +89,8 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import type { GridCell, SheetTemplate } from '../model/types/model'
-import { resolveCellTypography } from '../model/layout/cellTypography'
+import type { GridCell, SheetTemplate } from '../plot/types/model'
+import { resolveCellTypography } from '../plot/layout/cellTypography'
 import { columnName } from '../sheetGridLabels'
 import { useSheetGridContext } from './gridContext'
 import { useGridResize } from './composables/useGridResize'

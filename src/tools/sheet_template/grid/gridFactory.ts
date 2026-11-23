@@ -3,7 +3,7 @@
  *
  * 纯函数；新格 id 带时间戳与随机后缀，避免同毫秒连点撞号。
  */
-import type { GridCell, TitleBlockGrid } from '../model/types/model'
+import type { GridCell, TitleBlockGrid } from '../plot/types/model'
 
 function newGridCellId(): string {
   return `cell-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`

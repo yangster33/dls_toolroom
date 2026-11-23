@@ -5,8 +5,8 @@
  */
 import { computed, reactive, ref, type Ref } from 'vue'
 import { cloneTemplate } from '../model/serialize'
-import { defaultMargins, isLandscapeOnlyPaper, paperDimensions } from '../model/paper'
-import type { SheetDocument, SheetTemplate } from '../model/types/model'
+import { defaultMargins, isLandscapeOnlyPaper, paperDimensions } from '../plot/paper'
+import type { SheetDocument, SheetTemplate } from '../plot/types/model'
 import type { ViewState } from '../sheetView'
 import { downloadBlob } from '@/utils/download'
 import { batchFileName, type BatchOrientation, type BatchPaperSize } from './sheetDownload'

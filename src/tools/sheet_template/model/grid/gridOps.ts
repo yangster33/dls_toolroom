@@ -3,7 +3,7 @@
  *
  * 纯函数，不依赖 vue；插入行列时单元格会自动展宽或拆开。
  */
-import type { GridCell, TitleBlockGrid } from '../types/model'
+import type { GridCell, TitleBlockGrid } from '../../plot/types/model'
 import { trackId } from './gridModel'
 
 export function insertGridRow(grid: TitleBlockGrid, index: number, size = 8): void {

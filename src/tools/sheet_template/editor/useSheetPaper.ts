@@ -13,7 +13,7 @@ import {
   paperDimensions,
   recommendedFontSizes,
   snapToSeries,
-} from '../model/paper'
+} from '../plot/paper'
 import { normalizeGrid, resolveTitleBlockCells } from '../model/grid'
 import type {
   Margins,
@@ -21,7 +21,7 @@ import type {
   PaperSize,
   SheetDocument,
   SheetTemplate,
-} from '../model/types/model'
+} from '../plot/types/model'
 import type { TemplatePresetKind } from '../model/presets'
 import { fontPresets } from '../sheetTemplateUi'
 

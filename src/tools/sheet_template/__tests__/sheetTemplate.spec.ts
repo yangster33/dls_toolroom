@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { buildSheetLayout } from '../model/layout'
+import { buildSheetLayout } from '../plot/layout'
 import { createDefaultDocument, createTemplate, matchTemplateKind } from '../model/presets'
-import { defaultMargins, paperDimensions, recommendedFontSizes, snapToSeries } from '../model/paper'
+import { defaultMargins, paperDimensions, recommendedFontSizes, snapToSeries } from '../plot/paper'
 import {
   deleteGridRow,
   gridFromAbsolute,
@@ -13,7 +13,7 @@ import {
   resolveTitleBlockCells,
   splitGridCell,
 } from '../model/grid'
-import { measureTextWidth } from '../model/text'
+import { measureTextWidth } from '../plot/text'
 import { validateTemplate } from '../model/validate'
 import {
   createDefaultViewState,

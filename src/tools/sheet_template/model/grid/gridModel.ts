@@ -9,7 +9,7 @@ import type {
   SheetTemplate,
   TitleBlockCell,
   TitleBlockGrid,
-} from '../types/model'
+} from '../../plot/types/model'
 
 export function trackId(prefix: string, index: number): string {
   return `${prefix}-${index}-${Date.now().toString(36)}`

@@ -2,8 +2,8 @@
  * 文字样式默认值与按幅面推导的样式表。
  * 图签单元格、分区编号、DXF 字高都从这里取值，避免多处硬编码。
  */
-import type { PaperSize, TextStyle } from '../types/model'
-import { recommendedFontSizes } from '../paper'
+import type { PaperSize, TextStyle } from './types/model'
+import { recommendedFontSizes } from './paper'
 
 export const DEFAULT_TEXT_STYLES: Record<string, TextStyle> = {
   title: { fontSize: 7, lineHeight: 1.2, bold: true, widthFactor: 1 },

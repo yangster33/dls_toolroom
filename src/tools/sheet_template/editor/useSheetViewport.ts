@@ -4,7 +4,7 @@
  * 唯一持有 DOM 引用的编辑器模块；画布的滚轮/平移手势由页面 composable 处理。
  */
 import { computed, nextTick, ref, type Ref } from 'vue'
-import type { SheetDocument } from '../model/types/model'
+import type { SheetDocument } from '../plot/types/model'
 
 export function useSheetViewport(options: { doc: Ref<SheetDocument> }) {
   const { doc } = options

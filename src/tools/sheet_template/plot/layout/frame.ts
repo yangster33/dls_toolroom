@@ -5,7 +5,7 @@
  */
 import type { LayoutLine, LayoutRect, LayoutShape, LayoutText } from '../types/layout'
 import type { Orientation, PaperSize, SheetTemplate } from '../types/model'
-import { DEFAULT_TEXT_STYLES } from '../presets/textStyles'
+import { DEFAULT_TEXT_STYLES } from '../textStyles'
 import { rectBorderLines } from './entities'
 
 function zoneCount(size: PaperSize, orientation: Orientation): { cols: number; rows: number } {
