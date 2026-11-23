@@ -1,7 +1,7 @@
 # 2026-11-23 · 工具 28 · 第 4 步「机柜」实施方案
 
-> 状态：**已拍板（2026-11-23，全部按默认口径）**；**P0 顺序对齐、P1 数据模型、P2 完成判据、P3 步骤外壳已落地
-> （2026-11-23）**，下一批从 P4 属性与批量开始
+> 状态：**已拍板（2026-11-23，全部按默认口径）**；**P0 顺序对齐、P1 数据模型、P2 完成判据、P3 步骤外壳、
+> P4 属性与批量已落地（2026-11-23）**，只剩 P5 测试与回填收尾
 > 分支：`feat/tool28-interactive`
 > 上游：[八步渐进式计划](2026-11-14-tool28-seven-step-progressive-plan.md) §3 第 4 步、§6 实施顺序
 > 前置：第 1~3 步已落地（`unlockedStep = 3`，见 `page/session.ts:55`）
@@ -238,9 +238,9 @@ const unlockedStep = ref(STEP_UNLOCKED)
 | 手工行带 | `place-row` 落点吸附网格/墙；新增行带属性「排深」（`RowItem.depth`），改排深后槽位重算 |
 | 放机柜 | `place-cabinet` 吸附最近行带槽位（`engine/cabinets.ts:30-44`），槽位被占 → 提示并拒绝 |
 | 拖机柜 | 拖动即固定（沿用现有「手工项锁定」语义）；跨行带拖动按最近槽位重新归属 |
-| 整排选中 | 选中一个机柜后 `Alt+单击` 行带内其它柜 = 整排并入多选（复用 `selectionIds`，不改画布命中）；**已拍板本期做，进 P4**（§8 #10） |
+| 整排选中 | 选中一个机柜后 `Alt+单击` 行带内其它柜 = 整排并入多选（复用 `selectionIds`，不改画布命中）；**已拍板本期做，进 P4**（§8 #10）。**实施修订**：`Alt` 已被「临时关吸附」占用，改为「画布双击机柜」+「卡片点行带」两个入口 |
 | 属性 | 柜型/U 高/朝向下拉 + 所属列头柜下拉（候选 = 第 3 步 `column-head` 机柜） |
-| 列头柜归属 | 三级优先（§8 #8）：手工 `servedByColumnHeadId` → 列头柜 `servedRowIds` 命中机柜所在行带 → 几何最近兜底 |
+| 列头柜归属 | 三级优先（§8 #8）：手工 `servedByColumnHeadId` → 列头柜 `servedRowIds` 命中机柜所在行带 → 几何最近兜底。**实施口径**：只补文档里的手工柜（自动柜需先「固化本步」），已有手工归属不覆盖 |
 | 跳过 | 卡内勾选「本机房无机柜」→「目标未达」降为 info，不再报「还没有机柜」 |
 
 ### 3.7 校核
@@ -260,7 +260,7 @@ const unlockedStep = ref(STEP_UNLOCKED)
 | **P1 数据模型** ✅ 2026-11-23 | `CabinetProps`、`RowItem.depth`、`cabinetSpec.ts` 读时默认、`rows.ts`/`cabinets.ts` 读排深 | ✅ 已达成：旧文档不报错、`schema` 仍 3；`rowDepth.spec.ts` 9 例。切分口径按实施修订（功率/发热/重量留 `props`），见 [P1 记录](../docs/2026-11-23-room-layout-cabinet-model.md) |
 | **P2 完成判据** ✅ 2026-11-23 | `finishCabinetStep` + `cabinetStep.spec.ts`（6 条判据逐条正反例） | ✅ 已达成：单测覆盖 §3.3 全表，共 9 例（含「无 scene」「接线」两侧）。实施口径三处修订见 [P2 记录](../docs/2026-11-23-room-layout-cabinet-finish.md) |
 | **P3 步骤外壳** ✅ 2026-11-23 | `useCabinetStep` + `CabinetPanel` + `ActionPanel` 合并 + `unlockedStep=4` + 目标参数搬家 + e2e 数量断言（顺带修正该用例标题的笔误：它写「第 1、2 步」却断言 3 个） | ✅ 已达成：正式入口可见第 4 步，能「自动布列 → 放机柜 → 看到自检」；e2e 5 条（含新增第 4 步用例）。实施记录：[P3 记录](../docs/2026-11-23-room-layout-cabinet-step-shell.md) |
-| **P4 属性与批量** | 机柜属性面板（柜型/U 高/朝向/列头柜）、列头柜归属推导、整排选中、清单按行带聚合 | 属性改动同步进 `doc` 与 `scene`；撤销一次一条 |
+| **P4 属性与批量** ✅ 2026-11-23 | 机柜属性面板（柜型/U 高/朝向/列头柜）、列头柜归属推导、整排选中、清单按行带聚合 | ✅ 已达成：属性改动同步进 `doc` 与 `scene`、一次一条撤销；归属三级推导 + 批量回填；整排选中走「双击机柜 / 点行带」。记录：[P4 记录](../docs/2026-11-23-room-layout-cabinet-p4.md) |
 | **P5 测试与回填** | e2e 第 4 步用例、文档回填、`docs/2026-11-2x-room-layout-cabinet-step.md` | 门禁全绿 + 实施记录成文 |
 
 每批固定门禁：
@@ -288,6 +288,8 @@ npx vitest run src/tools/room_layout/__tests__/maxLines.spec.ts
 | `__tests__/stageOrder.spec.ts`（新） | 16 | `STAGE_ORDER` 与 `compute()` 顺序一致；`through` 换算互逆；`NEXT_STAGE` 链完整且不出现「机柜列」；`ui.v2 → v3` 迁移映射；v3 落盘/坏 JSON 回落/v3 优先 |
 | `__tests__/cabinetStep.spec.ts`（新） | 9 | 无机柜 warning、目标未达 warning、行带越界 blocker、`rowId` 失效 blocker、列头柜未绑定 warning（正反两侧）、机柜重叠 blocker、无 scene 模式、`stepSpec` 接线 |
 | `__tests__/rowDepth.spec.ts`（新） | 9 | `RowItem.depth` 覆盖全局柜深（槽位高变、槽位数与柜宽不变）、自动柜同深、非法值丢弃、`cabinetSpecOf` 默认与角度推导、`cabinetProps` 归一化与 scene 透传 |
+| `__tests__/cabinetBinding.spec.ts`（新） | 8 | 归属三级优先、手工失效回落、几何兜底、`columnHeadsOf` 只挑列头柜家族、批量回填只补空、无列头柜不动 |
+| `__tests__/dom/cabinetPanel.spec.ts`（新） | 6 | 卡片与清单、目标参数写回、跳过态收起并写 `ui.v3`、属性写回文档、自动归属只补手工柜、行带标题整排选中 |
 | `__tests__/dom/cabinetPanel.spec.ts`（新） | 3 | 卡片渲染行带/机柜计数、属性下拉改动写回、勾选跳过 |
 | `e2e/room-layout.spec.ts` | 改 1 增 1 | `.step-item` 数量 3→4；新用例「第 4 步：自动布列 → 放机柜 → 目标数/自检」 |
 
