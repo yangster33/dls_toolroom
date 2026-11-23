@@ -5,7 +5,7 @@
  */
 import type { LayoutCell, LayoutLine, LayoutRect, LayoutText } from '../types/layout'
 import type { SheetTemplate, TextAlign } from '../types/model'
-import { resolveTitleBlockCells } from '../../model/grid'
+import { resolveTitleBlockCells } from './resolveCells'
 import { resolveCellTypography } from './cellTypography'
 import { rectBorderLines } from './entities'
 

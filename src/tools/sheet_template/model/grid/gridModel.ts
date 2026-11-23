@@ -2,6 +2,9 @@
  * 图签网格模型：轨道 ↔ 绝对坐标互转、同矩形合并、cell 镜像同步与旧模板迁移。
  *
  * 纯函数，不依赖 vue；所有函数只操作传入的 grid / template。
+ *
+ * 「网格 → 绝对坐标单元格」在 `plot/layout/resolveCells.ts`（出图内核），
+ * 这里只保留编辑器需要的行列数据、旧模板迁移与镜像同步。
  */
 import type {
   GridCell,
@@ -10,6 +13,7 @@ import type {
   TitleBlockCell,
   TitleBlockGrid,
 } from '../../plot/types/model'
+import { gridToAbsoluteCells } from '../../plot/layout/resolveCells'
 
 export function trackId(prefix: string, index: number): string {
   return `${prefix}-${index}-${Date.now().toString(36)}`
@@ -108,66 +112,6 @@ export function gridFromAbsolute(
     })
   }
   return { columns, rows, cells: gridCells }
-}
-
-function trackOffsets(tracks: GridTrack[]): number[] {
-  const offsets: number[] = [0]
-  for (const track of tracks) {
-    offsets.push(offsets[offsets.length - 1]! + Math.max(0, track.size))
-  }
-  return offsets
-}
-
-function spanSize(tracks: GridTrack[], start: number, span: number): number {
-  let total = 0
-  for (let index = start; index < start + span && index < tracks.length; index += 1) {
-    total += tracks[index]!.size
-  }
-  return total
-}
-
-export function gridToAbsoluteCells(grid: TitleBlockGrid): TitleBlockCell[] {
-  const colOffsets = trackOffsets(grid.columns)
-  const rowOffsets = trackOffsets(grid.rows)
-  return grid.cells
-    .map((cell) => {
-      const x = colOffsets[cell.col] ?? 0
-      const y = rowOffsets[cell.row] ?? 0
-      const w = spanSize(grid.columns, cell.col, cell.colSpan)
-      const h = spanSize(grid.rows, cell.row, cell.rowSpan)
-      return {
-        id: cell.id,
-        label: cell.label,
-        text: cell.text,
-        x,
-        y,
-        w,
-        h,
-        textStyle: cell.textStyle,
-        align: cell.align,
-        valign: cell.valign,
-        labelAlign: cell.labelAlign,
-        valueAlign: cell.valueAlign,
-        border: cell.border,
-        showLabel: cell.showLabel,
-        fontFamily: cell.fontFamily,
-        fontSize: cell.fontSize,
-        bold: cell.bold,
-        gridRow: cell.row,
-        gridCol: cell.col,
-        gridRowSpan: cell.rowSpan,
-        gridColSpan: cell.colSpan,
-      } satisfies TitleBlockCell
-    })
-    .sort((a, b) => a.y - b.y || a.x - b.x)
-}
-
-export function resolveTitleBlockCells(template: SheetTemplate): TitleBlockCell[] {
-  const titleBlock = template.titleBlock
-  if (titleBlock.layoutMode === 'grid' && titleBlock.grid) {
-    return gridToAbsoluteCells(titleBlock.grid)
-  }
-  return titleBlock.cells
 }
 
 export function syncCellsFromGrid(template: SheetTemplate): void {

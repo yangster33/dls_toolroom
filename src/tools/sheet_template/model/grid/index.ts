@@ -5,12 +5,11 @@
  */
 export {
   gridFromAbsolute,
-  gridToAbsoluteCells,
   migrateToGrid,
-  resolveTitleBlockCells,
   syncCellsFromGrid,
   trackId,
 } from './gridModel'
+export { gridToAbsoluteCells, resolveTitleBlockCells } from '../../plot/layout/resolveCells'
 export {
   deleteGridColumn,
   deleteGridRow,

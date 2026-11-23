@@ -1,7 +1,14 @@
 /**
  * 图框图签的视图状态：元素级显示开关 + 网格/提示开关。
  * 与 SheetDocument 分离，切换显示不会进入撤销历史或导出 JSON。
+ *
+ * 可见性判定（`ViewState` / `isGroupVisible`）已下沉到 `plot/visibility.ts`：
+ * 内核渲染与 DXF 写出只认「分组是否可见」，不依赖这里的视图树。
  */
+import { isGroupVisible, type ViewState } from './plot/visibility'
+
+export { isGroupVisible }
+export type { ViewState }
 
 export type ViewScope = 'frame' | 'titleBlock' | 'both'
 
@@ -12,12 +19,6 @@ export interface ViewGroup {
   children?: ViewGroup[]
   defaultVisible?: boolean
   description?: string
-}
-
-export interface ViewState {
-  showGrid: boolean
-  showTooltips: boolean
-  groups: Record<string, boolean>
 }
 
 export const VIEW_TREE: ViewGroup[] = [
@@ -80,12 +81,6 @@ export function createDefaultViewState(): ViewState {
     showTooltips: true,
     groups,
   }
-}
-
-export function isGroupVisible(state: ViewState | undefined, group: string | undefined): boolean {
-  if (!state) return true
-  if (!group) return true
-  return state.groups[group] !== false
 }
 
 export function groupState(state: ViewState, group: ViewGroup): 'all' | 'some' | 'none' {

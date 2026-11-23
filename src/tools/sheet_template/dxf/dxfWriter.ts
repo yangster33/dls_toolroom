@@ -6,7 +6,7 @@
  */
 import { DxfWriter, Units, point3d } from '@tarikjabiri/dxf'
 import type { SheetLayout } from '../plot/types/layout'
-import { isGroupVisible, type ViewState } from '../sheetView'
+import { isGroupVisible, type ViewState } from '../plot/visibility'
 import {
   STYLE_BODY,
   STYLE_TITLE,
