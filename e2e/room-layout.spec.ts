@@ -510,5 +510,20 @@ test('机柜：第 4 步卡片、目标参数、跳过态与搜索', async ({ pa
   await expect(page.locator('.cabinet-list-tall .cabinet-row')).toHaveCount(1)
   await page.locator('.cabinet-card input[type="search"]').fill('')
 
+  // 属性：选中第一台机柜 → 改柜型为「网络柜」，清单行跟着变（自动柜被固定成手工项）
+  await page.locator('.cabinet-list-tall .cabinet-row').first().click()
+  await expect(page.locator('.cabinet-card')).toContainText('选中机柜')
+  await page.locator('.cabinet-card select').first().selectOption('network')
+  // 被固定后手工项排到该行末尾，用搜索定位回来再断言
+  await page.locator('.cabinet-card input[type="search"]').fill('A-01')
+  const pinnedRow = page.locator('.cabinet-list-tall .cabinet-row').first()
+  await expect(pinnedRow).toContainText('网络柜')
+  await expect(pinnedRow).toContainText('手工')
+  await page.locator('.cabinet-card input[type="search"]').fill('')
+
+  // 整排选中：点行带分组头 → 多选卡出现
+  await page.locator('.cabinet-group-head').first().click()
+  await expect(page.locator('.selection-head')).toContainText('已选')
+
   await page.screenshot({ path: 'test-results/room-layout-step4-cabinets.png', fullPage: true })
 })
