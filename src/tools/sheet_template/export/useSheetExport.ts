@@ -9,7 +9,7 @@
  */
 import { ref, type Ref } from 'vue'
 import { syncCellsFromGrid } from '../model/grid'
-import type { SheetDocument, SheetTemplate } from '../plot'
+import { toSheetPage, type SheetDocument, type SheetTemplate } from '../plot'
 
 import type { ViewState } from '../sheetView'
 import { downloadJson, downloadText, sheetFileStem } from './sheetDownload'
@@ -79,6 +79,16 @@ export function useSheetExport(options: SheetExportOptions) {
     }
   }
 
+  /**
+   * 导出图纸页：内核契约 `SheetPage` 的 JSON，供其他画布（机房平面图、GIS 出图）
+   * 直接引用图框、图签与内容区，不需要重写图框规则。
+   */
+  function exportPage(): void {
+    const page = toSheetPage(doc.value.template)
+    downloadJson(page, `${sheetFileStem(doc.value.template)}.page`)
+    flash(`图纸页已导出：${page.entities.lines.length} 条线 / ${page.entities.texts.length} 段文字`)
+  }
+
   return {
     fileInputRef,
     dxfCalibrate,
@@ -86,6 +96,7 @@ export function useSheetExport(options: SheetExportOptions) {
     ...batch,
     exportJson,
     exportDxf,
+    exportPage,
     triggerImport,
     onImportFile,
   }

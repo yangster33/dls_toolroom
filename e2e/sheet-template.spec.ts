@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 
 // 图框/DXF/ZIP 导出涉及画布与压缩，全量并发时给足预算。
 test.describe.configure({ timeout: 120_000 })
@@ -386,7 +386,7 @@ test('草稿：刷新后保留；坏草稿只提示并可忽略', async ({ page 
   expect(await page.evaluate(() => localStorage.getItem('dls.sheet-template.v2'))).toBeNull()
 })
 
-test('单文件导出：JSON 与 DXF 的文件名和内容', async ({ page }) => {
+test('单文件导出：JSON / DXF / 图纸页 的文件名和内容', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/tools/sheet_template')
 
@@ -410,4 +410,29 @@ test('单文件导出：JSON 与 DXF 的文件名和内容', async ({ page }) =>
   expect(dxf).toContain('SHEET-FRAME')
   expect(dxf).toContain('SHEET-TITLE')
   await dxfDownload.delete()
+
+  // 图纸页：出图内核契约，供其他画布引用图框与内容区
+  const pagePromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: '图纸页', exact: true }).click()
+  const pageDownload = await pagePromise
+  expect(pageDownload.suggestedFilename()).toBe('sheet-A2-landscape.page.json')
+  const sheetPage = JSON.parse(readFileSync((await pageDownload.path())!, 'utf8')) as {
+    format: string
+    version: number
+    unit: string
+    axes: string
+    contentArea: { w: number; h: number }
+    frame: { w: number; h: number }
+    entities: { lines: unknown[]; texts: unknown[] }
+  }
+  expect(sheetPage.format).toBe('dls.sheet-page')
+  expect(sheetPage.version).toBe(1)
+  expect(sheetPage.unit).toBe('mm')
+  expect(sheetPage.axes).toBe('y-down')
+  expect(sheetPage.contentArea.h).toBeLessThan(sheetPage.frame.h)
+  expect(sheetPage.entities.lines.length).toBeGreaterThan(0)
+  expect(sheetPage.entities.texts.length).toBeGreaterThan(0)
+  // 留一份真实产物给 scripts/sheet-page-preview.mjs 做消费端验证
+  mkdirSync('test-results', { recursive: true })
+  await pageDownload.saveAs('test-results/sheet-page-A2-landscape.page.json')
 })

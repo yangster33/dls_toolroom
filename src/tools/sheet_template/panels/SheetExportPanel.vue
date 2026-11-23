@@ -19,7 +19,15 @@
         <PhBlueprint aria-hidden="true" />
         DXF
       </button>
+      <button type="button" class="btn btn-sm span-two" @click="exportPage">
+        <PhFileArrowDown aria-hidden="true" />
+        图纸页
+      </button>
     </div>
+    <p class="hint">
+      图纸页（<code>dls.sheet-page</code>）是出图内核契约：纸面 mm、图框/图签几何与内容区，
+      供机房平面图、GIS 出图等工具直接引用，不需要重写图框规则。
+    </p>
     <p class="hint">DXF 为 R2007+ ASCII / UTF-8，建议用 AutoCAD、LibreCAD 或 TrueView 打开。</p>
     <div class="dxf-settings">
       <label class="check compact">
@@ -94,7 +102,7 @@
 </template>
 
 <script setup lang="ts">
-import { PhBlueprint, PhFileCode, PhUploadSimple } from '@phosphor-icons/vue'
+import { PhBlueprint, PhFileArrowDown, PhFileCode, PhUploadSimple } from '@phosphor-icons/vue'
 import { useSheetEditorContext } from '../editor/editorContext'
 import PanelSection from './PanelSection.vue'
 
@@ -102,6 +110,7 @@ const {
   triggerImport,
   exportJson,
   exportDxf,
+  exportPage,
   dxfCalibrate,
   dxfTextScale,
   batchJobCount,
