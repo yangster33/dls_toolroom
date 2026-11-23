@@ -21,3 +21,20 @@
 `toSheetPage()` 生成 `SheetPage`：纸面 mm、y 向下、原点纸张左上，
 带 `contentArea`（保守内容区）与可选 `world` / `scale`。字段语义见
 `plan/2026-11-23-sheet-page-contract-plan.md` §5。
+
+产物可由工具 27 的「导出 → 图纸页」直接下载（`sheet-<幅面>-<方向>.page.json`）。
+
+## 消费示例
+
+```bash
+# 图框按纸面 1:1 画，内容按 1/50 缩放后裁进 contentArea，并打印覆盖能力校验
+node scripts/sheet-page-preview.mjs sheet-A3-landscape.page.json --scale 50 --world 12000x8000
+```
+
+这是给其他画布（机房平面图、GIS 出图）照抄的最小实现，对应三条铁律：
+
+1. 图框 / 图签 / 纸张实体按**纸面 mm、scale 1** 原样绘制，不要乘比例；
+2. 外部内容按 `1/scale` 缩放后放进 `contentArea`，越界用 `clipPath` 裁掉；
+3. 线宽与字号属于「打印后 mm」，内容侧的 `world` 线宽要除以 `scale`，且禁止 `non-scaling-stroke`。
+
+内容放不下时脚本以退出码 1 结束，并给出建议比例；真要分幅是内核后续能力，现在没有。
