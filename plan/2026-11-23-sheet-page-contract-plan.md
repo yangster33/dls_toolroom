@@ -1,6 +1,6 @@
 # 2026-11-23 · 出图内核「原生抽取 → 触发式下沉」计划
 
-> 状态：**b1 / b2 已于 2026-11-23 落地**（见 §13），b3 / b4 待实施。本文件最初仅为计划，实施记录按批追加。
+> 状态：**b1 / b2 / b3 已于 2026-11-23 落地**（见 §13），b4 待实施。本文件最初仅为计划，实施记录按批追加。
 > 本文件不含代码改动，实施按 §8 批次另起提交，一批一提交。
 > 关联：[工具 27 重构计划](2026-11-21-tool-27-under-500-lines-refactor-plan.md)（已完工）、
 > [工具 28 拆行计划](2026-11-20-tool28-under-500-lines-plan.md)（结构 P0–P8 已完成、业务开发中）、
@@ -227,15 +227,19 @@ export function toSheetPage(template: SheetTemplate, options?: {
 export function contentAreaOf(frame: LayoutRect, titleBlock: LayoutRect): LayoutRect
 ```
 
-约束：纯函数、不修改入参（深拷贝）、输出可直接 `JSON.stringify`（无函数、无 `undefined`、无类实例）、两次调用深相等。
+约束：纯函数、不修改入参（深拷贝）、输出可直接 `JSON.stringify`（无函数、无 `undefined`，可选字段缺省时**不出现**）、**同一 `bakedAt` 下两次调用深相等**（`bakedAt` 可注入，见 §13.5）。
 
 ## 6. 边界规则（本计划的关键投资）
 
-### 6.1 守卫（在 `__tests__/architecture.spec.ts` 追加 3 条）
+### 6.1 守卫（规则 1、3 随内核走；规则 2 在工具侧）
 
-1. `plot/**` 的 import 白名单：只允许 `./` / `../`（仍在 `plot/` 内）、`@tarikjabiri/dxf`、node 内置；**禁止** `vue`、`@/`、任何跳出 `plot/` 的相对路径；
-2. `plot/` 之外的**任何文件**（`model/ editor/ grid/ panels/ page/ canvas/ export/ validate/`、根级 `sheetView.ts` / `useSheetEditor.ts` / `*.vue`）访问内核**只允许** `./plot`、`../plot`、`../../plot`，禁止深路径（`plot/layout/...`）；
-3. `plot/index.ts` 的导出面**白名单固定**，新增/删除导出即红（防止入口长成 120 个成员）。
+守卫文件按「跟着谁走」分两处，下沉时内核那部分原样带走：
+
+| 规则 | 位置 | 何时启用 |
+|---|---|---|
+| 1. `plot/**` import 白名单（只允许内核内部相对路径 + `@tarikjabiri/dxf`，禁 `vue`/`@/`） | `plot/__tests__/boundary.spec.ts` | b3 ✅ |
+| 3. `plot/index.ts` 导出面固定（26 个名字，逐字比对；根目录只许一个入口） | `plot/__tests__/boundary.spec.ts` | b3 ✅ |
+| 2. 工具内其他文件访问内核只允许 `./plot`（禁深路径） | `__tests__/architecture.spec.ts` | b4（与薄壳化同批） |
 
 ### 6.2 `plot/index.ts` 导出面（v1 固定：11 个类型 + 13 个运行时 + 2 个契约类型 = 26 个名字）
 
@@ -283,7 +287,7 @@ export type { DxfRenderOptions }
 | **M0-a 契约** | 本文件 §5 定稿（含 `contentArea` 规则与测试向量）；不改代码 | 本文档评审通过 |
 | **M0-b1 目录与类型** ✅ 2026-11-23 · `d644261` | 建 `plot/`；搬 `types/*`、`paper.ts`、`text.ts`、`presets/textStyles.ts`（19 行，必须同批搬，否则 `frame.ts` 搬进 `plot/` 后反向依赖 `presets/`）、`layout/{index,frame,titleBlock,entities,cellTypography}.ts`；修全部 import | 已完成：121 例全绿、3 组快照零差异、`vue-tsc` 通过 |
 | **M0-b2 泄漏点** ✅ 2026-11-23 · `0bfc955` | 切 `resolveCells.ts`（`gridModel` 瘦身）+ 并入 `visibility.ts` + `sheetView.ts` 变 re-export 薄壳 | 已完成：同上，`grid.spec` / `editor.spec` 全绿 |
-| **M0-b3 内核成型 + 契约** | 搬 `dxf/{sheetDxf,dxfWriter,dxfStyle}.ts` 进 `plot/dxf/`；`contract.ts` + `index.ts` + `plot/README.md` + `__tests__/contract.spec.ts` + `__tests__/boundary.spec.ts`；守卫规则 **1、3** | 契约测试通过；边界守卫全绿；`maxLines` 全绿 |
+| **M0-b3 内核成型 + 契约** ✅ 2026-11-23 · `6979fc9` | 搬 `dxf/{sheetDxf,dxfWriter,dxfStyle}.ts` 进 `plot/dxf/`；`contract.ts` + `index.ts` + `plot/README.md` + `__tests__/contract.spec.ts` + `__tests__/boundary.spec.ts`；守卫规则 **1、3** | 已完成：134 单测全绿、快照零差异、契约 9 例 + 边界 4 例、e2e 12/12 |
 | **M0-b4 薄壳化** | 页面/画布/editor/validate/export 全部改走 `./plot` 入口；删旧深路径引用；守卫规则 **2**（只允许 `./plot`） | e2e 12 条全绿；`build-only` 通过 |
 | **M1 触发式下沉** | `git mv src/tools/sheet_template/plot src/tools/shared/sheet`；改 import 前缀；把 §6 第 1/2/3 条守卫迁到 `shared/sheet/__tests__`；tool27 侧改为「禁止反向引用工具内部」 | 搬迁提交内快照零差异；允许外部工具 import `shared/sheet` |
 | **M2 消费方接入**（不在本计划实施） | ① tool28：`export.ts` 用 `plot` 的 `contentArea` + 双层变换替换 420mm 白条；② GIS：`compose()` + 分幅 | 见 §9 |
@@ -403,3 +407,26 @@ b3 补齐 `dxf/`（201 行）+ `contract.ts` + `index.ts` 后，预计 **约 1,4
 | 守卫规则 2（只允许 `./plot`）从 b3 挪到 **b4** | b3 结束时 `editor`/`validate`/`export` 仍走深路径，规则 2 会立刻红；必须与薄壳化同批启用 |
 | `dxf/**` 三文件原计划未写批次，归入 **b3** | 内核成型应与契约、入口同批，否则 `plot/` 内缺写出层 |
 | `presets/textStyles.ts` 从 b2 提前到 **b1** | 否则 b1 结束态出现 `plot → presets` 反向依赖，b3 的规则 1 会红 |
+
+### 13.5 b3（2026-11-23 · `6979fc9`）· 内核成型 + 契约
+
+| 项 | 结果 |
+|---|---|
+| `dxf/` 三文件 | 搬入 `plot/dxf/`（201 行），内部 import 收敛为内核相对路径；`dxf/` 空目录已删 |
+| `plot/contract.ts` | 97 行；`SheetPage` v1 + `toSheetPage()` + `contentAreaOf()` |
+| `plot/index.ts` | 18 行；**26 个固定导出**（11 类型 + 13 运行时 + 2 契约类型） |
+| `plot/README.md` | 边界与「不做」清单，`plot/` 可原样下沉 |
+| `plot/__tests__/contract.spec.ts` | 9 例：结构 / JSON 往返 / 深拷贝 / 三组向量 / 三条不变量 / 贴边与退化 |
+| `plot/__tests__/boundary.spec.ts` | 4 例：依赖白名单、禁 vue、导出面逐字比对、根目录唯一入口 |
+| `plot/` 规模 | **17 个生产文件 / 1,447 有效行 / 最大 253**（`layout/frame.ts`），无文件接近 400 拆线 |
+| 门禁 | 134 单测全绿（121 + 13）、快照零差异、`maxLines` 全绿（`ALLOW` 空）、`vue-tsc` 通过、`oxlint`/`eslint` 0 问题、e2e 12/12（29.0 s） |
+
+**偏差与设计选择**
+
+| 项 | 说明 |
+|---|---|
+| 守卫位置 | 规则 1、3 放 `plot/__tests__/boundary.spec.ts` 而不是工具侧 `architecture.spec.ts`：**守卫随内核走**，M1 下沉时整目录搬走即生效，不会在搬迁后失去保护 |
+| 根目录唯一入口 | 断言收窄为「`plot/` 根目录只能有 `index.ts`」；`plot/layout/index.ts` 是布局装配用的内部 barrel，不对外 |
+| 无 `undefined` | 实体对象用 `compact()` 去键，保证 `JSON.stringify` 与深比较一致；`LayoutLine.dash` 等可选字段缺省时不落键 |
+| `bakedAt` 可注入 | 时间戳会破坏「两次调用深相等」，因此 `toSheetPage(template, { bakedAt })` 允许固定；默认仍取当前时间 |
+| `contentArea` 退化 | 图签铺满整框高度时退回整框（宁可保守，不产出 0 面积内容区） |
