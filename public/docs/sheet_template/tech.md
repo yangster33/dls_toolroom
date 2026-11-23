@@ -45,7 +45,8 @@ SheetDocument (schemaVersion 2)
   - 每个单元格的命中框。
 - `SheetCanvas.vue` 直接渲染布局，不生成中间 SVG 文件；
 - 预览支持滚轮按光标缩放（0.2–3）与左键拖拽平移；预览为只读渲染，点击单元格联动右侧检查器；
-- 图签编辑表格与图纸预览共享 `buildSheetLayout()`，保证所见即所得。
+- 图签编辑与图纸预览共享 `buildSheetLayout()`：表格只画网格、选中、空位和输入框，可见文字由
+  `buildSheetLayout().texts` 经一层 SVG 叠层绘制（`viewBox` = 缩放后的图签矩形），因此与预览/DXF 逐 mm 一致。
 
 ## 五、DXF 导出
 
@@ -264,7 +265,9 @@ interface TitleBlockCell {
 - “恢复预设”清空 `text`；
 - 渲染解析：`fontFamily = cell.fontFamily ?? template.styles.fontFamily`，`fontSize = cell.fontSize ?? style.fontSize`，`bold = cell.bold ?? style.bold`；
 - `validateTemplate()`、`autoFitGridColumns/Rows()`、DXF 共用同一解析；
-- 图签编辑表格按 `scale`（默认 4px/mm）套用同一解析渲染字体 / 字号 / 加粗 / 对齐 / 边框；标签超宽按图纸逻辑等比缩小，表格里改完即时与图纸预览一致；
+- 图签编辑的可见文字来自 `buildSheetLayout().texts`，按 `scale`（默认 4px/mm）经 SVG 叠层绘制；网格只负责边框、选中、空位与输入框，标签超宽、换行、inline 判定都与预览同一份实现；
+- `valign` 落位：label+value 上下排时 label 固定顶部，`valign` 只移动用户文字块；只有 label / 只有 value 的格子按 top / middle / bottom 贴边或居中；inline 格固定居中；
+- 纸张常量随图签统一缩放一起缩：左右内边距 1.5mm、换行宽 3mm、inline 间距 3.5/4mm、标签最小 1.8mm 都乘 `textScale`；
 - 模板预设由 `matchTemplateKind(template)` 比较 `titleBlock` + `styles` 推导：
   - 与 GB / 简洁 / 极简任一预设完全一致时返回对应 kind；
   - 改过单元格、结构、位置或字体样式后自动返回 `custom`；
@@ -288,7 +291,7 @@ interface TitleBlockCell {
 - `PAPER_SIZES` 中按 `420 + 210` / `420 + 420` 定义，竖版字段只用于兜底，`paperDimensions()` 强制返回横版；
 - 导入旧 JSON 或草稿时 `normalizePaperOrientation()` 强制归一到横版；
 - 推荐字高复用 A3（5 / 3.5 / 2.5 / 1.8），分区数先沿用 A3 的 6×4；
-- 图签仍 180×56，A3+ 图框可直接放下，不缩放；只有 A5 竖版缩放到约 66%。
+- 图签仍 180×56，A3+ 图框可直接放下，不缩放；A5 竖版把整张图签等比缩到约 66%（约 118×36.7），不再只压 X，外框与字号用同一个 scale。
 
 ## 六、代码结构（2026-11 重构后）
 

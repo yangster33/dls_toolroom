@@ -20,10 +20,27 @@ function normalizeRect(x: number, y: number, w: number, h: number): LayoutRect {
   return { x, y, w: Math.max(0, w), h: Math.max(0, h) }
 }
 
-function resolveTitleBlockRect(template: SheetTemplate, frame: LayoutRect): LayoutRect {
+/**
+ * 图签只有一种缩放：等比缩到图框内。
+ *
+ * 旧实现分别压 x / y（A5 竖版会得到 118×56 的畸变图签），
+ * 导致预览与编辑器无法用同一个比例对齐；这里统一为 min(sx, sy)，
+ * 图签的外框、单元格、字号都乘同一个 scale。
+ */
+function titleBlockFitScale(template: SheetTemplate, frame: LayoutRect): number {
+  const { width, height } = template.titleBlock
+  if (width <= 0 || height <= 0) return 1
+  return Math.min(1, frame.w / width, frame.h / height)
+}
+
+function resolveTitleBlockRect(
+  template: SheetTemplate,
+  frame: LayoutRect,
+  scale: number,
+): LayoutRect {
   const tb = template.titleBlock
-  const width = Math.min(tb.width, frame.w)
-  const height = Math.min(tb.height, frame.h)
+  const width = Math.max(0, tb.width * scale)
+  const height = Math.max(0, tb.height * scale)
   let x = frame.x + frame.w - width
   let y = frame.y + frame.h - height
   if (tb.position === 'bottom-left') x = frame.x
@@ -33,16 +50,6 @@ function resolveTitleBlockRect(template: SheetTemplate, frame: LayoutRect): Layo
     y = frame.y
   }
   return normalizeRect(x, y, width, height)
-}
-
-function titleBlockScale(
-  template: SheetTemplate,
-  titleBlock: LayoutRect,
-): { sx: number; sy: number } {
-  return {
-    sx: template.titleBlock.width > 0 ? Math.min(1, titleBlock.w / template.titleBlock.width) : 1,
-    sy: template.titleBlock.height > 0 ? Math.min(1, titleBlock.h / template.titleBlock.height) : 1,
-  }
 }
 
 /** 生成可直接渲染 / 导出的布局模型（单位 mm）。 */
@@ -55,8 +62,8 @@ export function buildSheetLayout(template: SheetTemplate): SheetLayout {
     Math.max(0, paper.w - margins.left - margins.right),
     Math.max(0, paper.h - margins.top - margins.bottom),
   )
-  const titleBlock = resolveTitleBlockRect(template, frame)
-  const { sx, sy } = titleBlockScale(template, titleBlock)
+  const scale = titleBlockFitScale(template, frame)
+  const titleBlock = resolveTitleBlockRect(template, frame, scale)
 
   const shapes: LayoutShape[] = []
   const lines: LayoutLine[] = []
@@ -64,7 +71,7 @@ export function buildSheetLayout(template: SheetTemplate): SheetLayout {
   const cells: LayoutCell[] = []
 
   addFrameLayer(template, paper, frame, shapes, lines, texts)
-  addTitleBlockLayer(template, titleBlock, sx, sy, lines, texts, cells)
+  addTitleBlockLayer(template, titleBlock, scale, scale, lines, texts, cells)
 
   return {
     paper,

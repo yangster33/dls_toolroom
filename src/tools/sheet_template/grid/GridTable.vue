@@ -39,7 +39,6 @@
           selected: isSelected(cell),
           merged: cell.rowSpan > 1 || cell.colSpan > 1,
           'no-border': cell.border === false,
-          inline: cellTypography(cell).inline,
         }"
         :style="cellStyle(cell)"
         :title="cellTitle(cell)"
@@ -51,7 +50,7 @@
           v-if="editingCellId === cell.id"
           v-model="editingValue"
           class="cell-editor"
-          :style="valueStyle(cell)"
+          :style="inputStyle(cell)"
           @pointerdown.stop
           @click.stop
           @keydown.enter.prevent="commitEdit"
@@ -59,15 +58,9 @@
           @blur="commitEdit"
         />
         <template v-else>
-          <span
-            v-if="cell.label && cellTypography(cell).showLabel"
-            class="cell-label"
-            :style="labelStyle(cell)"
-            >{{ cell.label }}</span
-          >
-          <span v-if="cell.text" class="cell-value" :style="valueStyle(cell)">{{
-            cellValue(cell)
-          }}</span>
+          <!-- 文本只给 DOM / e2e / 可访问性；可见文字统一由下方 SVG 叠层绘制 -->
+          <span v-if="showLabel(cell)" class="cell-label sr-only">{{ cell.label }}</span>
+          <span v-if="cell.text" class="cell-value sr-only">{{ cell.text }}</span>
         </template>
       </div>
 
@@ -82,6 +75,36 @@
         <span>+</span>
       </div>
 
+      <!--
+        文字叠层：viewBox 取图签矩形原点 + 设计宽高 × 图签 scale，元素尺寸取设计宽高 × px/mm。
+        图签统一等比缩放后，两者只差一个比例；即使拖动列宽让轨道和暂时偏离 titleBlock.width，
+        文字仍与轨道边界逐 px 对齐。
+      -->
+      <svg
+        class="grid-text-layer"
+        :viewBox="textViewBox"
+        :style="textLayerStyle"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <text
+          v-for="(run, index) in visibleTextRuns"
+          :key="`run-${index}`"
+          :x="run.x"
+          :y="run.y"
+          :font-size="run.fontSize"
+          :fill="run.color"
+          :text-anchor="textAnchor(run.anchor)"
+          :dominant-baseline="baselineAttr(run.baseline)"
+          :font-weight="run.bold ? 700 : 400"
+          :font-family="run.fontFamily || template.styles.fontFamily"
+          :data-cell-id="run.cellId"
+          :data-group="run.group"
+        >
+          {{ run.text }}
+        </text>
+      </svg>
+
       <div class="grid-selection" :style="selectionStyle" pointer-events="none"></div>
     </div>
   </div>
@@ -89,11 +112,21 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { resolveCellTypography, type GridCell, type SheetTemplate } from '../plot'
+import {
+  buildSheetLayout,
+  resolveCellTypography,
+  type GridCell,
+  type SheetTemplate,
+  type TextAlign,
+  type TextVAlign,
+} from '../plot'
 
 import { columnName } from '../sheetGridLabels'
 import { useSheetGridContext } from './gridContext'
 import { useGridResize } from './composables/useGridResize'
+
+const HEADER_W = 30
+const HEADER_H = 26
 
 const props = defineProps<{ template: SheetTemplate }>()
 const { grid, scale, actions, selectionApi } = useSheetGridContext()
@@ -104,13 +137,45 @@ const tableRef = ref<HTMLElement | null>(null)
 const editingCellId = ref<string | null>(null)
 const editingValue = ref('')
 
+const layout = computed(() => buildSheetLayout(props.template))
+const designWidth = computed(() =>
+  grid.value.columns.reduce((sum, column) => sum + Math.max(0, column.size), 0),
+)
+const designHeight = computed(() =>
+  grid.value.rows.reduce((sum, row) => sum + Math.max(0, row.size), 0),
+)
+const textRuns = computed(() => layout.value.texts.filter((text) => Boolean(text.cellId)))
+const visibleTextRuns = computed(() =>
+  textRuns.value.filter((text) => text.cellId !== editingCellId.value),
+)
+
 const gridStyle = computed(() => ({
-  gridTemplateColumns: `30px ${grid.value.columns
-    .map((column) => `${Math.max(22, column.size * scale.value)}px`)
+  gridTemplateColumns: `${HEADER_W}px ${grid.value.columns
+    .map((column) => `${Math.max(0, column.size) * scale.value}px`)
     .join(' ')}`,
-  gridTemplateRows: `26px ${grid.value.rows
-    .map((row) => `${Math.max(22, row.size * scale.value)}px`)
+  gridTemplateRows: `${HEADER_H}px ${grid.value.rows
+    .map((row) => `${Math.max(0, row.size) * scale.value}px`)
     .join(' ')}`,
+}))
+
+const titleBlockScale = computed(() => {
+  const width = props.template.titleBlock.width
+  return width > 0 ? layout.value.titleBlock.w / width : 1
+})
+
+const textViewBox = computed(() => {
+  // 用“设计宽高 × 图签 scale”而不是 layout.titleBlock 的宽高：
+  // 拖动列宽后网格轨道和可能暂时不等于 titleBlock.width，这样叠层仍与轨道逐 px 对齐。
+  const titleBlock = layout.value.titleBlock
+  const scaleRatio = titleBlockScale.value
+  return `${titleBlock.x} ${titleBlock.y} ${designWidth.value * scaleRatio} ${designHeight.value * scaleRatio}`
+})
+
+const textLayerStyle = computed(() => ({
+  left: `${HEADER_W}px`,
+  top: `${HEADER_H}px`,
+  width: `${designWidth.value * scale.value}px`,
+  height: `${designHeight.value * scale.value}px`,
 }))
 
 const { startResizeColumn, startResizeRow } = useGridResize({
@@ -127,15 +192,33 @@ function handleCellDown(event: PointerEvent, cell: GridCell): void {
   tableRef.value?.focus()
 }
 
-function cellValue(cell: GridCell): string {
-  return cell.text ?? cell.label ?? ''
-}
-
 function cellTitle(cell: GridCell): string {
   return (
     [cell.label ? `预设：${cell.label}` : '', cell.text ?? ''].filter(Boolean).join(' · ') ||
     cell.id
   )
+}
+
+function showLabel(cell: GridCell): boolean {
+  return cell.showLabel !== false && Boolean(cell.label)
+}
+
+function textAnchor(anchor: TextAlign): string {
+  return anchor === 'left' ? 'start' : anchor === 'right' ? 'end' : 'middle'
+}
+
+function baselineAttr(baseline: TextVAlign): string {
+  if (baseline === 'top') return 'text-before-edge'
+  if (baseline === 'bottom') return 'text-after-edge'
+  return 'middle'
+}
+
+function spanSize(tracks: Array<{ size: number }>, start: number, span: number): number {
+  let total = 0
+  for (let index = start; index < start + span && index < tracks.length; index += 1) {
+    total += tracks[index]!.size
+  }
+  return total
 }
 
 function startEdit(cell: GridCell, initialValue?: string, selectAll = true): void {
@@ -200,78 +283,27 @@ function onGridKeydown(event: KeyboardEvent): void {
   selectionApi.moveSelection(deltaRow, deltaCol)
 }
 
-function cellTypography(cell: GridCell) {
-  const cellWidth = grid.value.columns
-    .slice(cell.col, cell.col + cell.colSpan)
-    .reduce((sum, column) => sum + column.size, 0)
-  const cellHeight = grid.value.rows
-    .slice(cell.row, cell.row + cell.rowSpan)
-    .reduce((sum, row) => sum + row.size, 0)
-  // 与 buildSheetLayout 同源：同一份字号、标签缩放与 inline 判定
-  const typography = resolveCellTypography(cell, {
-    template: props.template,
-    width: cellWidth,
-    height: cellHeight,
-  })
-  return {
-    fontFamily: typography.fontFamily,
-    fontSize: typography.fontSize * scale.value,
-    labelFontSize: typography.labelFont * scale.value,
-    fontWeight: typography.bold ? '700' : '400',
-    lineHeight: typography.style.lineHeight,
-    align: typography.align,
-    valign: typography.valign,
-    labelAlign: typography.labelAlign,
-    valueAlign: typography.valueAlign,
-    showLabel: typography.showLabel,
-    inline: typography.canInline,
-  }
-}
-
 function cellStyle(cell: GridCell): Record<string, string> {
-  const typography = cellTypography(cell)
   return {
     gridColumn: `${cell.col + 2} / span ${cell.colSpan}`,
     gridRow: `${cell.row + 2} / span ${cell.rowSpan}`,
-    flexDirection: typography.inline ? 'row' : 'column',
-    justifyContent: typography.inline
-      ? 'space-between'
-      : typography.valign === 'top'
-        ? 'flex-start'
-        : typography.valign === 'bottom'
-          ? 'flex-end'
-          : 'center',
-    alignItems: typography.inline
-      ? 'center'
-      : typography.align === 'left'
-        ? 'flex-start'
-        : typography.align === 'right'
-          ? 'flex-end'
-          : 'center',
-    textAlign: typography.align,
-    fontFamily: typography.fontFamily,
   }
 }
 
-function valueStyle(cell: GridCell): Record<string, string> {
-  const typography = cellTypography(cell)
+function inputStyle(cell: GridCell): Record<string, string> {
+  const width = spanSize(grid.value.columns, cell.col, cell.colSpan)
+  const height = spanSize(grid.value.rows, cell.row, cell.rowSpan)
+  const typography = resolveCellTypography(cell, {
+    template: props.template,
+    width,
+    height,
+  })
   return {
     fontFamily: typography.fontFamily,
-    fontSize: `${typography.fontSize}px`,
-    fontWeight: typography.fontWeight,
-    lineHeight: String(typography.lineHeight),
+    fontSize: `${typography.fontSize * scale.value}px`,
+    fontWeight: typography.bold ? '700' : '400',
+    lineHeight: String(typography.style.lineHeight),
     textAlign: typography.valueAlign,
-  }
-}
-
-function labelStyle(cell: GridCell): Record<string, string> {
-  const typography = cellTypography(cell)
-  return {
-    fontFamily: typography.fontFamily,
-    fontSize: `${typography.labelFontSize}px`,
-    fontWeight: '400',
-    lineHeight: '1.2',
-    textAlign: typography.labelAlign,
   }
 }
 </script>
@@ -287,7 +319,6 @@ function labelStyle(cell: GridCell): Record<string, string> {
   position: relative;
   display: grid;
   width: max-content;
-  min-width: 100%;
   background: var(--color-base-100);
   border: 1px solid var(--sheet-cell-line);
   user-select: none;
@@ -343,21 +374,14 @@ function labelStyle(cell: GridCell): Record<string, string> {
   background: color-mix(in oklab, var(--color-primary) 30%, transparent);
 }
 .grid-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
+  position: relative;
   min-width: 0;
   min-height: 0;
-  padding: 2px 3px;
   overflow: hidden;
   border-right: 1px solid var(--sheet-cell-line);
   border-bottom: 1px solid var(--sheet-cell-line);
   background: var(--color-base-100);
   color: var(--color-base-content);
-  font-size: 9px;
-  line-height: 1.25;
   cursor: pointer;
 }
 .grid-empty-slot {
@@ -397,38 +421,32 @@ function labelStyle(cell: GridCell): Record<string, string> {
   border-right-color: color-mix(in oklab, var(--color-base-content) 18%, transparent);
   border-bottom-color: color-mix(in oklab, var(--color-base-content) 18%, transparent);
 }
-.grid-cell.inline {
-  gap: 2px;
-  padding-inline: 3px;
-}
-.grid-cell.inline .cell-label,
-.grid-cell.inline .cell-value {
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
   white-space: nowrap;
+  border: 0;
+}
+.grid-text-layer {
+  position: absolute;
+  z-index: 1;
   overflow: visible;
-  text-overflow: clip;
-}
-.grid-cell.inline .cell-value {
-  text-align: right;
-}
-.cell-label {
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-.cell-value {
-  color: var(--color-base-content);
-  white-space: normal;
-  overflow-wrap: anywhere;
-  overflow: hidden;
-  max-width: 100%;
+  pointer-events: none;
 }
 .cell-editor {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
   width: 100%;
-  min-width: 0;
   height: 100%;
+  min-width: 0;
   min-height: 20px;
+  box-sizing: border-box;
   padding: 0 2px;
   border: 1px solid var(--color-primary);
   border-radius: 2px;

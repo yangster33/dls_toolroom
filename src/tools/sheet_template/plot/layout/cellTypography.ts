@@ -1,9 +1,12 @@
 /**
  * 单元格文字排版：字号、标签缩放、inline（预设 + 用户文字同一行）判定。
  *
- * 预览（SVG/DXF）与网格编辑表格共用这一份实现，避免两处阈值分叉：
+ * 预览（SVG/DXF）与编辑器输入框共用这一份实现，避免两处阈值分叉：
  * - 预览传 `scale = textScale`（图签被图框裁切时等比缩小）；
- * - 表格传 `scale = 1`（按 mm 计算，再乘 px/mm 显示）。
+ * - 编辑器输入框传 `scale = 1`（按设计 mm 计算，再乘 px/mm 显示）。
+ *
+ * 所有纸面 mm 常量（左右内边距 1.5×2、inline 间距 3.5/4、标签最小 1.8）都乘 scale，
+ * 保证缩放后仍是同一张设计的等比缩放；scale=1 时与旧输出逐字一致。
  */
 import type {
   GridCell,
@@ -65,13 +68,14 @@ export function resolveCellTypography(
   const showLabel = cell.showLabel !== false && Boolean(cell.label)
   const value = cell.text ?? ''
 
-  const lines = wrapText(value, fontSize, Math.max(1, width - 3), fontFamily)
+  const labelSpace = Math.max(1, width - 3 * scale)
+  const lines = wrapText(value, fontSize, labelSpace, fontFamily)
   const baseLabelFont =
     (template.styles.textStyles.label?.fontSize ?? Math.min(style.fontSize, 3.5)) * scale
   const labelTextWidth = cell.label ? measureTextWidth(cell.label, baseLabelFont, fontFamily) : 0
   const labelFont =
-    labelTextWidth > width - 3 && labelTextWidth > 0
-      ? Math.max(1.8, (baseLabelFont * (width - 3)) / labelTextWidth)
+    labelTextWidth > labelSpace && labelTextWidth > 0
+      ? Math.max(1.8 * scale, (baseLabelFont * labelSpace) / labelTextWidth)
       : baseLabelFont
   const labelWidth = cell.label ? measureTextWidth(cell.label, labelFont, fontFamily) : 0
   const valueWidth = measureTextWidth(value, fontSize, fontFamily)
@@ -83,8 +87,8 @@ export function resolveCellTypography(
   const canInline =
     hasBoth &&
     lines.length === 1 &&
-    height < labelFont + fontSize + 3.5 &&
-    labelWidth + valueWidth + 4 <= width
+    height < labelFont + fontSize + 3.5 * scale &&
+    labelWidth + valueWidth + 4 * scale <= width
 
   return {
     style,

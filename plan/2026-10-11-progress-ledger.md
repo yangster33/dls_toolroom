@@ -7,15 +7,28 @@
 | 属性 | 值 |
 |---|---|
 | 审查基线 | `c096944`（2026-10-09 审计） |
-| 台账更新 | 2026-11-13（工具 27 DXF 图签所见即所得修正） |
-| 当前 HEAD | `e6f9e84`（合并 `feat/tool27-professional-compact`） |
+| 台账更新 | 2026-11-23（工具 27 图签编辑与图纸预览同源） |
+| 当前 HEAD | `2b6e1f2`（图纸页文档收尾） |
 | 工具数 | 32 个路由（含 5 个选型工具、sheet_template、room_layout） |
-| 测试 | **1132 passed / 97 files** |
-| 最近更新 | 2026-11-13 · **工具 27：DXF 图签与预览视觉对齐**；修正中文 1.12 倍字高导致的压行，表格 inline 与图纸同源 |
+| 测试 | **1593 passed / 152 files** |
+| 最近更新 | 2026-11-23 · **工具 27：图签编辑 ↔ 图纸预览同源**；SVG 叠层复用 `buildSheetLayout`，去掉 22px 轨道夹断，A5 改统一等比缩放，valign 生效 |
 
 ---
 
 ## 一、已完成台账
+
+### 2026-11-23 · 工具 27：图签编辑 ↔ 图纸预览同源（方案 A）
+
+| # | 项 | 结果 |
+|---|---|---|
+| 1 | 文字同源 | 图签编辑新增 SVG 文字叠层，直接消费 `buildSheetLayout().texts`；网格只画边框 / 选中 / 空位 / 输入框；`cell-label` / `cell-value` 降为 sr-only |
+| 2 | 轨道几何 | 删除 `Math.max(22, size*scale)` 逐轨夹断；GB 图签 720×224px（180×56mm），2mm 窄轨 8px；删除表框 `min-width:100%` |
+| 3 | 统一缩放 | `titleBlockFitScale()` 改 `min(sx,sy)`；A5 竖版图签 118×56 → **118×36.7**，内边距 / 换行宽 / inline 间距随 `textScale` 缩 |
+| 4 | valign | 预览与 DXF 真正使用 top/middle/bottom；label+value 的 label 固定顶部，valign 只移动值块；inline 固定 middle |
+| 5 | 兼容 | JSON / Schema / `SheetPage` 契约不变；A0–A4 布局与 DXF 快照逐字不变；A5 DXF/图纸页随统一缩放变化 |
+| 6 | 测试 | 单测 **1593 passed / 152 files**（sheet_template 145）；图签 e2e **12 passed**；`type-check`、`lint:check`（0 error）、`build-only` 通过 |
+
+文档：`plan/2026-11-23-tool-27-grid-wysiwyg-parity-plan.md`（§9 实施记录）、`public/docs/sheet_template/tool.md`、`tech.md`。
 
 ### 2026-11-13 · 工具 27：DXF 图签与预览真实所见即所得
 

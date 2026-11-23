@@ -75,8 +75,11 @@ test('图签编辑：单元格样式所见即所得，修改后自动标记自�
   await fontSize.fill('9')
   await fontSize.dispatchEvent('change')
 
-  // 表格里的字号按 4px/mm 缩放，9mm → 36px；与图纸预览一致
-  await expect(cell.locator('.cell-value')).toHaveCSS('font-size', '36px')
+  // 可见文字由 SVG 叠层画，font-size 就是纸面 mm（与预览/DXF 同源）
+  await expect(
+    page.locator('.grid-text-layer text[data-cell-id="code-value"][data-group="titleBlock.value"]'),
+  ).toHaveAttribute('font-size', '9')
+  await expect(cell.locator('.cell-value')).toHaveText('DLS-RL-001')
   await expect(page.locator('.segmented-state')).toHaveClass(/active/)
 
   await page.getByRole('button', { name: 'GB 风格' }).click()
@@ -90,19 +93,35 @@ test('图签编辑：短单元格的预设与用户文字与图纸一致，排�
   await page.evaluate(() => localStorage.clear())
   await page.reload()
 
-  // GB 模板“材料”格：图纸预览里是“材料 —”同行左右排；表格编辑不能上下叠
-  const material = page.locator('.grid-cell').filter({ hasText: '材料' }).first()
-  await expect(material).toHaveClass(/inline/)
-  await expect(material).toHaveCSS('flex-direction', 'row')
-  await expect(material.locator('.cell-label')).toHaveText('材料')
-  await expect(material.locator('.cell-value')).toHaveText('—')
+  // GB 模板“材料”格：图纸预览里是“材料 —”同行左右排；SVG 叠层必须同一 y
+  const materialLabel = page.locator(
+    '.grid-text-layer text[data-cell-id="material-label"][data-group="titleBlock.label"]',
+  )
+  const materialValue = page.locator(
+    '.grid-text-layer text[data-cell-id="material-label"][data-group="titleBlock.value"]',
+  )
+  await expect(materialLabel).toHaveCount(1)
+  await expect(materialValue).toHaveCount(1)
+  const materialLabelY = Number(await materialLabel.getAttribute('y'))
+  const materialValueY = Number(await materialValue.getAttribute('y'))
+  expect(materialValueY).toBeCloseTo(materialLabelY, 3)
+  await expect(materialLabel).toHaveAttribute('text-anchor', 'start')
+  await expect(materialValue).toHaveAttribute('text-anchor', 'end')
 
-  // 高单元格（极简模板的图号格）仍是上下排
+  // 高单元格（极简模板的图号格）仍是上下排：label 顶部、value 中部
   await page.getByRole('button', { name: '展开图签模板' }).click()
   await page.getByRole('button', { name: '极简' }).click()
-  const number = page.locator('.grid-cell').filter({ hasText: '图号' }).first()
-  await expect(number).not.toHaveClass(/inline/)
-  await expect(number).toHaveCSS('flex-direction', 'column')
+  const numberLabel = page.locator(
+    '.grid-text-layer text[data-cell-id="m-no"][data-group="titleBlock.label"]',
+  )
+  const numberValue = page.locator(
+    '.grid-text-layer text[data-cell-id="m-no"][data-group="titleBlock.value"]',
+  )
+  await expect(numberLabel).toHaveAttribute('dominant-baseline', 'text-before-edge')
+  await expect(numberValue).toHaveAttribute('dominant-baseline', 'middle')
+  const numberLabelY = Number(await numberLabel.getAttribute('y'))
+  const numberValueY = Number(await numberValue.getAttribute('y'))
+  expect(numberValueY).toBeGreaterThan(numberLabelY)
 })
 
 test('图框图签：右侧无内部滚动条，画布吸顶跟随窗口', async ({ page }) => {
