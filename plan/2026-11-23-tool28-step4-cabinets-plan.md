@@ -1,6 +1,7 @@
 # 2026-11-23 · 工具 28 · 第 4 步「机柜」实施方案
 
-> 状态：**已拍板（2026-11-23，全部按默认口径）**；**P0 已落地（2026-11-23）**，下一批从 P1 数据模型开始
+> 状态：**已拍板（2026-11-23，全部按默认口径）**；**P0 顺序对齐、P1 数据模型已落地（2026-11-23）**，
+> 下一批从 P2 完成判据开始
 > 分支：`feat/tool28-interactive`
 > 上游：[八步渐进式计划](2026-11-14-tool28-seven-step-progressive-plan.md) §3 第 4 步、§6 实施顺序
 > 前置：第 1~3 步已落地（`unlockedStep = 3`，见 `page/session.ts:55`）
@@ -108,30 +109,31 @@
 ### 3.2 数据模型（全部可选）
 
 > 已拍板：§8 #1 独立字段、#2 柜型枚举、#3 方位词 + 可选角度、#4 行带排深可覆盖。
+> **P1 实施时修订切分口径**：只把「机柜才有」的字段放进 `cabinetProps`；功率/发热/重量仍留在 `props`
+> （校核与清单已按 `props` 读，搬走会分裂同一事实）。见 [P1 实施记录](../docs/2026-11-23-room-layout-cabinet-model.md) §二。
 
 ```ts
-/** 机柜属性（第 4 步）——与 SupportProps 分开，避免「机柜读配套字段」 */
+/** 机柜专属属性（第 4 步）——只放机柜才有的字段 */
 export type CabinetType = 'server' | 'network' | 'transmission' | 'odf' | 'other'
 
 export interface CabinetProps {
   cabinetType?: CabinetType      // 默认 'server'
-  uHeight?: number               // 默认 42
-  /** 朝向：机柜正面法线；N=房间坐标 -Y */
+  uHeight?: number               // 默认 42，合法区间 1~60
+  /** 朝向：机柜正面法线；N=房间坐标 -Y；默认 's' */
   facing?: 'n' | 's' | 'e' | 'w'
-  /** 面板图预留：朝向角度（度），缺省由 facing 推导 */
+  /** 朝向角度（度），缺省由 facing 推导 */
   facingAngle?: number
   /** 所属列头柜（第 3 步 power + family='column-head' 的 id） */
   servedByColumnHeadId?: string
-  /** 功率/发热（第 3 步已在 SupportProps 里，挪过来给机柜用） */
-  powerKw?: number
-  heatKw?: number
 }
+// 功率 powerKw / 发热 heatKw / 重量 weightKg / 安装方式 mount 仍在 SupportProps（props）
 ```
 
-- `EquipmentItem` 增加 `cabinetProps?: CabinetProps`（**不**复用 `props`，避免 `SpecSummary`/清单按配套字段读机柜时彼此污染）；
-- `RowItem` 增加 `depth?: number`（缺省 `rules.cabinetD`），`engine/rows.ts` 的两处 `depth:` 改为 `item.depth ?? rules.cabinetD`；
-- `model/doc/normalize.ts` 回填：`cabinetProps.cabinetType ?? 'server'`、`uHeight ?? 42`、`facing ?? 's'`、`row.depth ?? rules.cabinetD`；
-- **不动** `schema`（仍 3）。迁移只做「读时补默认」，不写回旧键。
+- `EquipmentItem` / `SceneEquipment` 增加 `cabinetProps?: CabinetProps`；
+- `RowItem` 增加 `depth?: number`（缺省 `rules.cabinetD`），`model/cabinetSpec.ts#rowDepthOf` 统一取深；
+- 默认值在 `model/cabinetSpec.ts` **读时**补（`cabinetSpecOf` / `rowDepthOf`），归一化只写用户显式填过的字段，
+  不把默认值灌进文档（避免每个机柜都被写胖）；
+- **不动** `schema`（仍 3），旧 JSON / 旧 localStorage 不废。
 
 ### 3.3 完成判据 `finishCabinetStep(doc, scene)`
 
@@ -244,7 +246,7 @@ const unlockedStep = ref(STEP_UNLOCKED)
 | 批次 | 内容 | 退出条件 |
 |---|---|---|
 | **P0 顺序对齐** ✅ 2026-11-23 | `STAGE_ORDER` / `NEXT_STAGE` / `ui.v3` 迁移 + 顺序守卫 | ✅ 已达成：`stageOrder.spec.ts` 16 例；旧 `ui.v2` 数字超集迁移；第 3 步按钮变为「生成机柜」。记录见 [P0 实施记录](../docs/2026-11-23-room-layout-stage-order.md) |
-| **P1 数据模型** | `CabinetProps`、`RowItem.depth`、`normalize` 默认值、`rows.ts` 读排深 | 旧文档打开不报错、`schema` 仍 3；`rowDepth.spec.ts` |
+| **P1 数据模型** ✅ 2026-11-23 | `CabinetProps`、`RowItem.depth`、`cabinetSpec.ts` 读时默认、`rows.ts`/`cabinets.ts` 读排深 | ✅ 已达成：旧文档不报错、`schema` 仍 3；`rowDepth.spec.ts` 9 例。切分口径按实施修订（功率/发热/重量留 `props`），见 [P1 记录](../docs/2026-11-23-room-layout-cabinet-model.md) |
 | **P2 完成判据** | `finishCabinetStep` + `cabinetStep.spec.ts`（6 条判据逐条正反例） | 单测覆盖 §3.3 全表 |
 | **P3 步骤外壳** | `useCabinetStep` + `CabinetPanel` + `ActionPanel` 合并 + `unlockedStep=4` + 目标参数搬家 + e2e 数量断言（顺带修正该用例标题的笔误：它写「第 1、2 步」却断言 3 个） | 正式入口可见第 4 步；能「自动布列 → 放机柜 → 看到自检」 |
 | **P4 属性与批量** | 机柜属性面板、列头柜归属推导、整排选中、跳过后端状态 | 属性改动同步进 `doc` 与 `scene`；撤销一次一条 |
@@ -274,7 +276,7 @@ npx vitest run src/tools/room_layout/__tests__/maxLines.spec.ts
 |---|---|---|
 | `__tests__/stageOrder.spec.ts`（新） | 16 | `STAGE_ORDER` 与 `compute()` 顺序一致；`through` 换算互逆；`NEXT_STAGE` 链完整且不出现「机柜列」；`ui.v2 → v3` 迁移映射；v3 落盘/坏 JSON 回落/v3 优先 |
 | `__tests__/cabinetStep.spec.ts`（新） | 7 | 无机柜 warning、目标未达 warning、行带越界 blocker、`rowId` 失效 blocker、列头柜未填 warning、跳过语义、全通过 |
-| `__tests__/rowDepth.spec.ts`（新） | 3 | `RowItem.depth` 覆盖全局柜深、槽位数随之变化、缺省回落 |
+| `__tests__/rowDepth.spec.ts`（新） | 9 | `RowItem.depth` 覆盖全局柜深（槽位高变、槽位数与柜宽不变）、自动柜同深、非法值丢弃、`cabinetSpecOf` 默认与角度推导、`cabinetProps` 归一化与 scene 透传 |
 | `__tests__/dom/cabinetPanel.spec.ts`（新） | 3 | 卡片渲染行带/机柜计数、属性下拉改动写回、勾选跳过 |
 | `e2e/room-layout.spec.ts` | 改 1 增 1 | `.step-item` 数量 3→4；新用例「第 4 步：自动布列 → 放机柜 → 目标数/自检」 |
 
@@ -317,7 +319,7 @@ npx vitest run src/tools/room_layout/__tests__/maxLines.spec.ts
 
 | # | 问题 | 决议 | 落点 |
 |---|---|---|---|
-| 1 | 机柜属性放哪 | **新开 `EquipmentItem.cabinetProps`**，不复用 `props`（`props` 保持「仅配套」） | §3.2 |
+| 1 | 机柜属性放哪 | **新开 `EquipmentItem.cabinetProps`**，只放机柜专属字段（柜型/U 高/朝向/列头柜）；功率/发热/重量**留在 `props`**（校核与清单已按它读，搬走会分裂同一事实） | §3.2 |
 | 2 | 柜型枚举 | **照抄** `server / network / transmission / odf / other`，默认 `server` | §3.2 |
 | 3 | 朝向表达 | **`facing: 'n'\|'s'\|'e'\|'w'`**（默认 `s`）+ 可选 `facingAngle`，角度缺省由 `facing` 推导 | §3.2、§3.6 |
 | 4 | 行带排深 | **允许逐行带覆盖**全局柜深：`RowItem.depth?` 缺省回落 `rules.cabinetD` | §3.2、§3.6 |
