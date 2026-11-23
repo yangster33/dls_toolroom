@@ -416,9 +416,17 @@ test('配套设备：自动布置、家族、铜管算量', async ({ page }) => 
   await expect(list).toContainText('规格参数')
   await expect(list.locator('tbody tr').first()).toBeVisible()
   await expect(list).toContainText('整流柜')
-  // 第 3 步画布不显示机柜，清单里也不该出现机柜行，只给一行摘要
+  // 第 3 步画布不显示机柜，清单里也不该出现机柜行
   await expect(list.locator('tbody tr').filter({ hasText: '机柜' })).toHaveCount(0)
+  // 只生成到「配套」时，机柜还没进场景，所以也没有「N 台机柜不计入本步清单」这行
+  await expect(list).not.toContainText('台机柜不计入本步清单')
+
+  // 阶段顺序修正：第 3 步的下一步是「机柜」，不再是旧序里的「走线架」
+  await expect(page.getByRole('button', { name: '生成走线架' })).toHaveCount(0)
+  await page.getByRole('button', { name: '生成机柜' }).click()
+  // 机柜进场景但不上图，清单仍只列配套，并给一行摘要
   await expect(list).toContainText('台机柜不计入本步清单')
+  await expect(list.locator('tbody tr').filter({ hasText: '机柜' })).toHaveCount(0)
   await expect(list).toContainText('48V')
   await expect(list).toContainText('冷媒铜管')
 

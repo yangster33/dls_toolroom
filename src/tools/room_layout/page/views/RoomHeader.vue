@@ -123,7 +123,7 @@ const {
     :class="{ 'is-dirty': dirty }"
   >
     <span v-if="dirty">有未应用的修改；点阶段里的「生成」或「生成全部」后下游才更新。</span>
-    <span v-else-if="through === 0">手动模式：先画房间，再点「生成机柜列」。</span>
+    <span v-else-if="through === 0">手动模式：先画房间，再点「生成配套」。</span>
     <span v-else>手动模式：已生成到「{{ generatedStageLabel }}」；继续编辑后点生成。</span>
     <button class="btn btn-xs" type="button" @click="generateAll">生成全部</button>
   </div>

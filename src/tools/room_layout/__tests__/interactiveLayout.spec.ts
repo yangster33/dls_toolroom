@@ -3,6 +3,7 @@ import { createDefaultDoc, cloneDoc } from '../model/doc'
 import { setLevelOutline } from '../model/levels'
 import { compute } from '../engine/compute'
 import { mergeScenes } from '../engine/view'
+import { generatedThrough } from '../model/stage'
 import { diffScene } from '../model/diff'
 import { optimizeAuto } from '../engine/optimizer'
 import { polygonSelfIntersects, rectInsidePolygon, rectsOverlap } from '../model/geom'
@@ -172,15 +173,21 @@ describe('交互式机房布局引擎', () => {
     const generated = compute(doc)
     const draft = compute(doc)
 
-    const roomOnly = mergeScenes(doc, generated, draft, 0)
+    const roomOnly = mergeScenes(doc, generated, draft, generatedThrough('room'))
     expect(roomOnly.rows).toHaveLength(0)
     expect(roomOnly.equipment).toHaveLength(0)
 
-    const rowsOnly = mergeScenes(doc, generated, draft, 2)
+    // 第 3 步（配套）在行带之前：生成到 support 时只有配套，没有行带/机柜
+    const supportOnly = mergeScenes(doc, generated, draft, generatedThrough('support'))
+    expect(supportOnly.rows).toHaveLength(0)
+    expect(supportOnly.equipment.some((item) => item.kind !== 'cabinet')).toBe(true)
+    expect(supportOnly.equipment.some((item) => item.kind === 'cabinet')).toBe(false)
+
+    const rowsOnly = mergeScenes(doc, generated, draft, generatedThrough('rows'))
     expect(rowsOnly.rows.length).toBeGreaterThan(0)
     expect(rowsOnly.equipment.filter((item) => item.kind === 'cabinet')).toHaveLength(0)
 
-    const cabinets = mergeScenes(doc, generated, draft, 3)
+    const cabinets = mergeScenes(doc, generated, draft, generatedThrough('cabinets'))
     expect(cabinets.metrics.cabinetCount).toBe(22)
     expect(cabinets.metrics.targetCabinets).toBe(22)
   })
@@ -217,7 +224,7 @@ describe('交互式机房布局引擎', () => {
       locked: true,
     })
     const draft = compute(pinned)
-    const merged = mergeScenes(pinned, generated, draft, 3)
+    const merged = mergeScenes(pinned, generated, draft, generatedThrough('cabinets'))
     expect(merged.equipment.some((item) => item.id === 'man-merge')).toBe(true)
     const overlapping = merged.equipment.filter(
       (item) =>

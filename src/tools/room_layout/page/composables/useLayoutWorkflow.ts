@@ -5,7 +5,8 @@ import { computed } from 'vue'
 import { findManualItem, makeId, manualItemsOfStage, stageOfItem } from '../../model/doc'
 import { stageOfStep, type StepKey } from '../../model/steps'
 import { optimizeAuto } from '../../engine/optimizer'
-import { STAGE_LABELS, STAGE_SEQUENCE, NEXT_STAGE } from '../labels'
+import { stageAtThrough } from '../../model/stage'
+import { STAGE_LABELS, NEXT_STAGE } from '../labels'
 import type { LayoutDoc, LayoutItem } from '../../model/types'
 import type { LayoutRules } from '../../types'
 import type { LayoutSession } from '../session'
@@ -34,8 +35,8 @@ export function useLayoutWorkflow(session: LayoutSession) {
 
   const nextActionLabel = computed(() => NEXT_STAGE[stage.value]?.label ?? '生成本步')
   const generatedStageLabel = computed(() => {
-    if (through.value <= 0) return '未生成'
-    return STAGE_LABELS[STAGE_SEQUENCE[Math.min(STAGE_SEQUENCE.length, through.value) - 1]!]
+    const stage = stageAtThrough(through.value)
+    return stage ? STAGE_LABELS[stage] : '未生成'
   })
 
   function goStep(next: StepKey): void {

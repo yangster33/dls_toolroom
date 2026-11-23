@@ -45,16 +45,17 @@ export function mergeScenes(
   draft: LayoutScene,
   through: number,
 ): LayoutScene {
-  const roomsGenerated = through > stageIndex('rows')
-  const cabinetsGenerated = through > stageIndex('cabinets')
+  // through 语义：X 阶段已生成 ⇔ through > stageIndex(X)。顺序以 model/stage.ts 为准。
   const supportGenerated = through > stageIndex('support')
+  const rowsGenerated = through > stageIndex('rows')
+  const cabinetsGenerated = through > stageIndex('cabinets')
   const traysGenerated = through > stageIndex('trays')
   const cablesGenerated = through > stageIndex('cables')
 
   const manualRows = draft.rows.filter((row) => row.origin === 'manual')
   const manualRowRects = manualRows.map((row) => rowAABB(row))
   const manualRowLabels = new Set(manualRows.map((row) => row.label))
-  const autoRowsSource = roomsGenerated
+  const autoRowsSource = rowsGenerated
     ? generated.rows.filter((row) => row.origin === 'auto')
     : []
   const droppedRows = autoRowsSource.filter(
@@ -117,7 +118,7 @@ export function mergeScenes(
     trays,
     targetCabinets: target,
   }).filter((check) => {
-    if (!roomsGenerated && ['row-length', 'row-overlap', 'aisle'].includes(check.key)) {
+    if (!rowsGenerated && ['row-length', 'row-overlap', 'aisle'].includes(check.key)) {
       return false
     }
     if (!cabinetsGenerated && check.key === 'cabinet-count') return false

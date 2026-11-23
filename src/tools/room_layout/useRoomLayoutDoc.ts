@@ -26,12 +26,21 @@ import {
   type CheckConfig,
 } from './model/checkConfig'
 import { mergeScenes } from './engine/view'
-import { STAGE_ORDER, generatedThrough } from './model/stage'
+import {
+  STAGE_ORDER,
+  generatedThrough,
+  isStageKey,
+  migrateThroughFromV2,
+  stageAtThrough,
+} from './model/stage'
 import type { LayoutDoc, LayoutScene, SceneDiff, StageKey } from './model/types'
 
 export type GenerationMode = 'manual' | 'auto'
 
-const UI_KEY = 'dls.room_layout.ui.v2'
+/** UI 状态存「已生成到哪个阶段」，不存数字：阶段顺序一改，数字含义就变了。 */
+const UI_KEY = 'dls.room_layout.ui.v3'
+/** ui.v2 存的是数字（按旧序计数）；读到就迁移一次并改存 v3。只读不写。 */
+const LEGACY_UI_KEY = 'dls.room_layout.ui.v2'
 
 const STAGE_LABELS: Record<StageKey, string> = {
   room: '房间',
@@ -52,20 +61,63 @@ interface UiState {
   through: number
 }
 
-function loadUi(): UiState {
+const DEFAULT_UI: UiState = { mode: 'manual', through: 1 }
+
+/** 写 UI 状态：v3 只认 `throughStage`。 */
+function writeUi(mode: GenerationMode, through: number): void {
   try {
-    if (typeof localStorage === 'undefined') return { mode: 'manual', through: 1 }
-    const raw = localStorage.getItem(UI_KEY)
-    if (!raw) return { mode: 'manual', through: 1 }
-    const parsed = JSON.parse(raw) as Partial<UiState>
-    const mode: GenerationMode = parsed.mode === 'auto' ? 'auto' : 'manual'
-    const storedThrough = Math.max(
-      1,
-      Math.min(STAGE_ORDER.length, Math.round(parsed.through ?? 1)),
-    )
-    return { mode, through: mode === 'auto' ? STAGE_ORDER.length : storedThrough }
+    if (typeof localStorage === 'undefined') return
+    const throughStage = stageAtThrough(through) ?? 'room'
+    localStorage.setItem(UI_KEY, JSON.stringify({ mode, throughStage }))
   } catch {
-    return { mode: 'manual', through: 1 }
+    // 存储不可用时只保留内存
+  }
+}
+
+/** v3：`{ mode, throughStage }`；stage 不认识就按「只生成房间」读，不抛错。 */
+function readUiV3(raw: string): UiState | null {
+  try {
+    const parsed = JSON.parse(raw) as { mode?: unknown; throughStage?: unknown }
+    const mode: GenerationMode = parsed.mode === 'auto' ? 'auto' : 'manual'
+    const stage = isStageKey(parsed.throughStage) ? parsed.throughStage : 'room'
+    return { mode, through: mode === 'auto' ? STAGE_ORDER.length : generatedThrough(stage) }
+  } catch {
+    return null
+  }
+}
+
+/** v2：`{ mode, through: number }`，数字按旧序计数，交给 `migrateThroughFromV2` 重算。 */
+function readUiV2(raw: string): UiState | null {
+  try {
+    const parsed = JSON.parse(raw) as { mode?: unknown; through?: unknown }
+    const mode: GenerationMode = parsed.mode === 'auto' ? 'auto' : 'manual'
+    return {
+      mode,
+      through: mode === 'auto' ? STAGE_ORDER.length : migrateThroughFromV2(parsed.through),
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 读 UI 状态：v3 → v2 迁移 → 默认值。
+ *
+ * 迁移或解析失败一律回落「只生成房间 + 手动模式」（`DEFAULT_UI`），
+ * 不允许因为一条 localStorage 把首屏卡死。
+ */
+function loadUi(): UiState {
+  if (typeof localStorage === 'undefined') return DEFAULT_UI
+  try {
+    const rawV3 = localStorage.getItem(UI_KEY)
+    if (rawV3) return readUiV3(rawV3) ?? DEFAULT_UI
+    const rawV2 = localStorage.getItem(LEGACY_UI_KEY)
+    if (!rawV2) return DEFAULT_UI
+    const migrated = readUiV2(rawV2) ?? DEFAULT_UI
+    writeUi(migrated.mode, migrated.through)
+    return migrated
+  } catch {
+    return DEFAULT_UI
   }
 }
 
@@ -144,7 +196,14 @@ function safeScene(doc: LayoutDoc, checks: CheckConfig): LayoutScene {
         hotAisle: 0,
         handlingAisle: 0,
         score: 0,
-        supportCounts: { power: 0, battery: 0, ac: 0, 'ac-outdoor': 0, generator: 0, 'ground-bar': 0 },
+        supportCounts: {
+          power: 0,
+          battery: 0,
+          ac: 0,
+          'ac-outdoor': 0,
+          generator: 0,
+          'ground-bar': 0,
+        },
         floorArea: 0,
         floorPanelCount: 0,
         acPipeLengthM: 0,
@@ -209,12 +268,7 @@ export function useRoomLayoutDoc() {
   }
 
   function saveUi(): void {
-    try {
-      if (typeof localStorage === 'undefined') return
-      localStorage.setItem(UI_KEY, JSON.stringify({ mode: mode.value, through: through.value }))
-    } catch {
-      // 同上
-    }
+    writeUi(mode.value, through.value)
   }
 
   function flashDiff(label: string, before: LayoutScene, after: LayoutScene): void {
@@ -270,9 +324,7 @@ export function useRoomLayoutDoc() {
     // 合并连续同类操作（如方向键连点）：同 key 且间隔 ≤1s 只压一次撤销栈
     const now = Date.now()
     const merged =
-      !!options.coalesce &&
-      lastCoalesce?.key === options.coalesce &&
-      now - lastCoalesce.at <= 1000
+      !!options.coalesce && lastCoalesce?.key === options.coalesce && now - lastCoalesce.at <= 1000
     if (options.record !== false && !merged) pushHistory(label)
     lastCoalesce = options.coalesce ? { key: options.coalesce, at: now } : null
     doc.value = normalized
@@ -295,7 +347,8 @@ export function useRoomLayoutDoc() {
   }
 
   /** 切换楼层：只换当前层，不进撤销栈。 */
-  function setActiveLevel(levelId: string): void {    if (doc.value.activeLevelId === levelId) return
+  function setActiveLevel(levelId: string): void {
+    if (doc.value.activeLevelId === levelId) return
     const draft = cloneDoc(doc.value)
     draft.activeLevelId = levelId
     const generated = cloneDoc(generatedDoc.value)
@@ -371,9 +424,7 @@ export function useRoomLayoutDoc() {
   function importDoc(raw: unknown): boolean {
     try {
       const parsed =
-        raw && typeof raw === 'object' && 'doc' in raw
-          ? (raw as { doc: unknown }).doc
-          : raw
+        raw && typeof raw === 'object' && 'doc' in raw ? (raw as { doc: unknown }).doc : raw
       if (!parsed || typeof parsed !== 'object') return false
       const candidate = parsed as Partial<LayoutDoc>
       if (!Array.isArray(candidate.room?.outline)) return false

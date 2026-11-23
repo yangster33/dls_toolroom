@@ -98,6 +98,7 @@ describe('门窗放置约束', () => {
 const STORAGE_KEYS = [
   'dls.room_layout.doc.v3',
   'dls.room_layout.doc.v2',
+  'dls.room_layout.ui.v3',
   'dls.room_layout.ui.v2',
   'dls.room_layout.place.v1',
 ]
