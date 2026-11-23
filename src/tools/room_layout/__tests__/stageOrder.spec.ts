@@ -151,7 +151,11 @@ describe('UI 状态持久化', () => {
     const doc = withDoc()
     expect(doc.through).toBe(generatedThrough('cabinets'))
     doc.generateTo('trays')
-    expect(JSON.parse(store.get(UI_V3)!)).toEqual({ mode: 'manual', throughStage: 'trays' })
+    expect(JSON.parse(store.get(UI_V3)!)).toEqual({
+      mode: 'manual',
+      throughStage: 'trays',
+      noCabinets: false,
+    })
     doc.stop()
   })
 
@@ -166,7 +170,11 @@ describe('UI 状态持久化', () => {
     store.set(UI_V2, JSON.stringify({ mode: 'manual', through: 4 }))
     const doc = withDoc()
     expect(doc.through).toBe(4)
-    expect(JSON.parse(store.get(UI_V3)!)).toEqual({ mode: 'manual', throughStage: 'cabinets' })
+    expect(JSON.parse(store.get(UI_V3)!)).toEqual({
+      mode: 'manual',
+      throughStage: 'cabinets',
+      noCabinets: false,
+    })
     doc.stop()
   })
 

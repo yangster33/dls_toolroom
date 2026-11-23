@@ -135,6 +135,55 @@
   opacity: 0.6;
 }
 
+/* ---------------- 第 4 步 · 机柜 ---------------- */
+
+.cabinet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  max-height: 9rem;
+  margin-bottom: 0.15rem;
+  overflow-y: auto;
+}
+
+.cabinet-list-tall {
+  max-height: 14rem;
+}
+
+.cabinet-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  padding: 0.14rem 0.22rem;
+  font-size: 0.62rem;
+  background: var(--color-base-200);
+  border-radius: 0.2rem;
+  cursor: pointer;
+}
+
+.cabinet-row.is-selected {
+  outline: 1px solid var(--color-primary);
+}
+
+.cabinet-row-name {
+  line-height: 1.3;
+}
+
+.cabinet-row-meta {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  opacity: 0.6;
+}
+
+.cabinet-skip {
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+  margin: 0.35rem 0 0.1rem;
+  font-size: 0.64rem;
+  cursor: pointer;
+}
+
 .rl-readout {
   font-family: var(--font-mono);
   font-size: 0.64rem;

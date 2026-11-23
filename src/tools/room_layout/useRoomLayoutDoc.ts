@@ -59,28 +59,38 @@ export interface ChangeSummary extends SceneDiff {
 interface UiState {
   mode: GenerationMode
   through: number
+  /** 第 4 步：用户声明「本机房无机柜」。纯 UI 态，不进文档、不进导出、不进撤销栈。 */
+  noCabinets: boolean
 }
 
-const DEFAULT_UI: UiState = { mode: 'manual', through: 1 }
+const DEFAULT_UI: UiState = { mode: 'manual', through: 1, noCabinets: false }
 
-/** 写 UI 状态：v3 只认 `throughStage`。 */
-function writeUi(mode: GenerationMode, through: number): void {
+/** 写 UI 状态：v3 只认 `throughStage` / `noCabinets`。 */
+function writeUi(mode: GenerationMode, through: number, noCabinets: boolean): void {
   try {
     if (typeof localStorage === 'undefined') return
     const throughStage = stageAtThrough(through) ?? 'room'
-    localStorage.setItem(UI_KEY, JSON.stringify({ mode, throughStage }))
+    localStorage.setItem(UI_KEY, JSON.stringify({ mode, throughStage, noCabinets }))
   } catch {
     // 存储不可用时只保留内存
   }
 }
 
-/** v3：`{ mode, throughStage }`；stage 不认识就按「只生成房间」读，不抛错。 */
+/** v3：`{ mode, throughStage, noCabinets? }`；stage 不认识就按「只生成房间」读，不抛错。 */
 function readUiV3(raw: string): UiState | null {
   try {
-    const parsed = JSON.parse(raw) as { mode?: unknown; throughStage?: unknown }
+    const parsed = JSON.parse(raw) as {
+      mode?: unknown
+      throughStage?: unknown
+      noCabinets?: unknown
+    }
     const mode: GenerationMode = parsed.mode === 'auto' ? 'auto' : 'manual'
     const stage = isStageKey(parsed.throughStage) ? parsed.throughStage : 'room'
-    return { mode, through: mode === 'auto' ? STAGE_ORDER.length : generatedThrough(stage) }
+    return {
+      mode,
+      through: mode === 'auto' ? STAGE_ORDER.length : generatedThrough(stage),
+      noCabinets: parsed.noCabinets === true,
+    }
   } catch {
     return null
   }
@@ -94,6 +104,7 @@ function readUiV2(raw: string): UiState | null {
     return {
       mode,
       through: mode === 'auto' ? STAGE_ORDER.length : migrateThroughFromV2(parsed.through),
+      noCabinets: false,
     }
   } catch {
     return null
@@ -114,7 +125,7 @@ function loadUi(): UiState {
     const rawV2 = localStorage.getItem(LEGACY_UI_KEY)
     if (!rawV2) return DEFAULT_UI
     const migrated = readUiV2(rawV2) ?? DEFAULT_UI
-    writeUi(migrated.mode, migrated.through)
+    writeUi(migrated.mode, migrated.through, migrated.noCabinets)
     return migrated
   } catch {
     return DEFAULT_UI
@@ -227,6 +238,7 @@ export function useRoomLayoutDoc() {
   const generatedDoc = ref<LayoutDoc>(cloneDoc(initialDoc))
   const mode = ref<GenerationMode>(initialUi.mode)
   const through = ref(initialUi.through)
+  const noCabinets = ref(initialUi.noCabinets)
   const past = shallowRef<HistoryEntry[]>([])
   const future = shallowRef<HistoryEntry[]>([])
   const changedIds = ref<string[]>([])
@@ -268,7 +280,14 @@ export function useRoomLayoutDoc() {
   }
 
   function saveUi(): void {
-    writeUi(mode.value, through.value)
+    writeUi(mode.value, through.value, noCabinets.value)
+  }
+
+  /** 第 4 步「本机房无机柜」：纯 UI 态，只写 UI 键，不进文档与撤销栈。 */
+  function setNoCabinets(value: boolean): void {
+    if (noCabinets.value === value) return
+    noCabinets.value = value
+    saveUi()
   }
 
   function flashDiff(label: string, before: LayoutScene, after: LayoutScene): void {
@@ -456,6 +475,8 @@ export function useRoomLayoutDoc() {
     scene,
     mode,
     through,
+    noCabinets,
+    setNoCabinets,
     dirty,
     canUndo,
     canRedo,

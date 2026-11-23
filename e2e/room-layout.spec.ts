@@ -1,17 +1,18 @@
 import { test, expect } from '@playwright/test'
 
-test('机房平面图：默认开放第 1、2 步（基础 + 静电地板）', async ({ page }) => {
+test('机房平面图：默认开放第 1~4 步（基础 + 静电地板 + 配套 + 机柜）', async ({ page }) => {
   await page.goto('/tools/room_layout')
 
   await expect(page.getByRole('heading', { level: 1, name: /机房平面图/ })).toBeVisible()
   await expect(page.locator('.room-canvas svg')).toBeVisible()
   await expect(page.getByText('工作流')).toBeVisible()
 
-  // 已实现的前三步露出来；第 4 步及以后不渲染（不是禁用）
-  await expect(page.locator('.step-item')).toHaveCount(3)
+  // 已实现的前四步露出来；第 5 步及以后不渲染（不是禁用）
+  await expect(page.locator('.step-item')).toHaveCount(4)
   await expect(page.locator('.step-item').first()).toContainText('基础')
   await expect(page.locator('.step-item').nth(1)).toContainText('静电地板')
   await expect(page.locator('.step-item').nth(2)).toContainText('配套设备')
+  await expect(page.locator('.step-item').nth(3)).toContainText('机柜')
   await expect(page.getByText(/还有 \d+ 步按验收逐步开放/)).toBeVisible()
 
   // 下游的模式、生成、目标、配套/机柜/走线工具都不应出现
@@ -475,4 +476,39 @@ test('配套设备：自动布置、家族、铜管算量', async ({ page }) => 
   await expect(page.locator('.floor-legend').getByRole('button', { name: '整流柜' })).toBeVisible()
 
   await page.screenshot({ path: 'test-results/room-layout-step3-support.png', fullPage: true })
+})
+
+test('机柜：第 4 步卡片、目标参数、跳过态与搜索', async ({ page }) => {
+  await page.goto('/tools/room_layout')
+  await page.locator('.step-item').filter({ hasText: '机柜' }).click()
+
+  await expect(page.locator('.cabinet-card')).toBeVisible()
+  // 目标机柜数与预留扩容搬进了本步卡（全局「配套目标」卡里不再有）
+  const goal = page.locator('.cabinet-card input[type="number"]').first()
+  await expect(goal).toHaveValue('24')
+  await expect(page.locator('.cabinet-card')).toContainText('已布 / 目标')
+
+  // 目标提到 40 台（预留 10% → 目标 36）：生成本步后自检报「目标未达」
+  await goal.fill('40')
+  await goal.blur()
+  await page.getByRole('button', { name: '生成本步' }).click()
+  await expect(page.locator('.cabinet-card')).toContainText('目标 36 台')
+  await expect(page.locator('#layer-equipment .equipment').first()).toBeVisible()
+
+  // 操作卡把行带与机柜合成一张：自动布列 / 加行带 / 放机柜 同时可用
+  await expect(page.locator('.stage-actions .btn').filter({ hasText: '加行带' })).toBeVisible()
+  await expect(page.locator('.stage-actions .btn').filter({ hasText: '放机柜' })).toBeVisible()
+
+  // 勾选「本机房无机柜」→ 空机房/目标未达两条提醒收起
+  await page.locator('.cabinet-skip input').check()
+  await expect(page.locator('.cabinet-card')).not.toContainText('目标 36 台')
+  await page.locator('.cabinet-skip input').uncheck()
+  await expect(page.locator('.cabinet-card')).toContainText('目标 36 台')
+
+  // 搜索按编号过滤机柜清单
+  await page.locator('.cabinet-card input[type="search"]').fill('A-01')
+  await expect(page.locator('.cabinet-list-tall .cabinet-row')).toHaveCount(1)
+  await page.locator('.cabinet-card input[type="search"]').fill('')
+
+  await page.screenshot({ path: 'test-results/room-layout-step4-cabinets.png', fullPage: true })
 })

@@ -10,6 +10,7 @@ import type { useLayoutItemCommands } from './composables/useLayoutItemCommands'
 import type { useSupportStep } from './steps/support/useSupportStep'
 import type { useLayoutTools } from './composables/useLayoutTools'
 import type { useRoomStep } from './steps/room/useRoomStep'
+import type { useCabinetStep } from './steps/cabinets/useCabinetStep'
 import type { useLayoutChecks } from './composables/useLayoutChecks'
 import type { useLayoutWorkflow } from './composables/useLayoutWorkflow'
 import type { useLayoutPlacement } from './composables/useLayoutPlacement'
@@ -23,6 +24,7 @@ export interface PageApi {
   selection: ReturnType<typeof useLayoutSelection>
   items: ReturnType<typeof useLayoutItemCommands>
   support: ReturnType<typeof useSupportStep>
+  cabinets: ReturnType<typeof useCabinetStep>
   tools: ReturnType<typeof useLayoutTools>
   room: ReturnType<typeof useRoomStep>
   checks: ReturnType<typeof useLayoutChecks>

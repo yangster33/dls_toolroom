@@ -8,18 +8,8 @@ const { onGoalInput, onRuleInput, onAutoPerRow, onAutoSide, onAutoAddRow } = api
 
 <template>
   <section v-if="showDownstream" class="rl-card">
-    <h2 class="rl-card-title">目标</h2>
+    <h2 class="rl-card-title">配套目标</h2>
     <div class="field-grid">
-      <label class="field">
-        <span>机柜</span>
-        <input
-          class="input input-bordered input-xs"
-          type="number"
-          min="0"
-          :value="doc.goals.cabinetCount"
-          @change="onGoalInput('cabinetCount', $event)"
-        />
-      </label>
       <label class="field">
         <span>电源</span>
         <input
@@ -71,18 +61,7 @@ const { onGoalInput, onRuleInput, onAutoPerRow, onAutoSide, onAutoAddRow } = api
         />
       </label>
     </div>
-    <label class="field field-wide">
-      <span>预留扩容 {{ Math.round(doc.goals.reservedRatio * 100) }}%</span>
-      <input
-        class="range range-xs"
-        type="range"
-        min="0"
-        max="0.3"
-        step="0.05"
-        :value="doc.goals.reservedRatio"
-        @change="onGoalInput('reservedRatio', $event)"
-      />
-    </label>
+    <p class="rl-hint">机柜数与预留扩容在第 4 步「机柜」卡里设。</p>
   </section>
 
   <details v-if="showDownstream" class="rl-card rl-details">

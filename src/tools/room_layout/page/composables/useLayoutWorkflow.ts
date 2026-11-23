@@ -2,12 +2,12 @@
  * 工作流：步骤切换、生成推进、目标/规则/自动策略、固化/清空/优化/重置。
  */
 import { computed } from 'vue'
-import { findManualItem, makeId, manualItemsOfStage, stageOfItem } from '../../model/doc'
-import { stageOfStep, type StepKey } from '../../model/steps'
+import { findManualItem, makeId, stageOfItem } from '../../model/doc'
+import { stepSpec, stageOfStep, type StepKey } from '../../model/steps'
 import { optimizeAuto } from '../../engine/optimizer'
 import { stageAtThrough } from '../../model/stage'
 import { STAGE_LABELS, NEXT_STAGE } from '../labels'
-import type { LayoutDoc, LayoutItem } from '../../model/types'
+import type { LayoutDoc, LayoutItem, StageKey } from '../../model/types'
 import type { LayoutRules } from '../../types'
 import type { LayoutSession } from '../session'
 import { eventChecked, eventNumber } from '../domEvents'
@@ -33,7 +33,19 @@ export function useLayoutWorkflow(session: LayoutSession) {
     activeOpenings,
   } = session
 
-  const nextActionLabel = computed(() => NEXT_STAGE[stage.value]?.label ?? '生成本步')
+  /** 当前步骤覆盖的引擎阶段（机柜步骤含 rows + cabinets，见 `STEP_SPECS`）。 */
+  function stepStages(): StageKey[] {
+    const spec = stepSpec(activeStep.value)
+    return spec.stages.length > 0 ? spec.stages : [stageOfStep(activeStep.value)]
+  }
+
+  /** 当前步骤的「生成到哪个阶段」：取步骤的最后一个阶段（机柜 → cabinets，含行带）。 */
+  function stepTargetStage(): StageKey {
+    const stages = stepStages()
+    return stages[stages.length - 1] ?? stageOfStep(activeStep.value)
+  }
+
+  const nextActionLabel = computed(() => NEXT_STAGE[stepTargetStage()]?.label ?? '生成本步')
   const generatedStageLabel = computed(() => {
     const stage = stageAtThrough(through.value)
     return stage ? STAGE_LABELS[stage] : '未生成'
@@ -46,13 +58,17 @@ export function useLayoutWorkflow(session: LayoutSession) {
     selection.value = null
   }
 
+  /** 「生成本步」按**步骤**走，不按 `stage`：第 4 步选了「加行带」时 stage 会变成 rows，
+   *  但这一步该生成的是 rows + cabinets。 */
   function generateStage(): void {
-    generateTo(stage.value)
-    notify(`已重新生成「${STAGE_LABELS[stage.value]}」；下游按需继续生成`)
+    const target = stepTargetStage()
+    generateTo(target)
+    notify(`已重新生成「${STAGE_LABELS[target]}」；下游按需继续生成`)
   }
 
   function generateNext(): void {
-    const target = NEXT_STAGE[stage.value]?.stage ?? stage.value
+    const current = stepTargetStage()
+    const target = NEXT_STAGE[current]?.stage ?? current
     generateTo(target)
     notify(`已生成到「${STAGE_LABELS[target]}」；下游按需继续生成`)
   }
@@ -95,84 +111,90 @@ export function useLayoutWorkflow(session: LayoutSession) {
   }
 
   function freezeStage(): void {
-    const current = stage.value
     const manualIds = new Set(doc.value.items.map((item) => item.id))
     const additions: LayoutItem[] = []
-    if (current === 'rows') {
-      for (const row of scene.value.rows) {
-        if (row.origin !== 'auto') continue
-        if (manualIds.has(row.id)) continue
-        additions.push({
-          id: makeId('man-row'),
-          kind: 'row',
-          axis: row.axis,
-          x: row.x,
-          y: row.y,
-          length: row.length,
-          label: row.label,
-          angle: row.angle,
-          locked: true,
-        })
-      }
-    } else if (current === 'cabinets') {
-      for (const item of scene.value.equipment) {
-        if (item.kind !== 'cabinet' || item.origin !== 'auto') continue
-        additions.push({
-          id: makeId('man-cab'),
-          kind: 'cabinet',
-          rect: { ...item.rect },
-          label: item.label,
-          rotation: item.rotation,
-          locked: true,
-          ...(item.rowId ? { rowId: item.rowId } : {}),
-        })
-      }
-    } else if (current === 'support') {
-      for (const item of scene.value.equipment) {
-        if (item.kind === 'cabinet' || item.kind === 'column' || item.origin !== 'auto') continue
-        additions.push({
-          id: makeId(`man-${item.kind}`),
-          kind: item.kind,
-          rect: { ...item.rect },
-          label: item.label,
-          rotation: item.rotation,
-          locked: true,
-        })
-      }
-    } else if (current === 'trays') {
-      for (const tray of scene.value.trays) {
-        if (tray.origin !== 'auto') continue
-        additions.push({
-          id: makeId('man-tray'),
-          kind: 'tray',
-          points: tray.points.map((point) => ({ ...point })),
-          width: tray.width,
-          role: tray.role,
-          ...(tray.rowId ? { rowId: tray.rowId } : {}),
-          locked: true,
-        })
+    // 按阶段顺序固化（rows 在 cabinets 之前），保证机柜的 rowId 指向已固化的行带
+    for (const current of stepStages()) {
+      if (current === 'rows') {
+        for (const row of scene.value.rows) {
+          if (row.origin !== 'auto') continue
+          if (manualIds.has(row.id)) continue
+          additions.push({
+            id: makeId('man-row'),
+            kind: 'row',
+            axis: row.axis,
+            x: row.x,
+            y: row.y,
+            length: row.length,
+            label: row.label,
+            angle: row.angle,
+            ...(row.depth !== doc.value.rules.cabinetD ? { depth: row.depth } : {}),
+            locked: true,
+          })
+        }
+      } else if (current === 'cabinets') {
+        for (const item of scene.value.equipment) {
+          if (item.kind !== 'cabinet' || item.origin !== 'auto') continue
+          additions.push({
+            id: makeId('man-cab'),
+            kind: 'cabinet',
+            rect: { ...item.rect },
+            label: item.label,
+            rotation: item.rotation,
+            locked: true,
+            ...(item.rowId ? { rowId: item.rowId } : {}),
+            ...(item.props ? { props: { ...item.props } } : {}),
+            ...(item.cabinetProps ? { cabinetProps: { ...item.cabinetProps } } : {}),
+          })
+        }
+      } else if (current === 'support') {
+        for (const item of scene.value.equipment) {
+          if (item.kind === 'cabinet' || item.kind === 'column' || item.origin !== 'auto') continue
+          additions.push({
+            id: makeId(`man-${item.kind}`),
+            kind: item.kind,
+            rect: { ...item.rect },
+            label: item.label,
+            rotation: item.rotation,
+            locked: true,
+          })
+        }
+      } else if (current === 'trays') {
+        for (const tray of scene.value.trays) {
+          if (tray.origin !== 'auto') continue
+          additions.push({
+            id: makeId('man-tray'),
+            kind: 'tray',
+            points: tray.points.map((point) => ({ ...point })),
+            width: tray.width,
+            role: tray.role,
+            ...(tray.rowId ? { rowId: tray.rowId } : {}),
+            locked: true,
+          })
+        }
       }
     }
     if (additions.length === 0) {
-      notify('当前阶段没有可固化的自动项')
+      notify('当前步骤没有可固化的自动项')
       return
     }
     update((draft) => {
       draft.items.push(...additions)
-    }, '固化本阶段')
+    }, '固化本步骤')
     notify(`已固化 ${additions.length} 项`)
   }
 
   function clearStageManual(): void {
-    const current = stage.value
-    const items = manualItemsOfStage(doc.value, current)
+    const stages = new Set(stepStages())
+    const items = doc.value.items.filter((item) => stages.has(stageOfItem(item)))
     if (items.length === 0) {
-      notify('当前阶段没有手工项')
+      notify('当前步骤没有手工项')
       return
     }
-    if (!window.confirm(`清空 ${STAGE_LABELS[current]} 的 ${items.length} 个手工项？`)) return
+    const label = STAGE_LABELS[stepTargetStage()]
+    if (!window.confirm(`清空「${label}」的 ${items.length} 个手工项？`)) return
     update((draft) => {
-      draft.items = draft.items.filter((item) => stageOfItem(item) !== current)
+      draft.items = draft.items.filter((item) => !stages.has(stageOfItem(item)))
     }, '清空手工项')
     selection.value = null
   }

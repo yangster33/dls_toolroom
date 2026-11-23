@@ -13,6 +13,7 @@ import { activeLevel as activeLevelOf } from '../model/levels'
 import {
   availableSteps,
   hasAllStepsFlag,
+  stageOfStep,
   stepSpec,
   type StepKey,
   type StepSpec,
@@ -46,13 +47,18 @@ export function useLayoutSession() {
   const placement = usePlacementPrefs()
   const { snapGrid, legendCollapsed, toggleLegend } = useViewPrefs()
 
-  /** 引擎阶段；与用户步骤解耦（第 2 步地板仍属 room 阶段）。 */
-  const stage = ref<StageKey>('room')
   const allSteps = hasAllStepsFlag()
   const activeStep = ref<StepKey>(readStoredStep())
+  /**
+   * 引擎阶段指针；**从上次步骤推导**，否则刷新后 `stage` 回到 room，
+   * 第 3/4 步的「生成本步」按钮会因为 `stage === 'room'` 而消失。
+   */
+  const stage = ref<StageKey>(stageOfStep(activeStep.value))
   const roomOnly = computed(() => !allSteps)
   const showDownstream = computed(() => !roomOnly.value)
-  const unlockedStep = ref(3)
+  /** 正式入口放出的最后一步：每落一步只改这个数。 */
+  const STEP_UNLOCKED = 4
+  const unlockedStep = ref(STEP_UNLOCKED)
   const visibleSteps = computed<StepSpec[]>(() => {
     const steps = availableSteps()
     return allSteps ? steps : steps.filter((step) => step.no <= unlockedStep.value)

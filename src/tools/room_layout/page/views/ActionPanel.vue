@@ -122,25 +122,19 @@ const { roomActionGroups, activeToolLabel, activeToolHint } = api.tools
           </div>
         </div>
       </template>
-      <template v-else-if="stage === 'rows'">
+      <template v-else-if="activeStep === 'cabinets'">
         <button class="btn btn-xs" type="button" @click="autoRows">自动布列</button>
-        <button class="btn btn-xs" type="button" @click="tool = 'place-row'">加一行</button>
-        <button class="btn btn-xs" type="button" @click="freezeStage">固化行带</button>
-        <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
-          清空手工行带
-        </button>
-      </template>
-      <template v-else-if="stage === 'cabinets'">
+        <button class="btn btn-xs" type="button" @click="tool = 'place-row'">加行带</button>
         <button class="btn btn-xs" type="button" @click="tool = 'place-cabinet'">放机柜</button>
         <button class="btn btn-xs" type="button" :disabled="!selection" @click="promoteSelection">
           固定选中
         </button>
-        <button class="btn btn-xs" type="button" @click="freezeStage">固化机柜</button>
+        <button class="btn btn-xs" type="button" @click="freezeStage">固化本步</button>
         <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
-          清空手工柜
+          清空手工项
         </button>
       </template>
-      <template v-else-if="stage === 'support'">
+      <template v-else-if="activeStep === 'support'">
         <button class="btn btn-xs" type="button" @click="tool = 'place-power'">加电源</button>
         <button class="btn btn-xs" type="button" @click="tool = 'place-battery'">加电池</button>
         <button class="btn btn-xs" type="button" @click="tool = 'place-ac'">加空调</button>
@@ -157,7 +151,7 @@ const { roomActionGroups, activeToolLabel, activeToolHint } = api.tools
           清空手工配套
         </button>
       </template>
-      <template v-else-if="stage === 'trays'">
+      <template v-else-if="activeStep === 'trays'">
         <button class="btn btn-xs" type="button" @click="tool = 'draw-tray'">画主干</button>
         <button class="btn btn-xs" type="button" @click="freezeStage">固化走线架</button>
         <button class="btn btn-xs btn-ghost" type="button" @click="clearStageManual">
