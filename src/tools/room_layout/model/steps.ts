@@ -12,7 +12,13 @@
  * 等 `StageKey` 增加 `'floor'`、`Level.floor` 与 `compute()` 的 floor 阶段后再打开。
  */
 import type { LayoutDoc, LayoutScene, StageKey, ToolMode } from './types'
-import { finishFloorStep, finishRoomStep, finishSupportStep, type FinishResult } from './finish'
+import {
+  finishCabinetStep,
+  finishFloorStep,
+  finishRoomStep,
+  finishSupportStep,
+  type FinishResult,
+} from './finish'
 
 export type StepKey =
   | 'room'
@@ -109,6 +115,7 @@ export const STEP_SPECS: StepSpec[] = [
     stages: ['rows', 'cabinets'],
     tools: ['select', 'place-row', 'place-cabinet', 'pan'],
     ready: true,
+    finish: finishCabinetStep,
   },
   {
     key: 'trays',

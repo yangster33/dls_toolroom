@@ -6,10 +6,17 @@
  *
  * 本轮只实现第 1 步（房间轮廓）；后续步骤按需追加。
  */
-import { polygonSelfIntersects } from './geom'
+import {
+  equipmentPolygon,
+  orientedRectInsidePolygon,
+  polygonsOverlap,
+  polygonSelfIntersects,
+  rowRect,
+} from './geom'
 import { activeLevel, levelArea, levelHoles, nearestWallEdge, openingsOnLevel } from './levels'
 import { netArea, ringInsideRing, ringsOverlap, wallGeometry } from './polygons'
 import { floorOf } from './floor'
+import { targetCabinetCount } from './stage'
 import type { EquipmentItem, LayoutDoc, LayoutScene, SupportProps } from './types'
 
 type SupportPropsLike = Partial<SupportProps>
@@ -302,6 +309,100 @@ export function finishFloorStep(doc: LayoutDoc): FinishResult {
         elementIds: [],
       })
     }
+  }
+
+  return { blockers, warnings }
+}
+
+/**
+ * 第 4 步 · 机柜完成判据。
+ *
+ * - 无机柜 → warning（可在步骤卡里勾「本机房无机柜」跳过）；
+ * - 目标柜数未达 → warning；
+ * - 行带越出房间 / 机柜挂的行带已不存在 → blocker；
+ * - 列头柜还没绑定服务列 → warning（第 3 步会提示同一事实，各自在自检里显示）；
+ * - 机柜之间重叠 → blocker（配套重叠归第 3 步与校核面板）。
+ *
+ * 只判「这一版能不能往下走」，不是合规结论；合规项仍由校核面板承担。
+ */
+export function finishCabinetStep(doc: LayoutDoc, scene?: LayoutScene): FinishResult {
+  const blockers: FinishIssue[] = []
+  const warnings: FinishIssue[] = []
+
+  const sceneCabinets = scene ? scene.equipment.filter((item) => item.kind === 'cabinet') : []
+  const docCabinets = doc.items.filter((item): item is EquipmentItem => item.kind === 'cabinet')
+  const cabinetCount = scene ? sceneCabinets.length : docCabinets.length
+  const target = scene ? scene.metrics.targetCabinets : targetCabinetCount(doc)
+
+  if (cabinetCount === 0) {
+    warnings.push({
+      id: 'cab-none',
+      message: '还没有机柜：放机柜，或在卡片里勾选「本机房无机柜」。',
+      elementIds: [],
+    })
+  } else if (target > cabinetCount) {
+    warnings.push({
+      id: 'cab-below-target',
+      message: `目标 ${target} 台，当前 ${cabinetCount} 台，还差 ${target - cabinetCount} 台。`,
+      elementIds: [],
+    })
+  }
+
+  if (scene) {
+    // 行带越界：口径与校核的 inside 一致（带角度的整块行带都要在房间里）
+    for (const row of scene.rows) {
+      const inside = orientedRectInsidePolygon(rowRect(row), row.angle, scene.outline, {
+        x: row.x,
+        y: row.y,
+      })
+      if (inside) continue
+      blockers.push({
+        id: `cab-row-outside-${row.id}`,
+        message: `行带 ${row.label} 越出了房间轮廓，请缩短或移回室内。`,
+        elementIds: [row.id],
+      })
+    }
+
+    // 机柜挂的行带已不存在：只查文档里的手工柜——自动柜由当前行带现场生成，rowId 必然有效
+    const rowIds = new Set(scene.rows.map((row) => row.id))
+    for (const item of docCabinets) {
+      if (!item.rowId || rowIds.has(item.rowId)) continue
+      blockers.push({
+        id: `cab-row-missing-${item.id}`,
+        message: `${item.label} 所属行带已不存在，请拖到现有行带或重新布列。`,
+        elementIds: [item.id],
+      })
+    }
+
+    // 机柜之间重叠（障碍物、配套不参与这一条）
+    for (let index = 0; index < sceneCabinets.length; index += 1) {
+      for (let other = index + 1; other < sceneCabinets.length; other += 1) {
+        const a = sceneCabinets[index]!
+        const b = sceneCabinets[other]!
+        if (!polygonsOverlap(equipmentPolygon(a), equipmentPolygon(b))) continue
+        blockers.push({
+          id: `cab-overlap-${a.id}-${b.id}`,
+          message: `${a.label} 与 ${b.label} 重叠。`,
+          elementIds: [a.id, b.id],
+        })
+      }
+    }
+  }
+
+  const columnHeads = doc.items.filter(
+    (item): item is EquipmentItem => item.kind === 'power' && item.props?.family === 'column-head',
+  )
+  const unboundColumnHeads = columnHeads.filter(
+    (item) => (item.props?.servedRowIds ?? []).length === 0,
+  )
+  if (unboundColumnHeads.length > 0) {
+    warnings.push({
+      id: 'cab-column-head-unbound',
+      message: `${unboundColumnHeads
+        .map((item) => item.label)
+        .join('、')} 还没绑定服务列；第 4 步可按几何自动归属，也可在属性面板指定。`,
+      elementIds: unboundColumnHeads.map((item) => item.id),
+    })
   }
 
   return { blockers, warnings }
