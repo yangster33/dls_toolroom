@@ -563,4 +563,4 @@ tool27 设计图框 ──导出──▶ sheet-*.page.json（dls.sheet-page v1�
 | **M2 GIS 接入**（组页 + 分幅） | GIS 立项；届时新增 `compose()`，不是改图框 |
 | 分幅 / 块库 / 图层注册表 | 无消费方，接口形状靠猜 |
 | `SheetPage` JSON Schema | 等第一个消费方提出校验需求 |
-| **tool27 对外文档补「图纸页」** | `public/docs/sheet_template/tool.md:20` 与 `docs/2026-11-08-sheet-template-tool.md` 仍只写 JSON/DXF（A 之后产生的小缺口） |
+| ~~**tool27 对外文档补「图纸页」**~~ ✅ 2026-11-23 | 已补：`public/docs/sheet_template/{tool,tech,tao}.md` 与 `docs/2026-11-08-sheet-template-tool.md` 追加记录 |

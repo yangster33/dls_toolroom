@@ -7,6 +7,7 @@ SheetDocument (schemaVersion 2)
 └─ template: SheetTemplate   # 纸张、边距、图框、图签单元格（预设/用户文字+逐格样式）、字高、主题
         │
         ├─ buildSheetLayout() → SheetLayout（mm 坐标、线、文字、单元格）
+        ├─ toSheetPage()      → SheetPage（图纸页契约：mm + contentArea + provenance）
         ├─ sheetToDxf()       → 单张 DXF R2010 ASCII 字符串
         ├─ sheetToDxfMulti()  → 多图幅并排 DXF 字符串
         └─ validateTemplate() → 结构/边距/字高/溢出/超框校验
@@ -297,9 +298,9 @@ panels/                 # PanelSection、画布/单元格/图幅/字体/图签/�
 useSheetEditor.ts       # 编辑器 facade（组合 editor/*）
 editor/                 # 历史、选区、单元格、纸张、视图、视口、键盘、持久化
 grid/                   # 网格命令 + GridToolbar / GridTable + 选区与尺寸拖拽
-model/                  # 类型、纸张、网格、预设、布局、校验（纯模型层）
-export/                 # JSON/DXF 导出、批量、导入、Schema 校验
-dxf/                    # DXF 生成（样式 / 写入器 / 入口）
+model/                  # 编辑器侧模型：网格、预设数据、校验、序列化
+plot/                   # 出图内核：类型、纸张、布局、网格→单元格、DXF、图纸页契约
+export/                 # JSON / DXF / 图纸页导出、批量、导入、Schema 校验
 styles/                 # 全局 CSS，全部以 .sheet-page 为祖先
 schema/sheetTemplate.schema.json  # 唯一 Schema 真源，运行时直接 import
 ```
@@ -311,3 +312,32 @@ schema/sheetTemplate.schema.json  # 唯一 Schema 真源，运行时直接 impor
 - 显示开关以 `viewState.groups` 为单一真值；
 - 网格表格与图纸预览共用 `model/layout/cellTypography` 的字号 / 标签缩放 / inline 判定；
 - JSON Schema 只有 `schema/sheetTemplate.schema.json` 一份，不再保留 TS 手写副本或 `docs/assets` 拷贝。
+
+## 十一、图纸页契约（2026-11-23）
+
+`plot/` 是**出图内核**（17 个生产文件 / 约 1,470 有效行），对外只有 `plot/index.ts` 一个入口（43 个导出）。
+
+边界（有测试守卫）：
+
+- 内核内不 import `vue`、不 import 工具其他目录，只允许自身相对路径与 `@tarikjabiri/dxf`；
+- 工具内其他文件（含测试）只能 `from './plot'`，深路径直接红；
+- 守住这两条，整目录可以原样下沉到 `src/tools/shared/sheet/`，只改 import 前缀。
+
+`toSheetPage(template)` 把模板烘焙成一张图纸页：
+
+| 字段 | 说明 |
+|---|---|
+| `format` / `version` / `unit` / `axes` | `dls.sheet-page` / `1` / `mm` / `y-down`，恒定 |
+| `paper` / `frame` / `titleBlock` | 纸面 mm 矩形 |
+| `contentArea` | 保守内容区：图框扣除贴底或贴顶的图签带（A3 横 385×277 → 385×221） |
+| `contentBounds` | 图框全内区（= `frame`） |
+| `entities` | `lines` / `texts` / `rects` / `cells`，均为纸面 mm 几何 |
+| `provenance` | 产出工具、模板 id、模板 `schemaVersion`、烘焙时间 |
+| `world` / `scale` | 可选；缺省不落键 = 纸面直出 |
+
+要点：
+
+- 纯函数、不改入参、产物可 `JSON.stringify`（可选字段缺省时不落键）；
+- `bakedAt` 可注入，便于“同一模板重复烘焙结果稳定”的断言；
+- 消费方按“图框 1:1、内容 1/scale、线宽字号按打印 mm”三条铁律渲染，参考实现见 `scripts/sheet-page-preview.mjs`；
+- 分幅、块库、图层注册表当前不做，等真实消费方证明需求后再加。

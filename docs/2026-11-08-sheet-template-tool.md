@@ -671,3 +671,33 @@ const flipY = (y: number) => layout.paper.h - y
 5. 和 `room_layout` 解耦后，两边都更干净。
 
 建议先做 **MVP：A0~A5 + 字高表 + 3 套模板 + SVG 预览 + JSON/JSON Schema + 语义校验**，确认图签样式和字高规则后，再加交互编辑和 DXF。
+
+---
+
+## 十一、2026-11-23 追加：出图内核与图纸页
+
+本文件写于 2026-11-08（可行性调研阶段），以下为实现后的追加记录，不回改历史结论。
+
+### 11.1 目录与边界（2026-11-22 重构后）
+
+- `sheetTemplate.ts` 已删除，模型拆到 `model/{types,grid,presets,layout,validate}`；
+- JSON Schema 只保留 `schema/sheetTemplate.schema.json` 一份；
+- 生产文件全部 ≤500 有效行，守卫见 `__tests__/maxLines.spec.ts`。
+
+### 11.2 出图内核 `plot/`（2026-11-23）
+
+- 把「纸面 + 图框 + 图签 + DXF」抽成 `plot/`（17 个生产文件 / 约 1,470 有效行），
+  对外只有 `plot/index.ts` 一个入口（43 个导出）；
+- 内核零 `vue`、零工具内部依赖，可整目录下沉到 `src/tools/shared/sheet/`；
+- 双向边界都有测试守卫：内核依赖白名单 / 导出面固定；工具侧只允许 `from './plot'`。
+
+### 11.3 图纸页契约（单向导出）
+
+- `toSheetPage(template)` → `SheetPage`（`dls.sheet-page` v1）：纸面 mm、y 向下、
+  图框/图签矩形 + `contentArea` 保守内容区 + 实体 + 溯源信息；`world` / `scale` 可选；
+- 工具 27 导出检查器提供「图纸页」按钮，产物 `sheet-<幅面>-<方向>.page.json`；
+- 消费参考实现 `scripts/sheet-page-preview.mjs`（图框 1:1、内容 1/scale、裁剪 + 覆盖校验）；
+- **只做单向**：其他工具消费图纸页，不回读、不改图框；改图框请回工具 27 重新导出。
+
+设计与批次记录见 `plan/2026-11-23-sheet-page-contract-plan.md`，内核说明见
+`src/tools/sheet_template/plot/README.md`。
