@@ -469,3 +469,40 @@ b3 补齐 `dxf/`（201 行）+ `contract.ts` + `index.ts` 后，预计 **约 1,4
 | 消费方接入 | 工具内 48 文件全部经入口；工具外仍为 0（守卫拦着） |
 | 单测 / e2e | 135 例 / 12 条 |
 | 待办 | M1 下沉（触发条件见 §7）、M2 消费方接入（tool28 出图 / GIS） |
+
+## 14. M0 之后：契约出口与消费参考实现（2026-11-23）
+
+计划外补的两件小事，把「单向转化」从“设计成立”推到“能跑、能验、能抄”。两条提交：
+
+| 提交 | 内容 |
+|---|---|
+| `37d7265` | tool27 导出检查器新增「图纸页」按钮：`useSheetExport.exportPage()` → `toSheetPage()` → `sheet-<幅面>-<方向>.page.json`；e2e 扩到 JSON / DXF / 图纸页三种产物 |
+| `0001dc7` | `scripts/sheet-page-preview.mjs`：消费端参考实现 + `plot/README.md` 消费铁律 |
+
+### 14.1 出口（tool27 → 文件）
+
+- 位置：导出检查器 `JSON | DXF` 下方整行按钮「图纸页」，带一句契约说明；
+- 文件名：`sheet-A3-landscape.page.json`；内容即 §5 的 `SheetPage`（`format/version/unit/axes` + 几何 + `provenance`）；
+- e2e 断言：文件名、`format`、`version`、`unit`、`axes`、`contentArea.h < frame.h`、实体非空；
+  产物另存 `test-results/sheet-page-A2-landscape.page.json`（gitignored）供脚本验证。
+
+### 14.2 消费（文件 → 任意画布）
+
+```bash
+node scripts/sheet-page-preview.mjs test-results/sheet-page-A2-landscape.page.json \
+  --scale 50 --world 12000x8000 --out page.svg
+```
+
+- 图框/图签/纸张实体按纸面 `scale 1` 绘制；内容按 `1/50` 缩放后放进 `contentArea`；
+- 越界内容由 `clipPath` 裁掉；内容侧线宽按 `打印mm × scale` 换算（禁用 `non-scaling-stroke`）；
+- 覆盖校验：A2 横 1:50 可容纳 **27.95 × 17.20 m**；内容 12×8 m → 适配（exit 0）；
+  换成 40×30 m → 超出（exit 1）并提示「建议 1:100」。
+
+### 14.3 实测产物
+
+A2 横版 1:50 渲染（2246×1588 PNG，`test-results/page-1-50.png`）：
+图框 559×400mm、分区 1–6 / A–D、GB 图签（工程名称/图号/比例/日期等）、
+内容区 559×344mm、内容框 240×160mm（1 m 网格）全部落位正确。
+
+**结论**：契约已被一个「非 tool27 的消费者」实际读通——这就是给 tool28 / GIS 的最小可复制样板。
+后续若消费方需要参数化幅面或分幅，再按下沉触发条件（§7）启动 M1。
