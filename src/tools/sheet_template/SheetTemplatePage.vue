@@ -8,7 +8,7 @@
         </p>
         <h1>{{ toolConfig?.name || '图框图签生成' }}</h1>
         <p class="page-desc">
-          A0~A5 与 A3+1 / A3+1/2 加长横版、国标风格图框、交互式图签设计；支持 JSON 与 DXF 导出。
+          A0~A5 与 A3+1 / A3+1/2 加长横版、国标风格图框、交互式图签设计；支持 JSON、DXF 与图纸页导出。
         </p>
       </div>
       <div class="page-actions">

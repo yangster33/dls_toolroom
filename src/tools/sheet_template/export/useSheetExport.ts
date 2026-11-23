@@ -1,5 +1,5 @@
 /**
- * 导出 facade：JSON / DXF 单文件 + 批量导出 + JSON 导入。
+ * 导出 facade：JSON / DXF / 图纸页 + 批量导出 + JSON 导入。
  *
  * 具体实现按域拆在：
  * - `useSheetImport`：读文件、Schema 校验、迁移；
