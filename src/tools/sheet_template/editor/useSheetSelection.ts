@@ -4,7 +4,8 @@
  * 只读文档，不改文档；所有写操作由 cellEdit / grid 命令负责。
  */
 import { computed, ref, type Ref } from 'vue'
-import type { GridCell, SheetDocument, TitleBlockCell } from '../plot/types/model'
+import type { GridCell, SheetDocument, TitleBlockCell } from '../plot'
+
 import { resolveTitleBlockCells } from '../model/grid'
 import { columnName } from '../sheetGridLabels'
 

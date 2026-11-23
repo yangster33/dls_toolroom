@@ -5,8 +5,8 @@
  */
 import { computed, reactive, ref, type Ref } from 'vue'
 import { cloneTemplate } from '../model/serialize'
-import { defaultMargins, isLandscapeOnlyPaper, paperDimensions } from '../plot/paper'
-import type { SheetDocument, SheetTemplate } from '../plot/types/model'
+import { defaultMargins, isLandscapeOnlyPaper, paperDimensions, type SheetDocument, type SheetTemplate } from '../plot'
+
 import type { ViewState } from '../sheetView'
 import { downloadBlob } from '@/utils/download'
 import { batchFileName, type BatchOrientation, type BatchPaperSize } from './sheetDownload'
@@ -141,7 +141,7 @@ export function useSheetExportBatch(options: SheetExportBatchOptions) {
   }
 
   async function exportBatchDxf(jobs: BatchJob[]): Promise<void> {
-    const { sheetToDxfMulti } = await import('../plot/dxf/sheetDxf')
+    const { sheetToDxfMulti } = await import('../plot')
     const dxf = sheetToDxfMulti(
       jobs.map((job) => templateForBatchJob(job)),
       dxfOptions(),
@@ -156,7 +156,7 @@ export function useSheetExportBatch(options: SheetExportBatchOptions) {
   async function exportBatchZip(jobs: BatchJob[]): Promise<void> {
     const [{ default: JSZip }, { sheetToDxf }] = await Promise.all([
       import('jszip'),
-      import('../plot/dxf/sheetDxf'),
+      import('../plot'),
     ])
     const zip = new JSZip()
     for (const job of jobs) {

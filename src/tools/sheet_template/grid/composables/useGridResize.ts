@@ -2,7 +2,7 @@
  * 列宽 / 行高拖拽：手柄按下后按 px 位移换算 mm，拖拽包在 begin/end 事务里。
  */
 import { onBeforeUnmount, ref, type ComputedRef, type Ref } from 'vue'
-import type { TitleBlockGrid } from '../../plot/types/model'
+import type { TitleBlockGrid } from '../../plot'
 
 export interface GridResizeOptions {
   grid: ComputedRef<TitleBlockGrid>

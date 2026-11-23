@@ -5,7 +5,7 @@
  * 可见性判定（`ViewState` / `isGroupVisible`）已下沉到 `plot/visibility.ts`：
  * 内核渲染与 DXF 写出只认「分组是否可见」，不依赖这里的视图树。
  */
-import { isGroupVisible, type ViewState } from './plot/visibility'
+import { isGroupVisible, type ViewState } from './plot'
 
 export { isGroupVisible }
 export type { ViewState }

@@ -5,7 +5,8 @@
  */
 import { ref, type Ref } from 'vue'
 import { migrateToGrid, syncCellsFromGrid } from '../model/grid'
-import type { SheetDocument, SheetTemplate } from '../plot/types/model'
+import type { SheetDocument, SheetTemplate } from '../plot'
+
 import { formatSchemaErrors, getDocumentValidator } from './sheetSchemaValidator'
 
 export interface SheetImportOptions {

@@ -7,7 +7,8 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { migrateToGrid, syncCellsFromGrid } from '../model/grid'
 import { validateTemplate } from '../model/validate'
-import type { SheetDocument } from '../plot/types/model'
+import type { SheetDocument } from '../plot'
+
 import { createDefaultViewState, type ViewState } from '../sheetView'
 
 const STORAGE_KEY = 'dls.sheet-template.v2'

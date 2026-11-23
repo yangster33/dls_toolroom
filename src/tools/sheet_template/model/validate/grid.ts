@@ -1,7 +1,7 @@
 /**
  * 网格级语义校验：行列定义缺失、轨道合计与图签尺寸不一致、单元格越界 / 跨度为 0 / 相互重叠。
  */
-import type { SheetTemplate, ValidationIssue } from '../../plot/types/model'
+import type { SheetTemplate, ValidationIssue } from '../../plot'
 
 export function collectGridIssues(template: SheetTemplate): ValidationIssue[] {
   if (template.titleBlock.layoutMode !== 'grid') return []

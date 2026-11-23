@@ -84,8 +84,10 @@ describe('架构守卫 · 边界', () => {
 })
 
 describe('架构守卫 · 分层', () => {
-  const MODEL_LAYER = /(^|\/)(editor|page|grid|canvas|export|dxf)\//
+  const MODEL_LAYER = /(^|\/)(editor|page|grid|canvas|export|dxf|plot)\//
   const UPPER_OF_EXPORT = /(^|\/)(editor|page|grid|canvas)\//
+  const PLOT_ROOT = path.join(MODULE_ROOT, 'plot')
+  const PLOT_ENTRY = path.join(PLOT_ROOT, 'index.ts')
 
   it('model/** 不依赖 vue 与任何上层（目录出现后自动生效）', () => {
     const violations = PRODUCTION.filter((file) => rel(file).startsWith('model/')).flatMap((file) =>
@@ -96,14 +98,36 @@ describe('架构守卫 · 分层', () => {
     expect(violations).toEqual([])
   })
 
-  it('export/** 与 dxf/** 不反向依赖 editor/page/grid/canvas', () => {
+  it('export/**、dxf/**、plot/dxf/** 不反向依赖 editor/page/grid/canvas', () => {
     const violations = PRODUCTION.filter(
-      (file) => rel(file).startsWith('export/') || rel(file).startsWith('dxf/'),
+      (file) =>
+        rel(file).startsWith('export/') ||
+        rel(file).startsWith('dxf/') ||
+        rel(file).startsWith('plot/dxf/'),
     ).flatMap((file) =>
       specifiers(file)
         .filter((spec) => UPPER_OF_EXPORT.test(spec))
         .map((spec) => `${rel(file)} -> ${spec}`),
     )
+    expect(violations).toEqual([])
+  })
+
+  it('plot/ 之外只能经 ./plot 入口引用内核，禁止深路径（含测试）', () => {
+    const all = walk(MODULE_ROOT).filter((file) => /\.(ts|vue)$/.test(file))
+    const violations = all
+      .filter((file) => !file.startsWith(`${PLOT_ROOT}${path.sep}`))
+      .flatMap((file) =>
+        specifiers(file)
+          .filter((spec) => spec.startsWith('.'))
+          .map((spec) => ({ spec, target: path.resolve(path.dirname(file), spec) }))
+          .filter(
+            ({ target }) =>
+              target !== PLOT_ROOT &&
+              target !== PLOT_ENTRY &&
+              target.startsWith(`${PLOT_ROOT}${path.sep}`),
+          )
+          .map(({ spec }) => `${path.relative(MODULE_ROOT, file)} -> ${spec}`),
+      )
     expect(violations).toEqual([])
   })
 

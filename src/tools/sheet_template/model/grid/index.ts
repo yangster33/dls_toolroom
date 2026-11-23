@@ -9,7 +9,8 @@ export {
   syncCellsFromGrid,
   trackId,
 } from './gridModel'
-export { gridToAbsoluteCells, resolveTitleBlockCells } from '../../plot/layout/resolveCells'
+export { gridToAbsoluteCells, resolveTitleBlockCells } from '../../plot'
+
 export {
   deleteGridColumn,
   deleteGridRow,

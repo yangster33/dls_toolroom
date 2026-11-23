@@ -3,8 +3,7 @@
  *
  * 纯函数，不依赖 vue；自适应复用 `model/text.ts` 的同一套文字度量。
  */
-import type { GridTrack, TitleBlockGrid } from '../../plot/types/model'
-import { measureTextWidth } from '../../plot/text'
+import { measureTextWidth, type GridTrack, type TitleBlockGrid } from '../../plot'
 
 function normalizeTracks(tracks: GridTrack[], total: number): void {
   if (!tracks.length) return

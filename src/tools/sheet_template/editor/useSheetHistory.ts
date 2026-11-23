@@ -5,7 +5,7 @@
  * 丢弃快照、不写历史（合并失败、目标格不存在等空操作不留记录）。
  */
 import { ref, type Ref } from 'vue'
-import type { SheetDocument } from '../plot/types/model'
+import type { SheetDocument } from '../plot'
 
 export interface SheetHistoryOptions {
   doc: Ref<SheetDocument>

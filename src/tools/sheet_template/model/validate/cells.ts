@@ -1,10 +1,9 @@
 /**
  * 单元格级语义校验：ID 重复、越出图签、宽高为 0、字高低于幅面下限、文字溢出。
  */
-import type { SheetTemplate, ValidationIssue } from '../../plot/types/model'
-import { recommendedFontSizes } from '../../plot/paper'
+import { measureTextWidth, recommendedFontSizes, type SheetTemplate, type ValidationIssue } from '../../plot'
+
 import { resolveTitleBlockCells } from '../grid'
-import { measureTextWidth } from '../../plot/text'
 
 export function collectCellIssues(template: SheetTemplate): ValidationIssue[] {
   const issues: ValidationIssue[] = []

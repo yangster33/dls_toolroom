@@ -2,7 +2,7 @@
  * 下载相关的纯函数：文件名清洗、图幅文件名、文本 / JSON 下载。
  */
 import { downloadBlob } from '@/utils/download'
-import type { PaperSize, SheetTemplate } from '../plot/types/model'
+import type { PaperSize, SheetTemplate } from '../plot'
 
 export type BatchPaperSize = Exclude<PaperSize, 'custom'>
 export type BatchOrientation = 'landscape' | 'portrait'

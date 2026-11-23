@@ -3,12 +3,13 @@
  */
 import { describe, expect, it } from 'vitest'
 import { ref, type Ref } from 'vue'
-import { buildSheetLayout } from '../plot/layout'
+import { buildSheetLayout, resolveCellTypography, type SheetDocument } from '../plot'
+
 import { createDefaultDocument, createTemplate } from '../model/presets'
-import type { SheetDocument } from '../plot/types/model'
+
 import { createGridCell, findFreeSlot, isSlotOccupied } from '../grid/gridFactory'
 import { useSheetGridCells } from '../grid/useSheetGridCells'
-import { resolveCellTypography } from '../plot/layout/cellTypography'
+
 import { resolveTitleBlockCells } from '../model/grid'
 
 function newDoc(): SheetDocument {

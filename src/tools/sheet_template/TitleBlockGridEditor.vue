@@ -18,7 +18,8 @@
 <script setup lang="ts">
 import { computed, provide, ref, toRef } from 'vue'
 import type { GridRange } from './model/grid'
-import type { SheetTemplate } from './plot/types/model'
+import type { SheetTemplate } from './plot'
+
 import { SHEET_GRID_KEY, type SheetGridActions, type SheetGridContext } from './grid/gridContext'
 import { useGridSelection } from './grid/composables/useGridSelection'
 import { columnName } from './sheetGridLabels'

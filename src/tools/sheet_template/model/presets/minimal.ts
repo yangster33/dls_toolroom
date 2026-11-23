@@ -2,7 +2,7 @@
  * 极简图签（180×56）：只保留图名 / 图号 / 工程 / 比例 / 日期 / 单位。
  * 纯数据，坐标单位 mm。
  */
-import type { TitleBlockCell } from '../../plot/types/model'
+import type { TitleBlockCell } from '../../plot'
 
 export function minimalTitleBlockCells(): TitleBlockCell[] {
   return [

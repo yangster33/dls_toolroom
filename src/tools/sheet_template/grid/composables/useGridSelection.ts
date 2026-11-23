@@ -4,7 +4,8 @@
  * 只改选中范围，不改文档；选中结果通过回调交给 facade 转 emit。
  */
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
-import type { GridCell, TitleBlockGrid } from '../../plot/types/model'
+import type { GridCell, TitleBlockGrid } from '../../plot'
+
 import type { GridRange } from '../../model/grid/gridOps'
 import type { GridSelectionApi } from '../gridContext'
 

@@ -1,4 +1,4 @@
-import type { GridCell, TitleBlockCell } from './plot/types/model'
+import type { GridCell, TitleBlockCell } from './plot'
 
 type CellContent = Pick<TitleBlockCell | GridCell, 'label' | 'text'>
 

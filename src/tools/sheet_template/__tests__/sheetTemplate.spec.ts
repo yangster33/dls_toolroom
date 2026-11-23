@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buildSheetLayout } from '../plot/layout'
+import { buildSheetLayout, defaultMargins, frameLayerFor, measureTextWidth, paperDimensions, recommendedFontSizes, sheetToDxf, sheetToDxfMulti, snapToSeries } from '../plot'
+
 import { createDefaultDocument, createTemplate, matchTemplateKind } from '../model/presets'
-import { defaultMargins, paperDimensions, recommendedFontSizes, snapToSeries } from '../plot/paper'
+
 import {
   deleteGridRow,
   gridFromAbsolute,
@@ -13,7 +14,7 @@ import {
   resolveTitleBlockCells,
   splitGridCell,
 } from '../model/grid'
-import { measureTextWidth } from '../plot/text'
+
 import { validateTemplate } from '../model/validate'
 import {
   createDefaultViewState,
@@ -22,7 +23,7 @@ import {
   viewGroupsFor,
   VIEW_TREE,
 } from '../sheetView'
-import { sheetToDxf, sheetToDxfMulti, frameLayerFor } from '../plot/dxf/sheetDxf'
+
 import SHEET_TEMPLATE_SCHEMA from '../schema/sheetTemplate.schema.json'
 
 function textEntityY(dxf: string, text: string): number | null {

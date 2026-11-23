@@ -2,7 +2,7 @@
  * 简洁图签（180×56）：工程/项目常用简化格式，可自由调整。
  * 纯数据，坐标单位 mm。
  */
-import type { TitleBlockCell } from '../../plot/types/model'
+import type { TitleBlockCell } from '../../plot'
 
 export function simpleTitleBlockCells(): TitleBlockCell[] {
   return [

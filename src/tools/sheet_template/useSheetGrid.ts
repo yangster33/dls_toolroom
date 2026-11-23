@@ -18,7 +18,8 @@ import {
   splitGridCell,
   syncCellsFromGrid,
 } from './model/grid'
-import type { GridCell, SheetDocument, TitleBlockGrid } from './plot/types/model'
+import type { GridCell, SheetDocument, TitleBlockGrid } from './plot'
+
 import type { GridRange } from './model/grid'
 import { createGridCell } from './grid/gridFactory'
 import { useSheetGridCells } from './grid/useSheetGridCells'

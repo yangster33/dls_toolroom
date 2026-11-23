@@ -5,7 +5,8 @@
  * 避免「子组件 emit → facade 再 emit」的二次转发层。
  */
 import { inject, type ComputedRef, type InjectionKey, type Ref } from 'vue'
-import type { GridCell, TitleBlockGrid } from '../plot/types/model'
+import type { GridCell, TitleBlockGrid } from '../plot'
+
 import type { GridRange } from '../model/grid/gridOps'
 
 export interface SheetGridActions {

@@ -9,7 +9,8 @@
  */
 import { ref, type Ref } from 'vue'
 import { syncCellsFromGrid } from '../model/grid'
-import type { SheetDocument, SheetTemplate } from '../plot/types/model'
+import type { SheetDocument, SheetTemplate } from '../plot'
+
 import type { ViewState } from '../sheetView'
 import { downloadJson, downloadText, sheetFileStem } from './sheetDownload'
 import { useSheetImport } from './useSheetImport'
@@ -65,7 +66,7 @@ export function useSheetExport(options: SheetExportOptions) {
 
   async function exportDxf(): Promise<void> {
     try {
-      const { sheetToDxf } = await import('../plot/dxf/sheetDxf')
+      const { sheetToDxf } = await import('../plot')
       const dxf = sheetToDxf(doc.value.template, {
         viewState: viewState.value,
         textScale: dxfTextScale.value,
