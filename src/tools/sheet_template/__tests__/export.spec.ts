@@ -10,7 +10,7 @@ import { batchFileName, sheetFileStem } from '../export/sheetDownload'
 import { formatSchemaErrors, getDocumentValidator } from '../export/sheetSchemaValidator'
 import { useSheetImport } from '../export/useSheetImport'
 import { useSheetExportBatch } from '../export/useSheetExportBatch'
-import { aciColor, dxfTextHeight, frameLayerFor } from '../dxf/dxfStyle'
+import { aciColor, dxfTextHeight, frameLayerFor } from '../plot/dxf/dxfStyle'
 import type { LayoutText } from '../plot/types/layout'
 
 function layoutText(overrides: Partial<LayoutText> = {}): LayoutText {

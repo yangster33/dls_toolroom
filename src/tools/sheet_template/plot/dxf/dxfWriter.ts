@@ -5,8 +5,8 @@
  * 图层选择、可见性过滤与文字样式。
  */
 import { DxfWriter, Units, point3d } from '@tarikjabiri/dxf'
-import type { SheetLayout } from '../plot/types/layout'
-import { isGroupVisible, type ViewState } from '../plot/visibility'
+import type { SheetLayout } from '../types/layout'
+import { isGroupVisible, type ViewState } from '../visibility'
 import {
   STYLE_BODY,
   STYLE_TITLE,

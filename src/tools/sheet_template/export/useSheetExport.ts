@@ -5,7 +5,7 @@
  * - `useSheetImport`：读文件、Schema 校验、迁移；
  * - `useSheetExportBatch`：幅面勾选与 DXF/ZIP；
  * - `sheetDownload`：文件名与下载；
- * - `dxf/sheetDxf`：DXF 生成。
+ * - `plot/dxf/sheetDxf`：DXF 生成。
  */
 import { ref, type Ref } from 'vue'
 import { syncCellsFromGrid } from '../model/grid'
@@ -65,7 +65,7 @@ export function useSheetExport(options: SheetExportOptions) {
 
   async function exportDxf(): Promise<void> {
     try {
-      const { sheetToDxf } = await import('../dxf/sheetDxf')
+      const { sheetToDxf } = await import('../plot/dxf/sheetDxf')
       const dxf = sheetToDxf(doc.value.template, {
         viewState: viewState.value,
         textScale: dxfTextScale.value,

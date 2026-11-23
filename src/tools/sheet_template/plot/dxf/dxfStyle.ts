@@ -4,8 +4,8 @@
  * 纯常量与纯函数，不依赖 DxfWriter，便于逐项测试。
  */
 import { TextHorizontalAlignment, TextVerticalAlignment } from '@tarikjabiri/dxf'
-import type { LayoutText } from '../plot/types/layout'
-import type { SheetTemplate } from '../plot/types/model'
+import type { LayoutText } from '../types/layout'
+import type { SheetTemplate } from '../types/model'
 
 export const FRAME_LAYER = 'SHEET-FRAME'
 export const TITLE_LAYER = 'SHEET-TITLE'

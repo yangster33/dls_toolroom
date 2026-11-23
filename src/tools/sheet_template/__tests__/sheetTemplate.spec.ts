@@ -22,7 +22,7 @@ import {
   viewGroupsFor,
   VIEW_TREE,
 } from '../sheetView'
-import { sheetToDxf, sheetToDxfMulti, frameLayerFor } from '../dxf/sheetDxf'
+import { sheetToDxf, sheetToDxfMulti, frameLayerFor } from '../plot/dxf/sheetDxf'
 import SHEET_TEMPLATE_SCHEMA from '../schema/sheetTemplate.schema.json'
 
 function textEntityY(dxf: string, text: string): number | null {

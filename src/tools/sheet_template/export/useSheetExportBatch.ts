@@ -141,7 +141,7 @@ export function useSheetExportBatch(options: SheetExportBatchOptions) {
   }
 
   async function exportBatchDxf(jobs: BatchJob[]): Promise<void> {
-    const { sheetToDxfMulti } = await import('../dxf/sheetDxf')
+    const { sheetToDxfMulti } = await import('../plot/dxf/sheetDxf')
     const dxf = sheetToDxfMulti(
       jobs.map((job) => templateForBatchJob(job)),
       dxfOptions(),
@@ -156,7 +156,7 @@ export function useSheetExportBatch(options: SheetExportBatchOptions) {
   async function exportBatchZip(jobs: BatchJob[]): Promise<void> {
     const [{ default: JSZip }, { sheetToDxf }] = await Promise.all([
       import('jszip'),
-      import('../dxf/sheetDxf'),
+      import('../plot/dxf/sheetDxf'),
     ])
     const zip = new JSZip()
     for (const job of jobs) {
