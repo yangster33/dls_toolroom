@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { OPENING_KIND_GROUPS, OPENING_LABELS } from '../../model/levels'
 import { usePageApi } from '../context'
 
@@ -18,6 +19,7 @@ const {
   updateSelectedLabel,
   updateSelectedNumber,
   updateSelectedTrayWidth,
+  updateSelectedTrayHeight,
   updateSelectedTrayTier,
   updateSelectedTrayMedium,
   updateSelectedTrayElevation,
@@ -26,6 +28,21 @@ const {
 } = api.items
 const { mediumLabels, kindLabels } = api.trays
 const { updatePipeParam, acIndoorUnits, pipeEndKey, updatePipeEnd } = api.support
+
+/** 常见走线架宽度规格（300/400/600/800），自定义值落在列表外时给一个占位项。 */
+const TRAY_WIDTH_PRESETS = [300, 400, 600, 800] as const
+const trayWidthOption = computed(() => {
+  const entity = selectedEntity.value
+  if (!entity || !('item' in entity) || entity.type !== 'tray') return 'custom'
+  return (TRAY_WIDTH_PRESETS as readonly number[]).includes(entity.item.width)
+    ? entity.item.width
+    : 'custom'
+})
+function onTrayWidthSelect(event: Event): void {
+  const value = Number((event.target as HTMLSelectElement).value)
+  if (Number.isFinite(value) && value > 0)
+    updateSelectedTrayWidth({ target: { value } } as unknown as Event)
+}
 </script>
 
 <template>
@@ -351,22 +368,46 @@ const { updatePipeParam, acIndoorUnits, pipeEndKey, updatePipeEnd } = api.suppor
       </div>
     </template>
 
-    <template v-else-if="showDownstream && selectedEntity.type === 'tray'">
+    <template v-else-if="selectedEntity.type === 'tray'">
       <p class="rl-hint">
         走线架：{{ selectedEntity.item.role === 'main' ? '主干' : '分支' }} ·
         {{ selectedEntity.item.points.length }} 个点
       </p>
-      <label class="field">
-        <span>宽度</span>
-        <input
-          class="input input-bordered input-xs"
-          type="number"
-          min="50"
-          :value="selectedEntity.item.width"
-          @change="updateSelectedTrayWidth($event)"
-        />
-      </label>
       <div class="field-grid">
+        <label class="field">
+          <span>宽度常用规格</span>
+          <select
+            class="select select-bordered select-xs"
+            :value="trayWidthOption"
+            @change="onTrayWidthSelect($event)"
+          >
+            <option v-for="w in TRAY_WIDTH_PRESETS" :key="w" :value="w">{{ w }} mm</option>
+            <option v-if="trayWidthOption === 'custom'" value="custom">
+              自定义 {{ selectedEntity.item.width }}
+            </option>
+          </select>
+        </label>
+        <label class="field">
+          <span>宽度（自定义）</span>
+          <input
+            class="input input-bordered input-xs"
+            type="number"
+            min="50"
+            :value="selectedEntity.item.width"
+            @change="updateSelectedTrayWidth($event)"
+          />
+        </label>
+        <label class="field">
+          <span>桥架高度 / 槽深</span>
+          <input
+            class="input input-bordered input-xs"
+            type="number"
+            min="30"
+            max="150"
+            :value="selectedEntity.item.height ?? 100"
+            @change="updateSelectedTrayHeight($event)"
+          />
+        </label>
         <label class="field">
           <span>层号</span>
           <input

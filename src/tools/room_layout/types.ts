@@ -54,6 +54,10 @@ export interface LayoutRules {
   trayElevation: number
   /** 走线架梁下最小净空（mm，第 5 步） */
   trayClearanceMin: number
+  /** 走线架顶部距楼板/障碍物最小净距（mm，规范对齐补丁） */
+  trayTopClearanceMin: number
+  /** 相邻 tier 的高度间隔（mm，用户拍板 300） */
+  trayTierGap: number
   /** 落地配套距墙（mm） */
   supportWallGap: number
   /** 列头柜 宽×深 */

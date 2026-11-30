@@ -14,12 +14,26 @@ const {
   toggleTier,
   currentTier,
   minClearance,
+  minTopClearance,
   clearanceMin,
+  topClearanceMin,
+  mixedWidths,
+  mediumFilter,
+  mediumLabels,
   rowSkipState,
   toggleSkipTrayRow,
   visibleTrays,
   trayFinish,
 } = api.trays
+
+type MediumKey = typeof mediumFilter.value
+const mediumOptions: Array<[MediumKey, string]> = [
+  ['all', '全部'],
+  ...(Object.entries(mediumLabels) as Array<[MediumKey, string]>),
+]
+function setMedium(key: MediumKey): void {
+  mediumFilter.value = key
+}
 </script>
 
 <template>
@@ -52,10 +66,21 @@ const {
       </label>
     </div>
 
+    <div class="tray-filter">
+      <button
+        v-for="[key, label] in mediumOptions"
+        :key="`medium-${key}`"
+        class="btn btn-xs"
+        :class="{ 'btn-primary': mediumFilter === key }"
+        type="button"
+        @click="setMedium(key)"
+      >
+        {{ label }}
+      </button>
+    </div>
     <p class="rl-hint">
-      分层（层号 / 介质 /
-      标高）是逻辑标记，走线仍按一张二维图自动路由；竖井为二维示意，不做洞口与剖面。
-      生成、固化与清空在「操作」卡里；选中走线架后到右侧属性面板改层号 / 介质 / 标高。
+      分层（层号 / 介质 / 标高）是逻辑标记，走线仍按一张二维图自动路由；竖井为二维示意。 宽度 ≠
+      高度，强弱电 / 光纤宜分槽；数值为经验参考值，按项目规范复核。
     </p>
 
     <h3 class="rl-sub-title">走线架 · {{ trayCount }} 段 · {{ totalLengthM.toFixed(1) }} m</h3>
@@ -71,8 +96,8 @@ const {
           {{ item.roleLabel }} · {{ item.kindLabel }}{{ item.manual ? ' · 手工' : '' }}
         </span>
         <span class="cabinet-row-meta">
-          第 {{ item.tier }} 层 · {{ item.mediumLabel }} · 底标高 {{ item.elevation }} ·
-          {{ item.lengthM.toFixed(1) }} m · 宽 {{ item.width }}
+          第 {{ item.tier }} 层 · {{ item.mediumLabel }} · 底标高 {{ item.elevation }} · 高
+          {{ item.height }} · {{ item.lengthM.toFixed(1) }} m · 宽 {{ item.width }}
         </span>
       </div>
       <p v-if="visibleTrays.length === 0" class="rl-hint">
@@ -94,10 +119,12 @@ const {
 
     <h3 class="rl-sub-title">净空</h3>
     <p v-if="minClearance !== null" class="rl-hint">
-      最不利净空 {{ minClearance }} mm（建议 ≥ {{ clearanceMin }} mm）· 地板面标高
-      {{ Math.round(floorSurface) }} mm
+      梁下净空 {{ minClearance }} mm（建议 ≥ {{ clearanceMin }} mm）· 顶部净距
+      {{ minTopClearance }} mm（建议 ≥ {{ topClearanceMin }} mm）
     </p>
-    <p v-else class="rl-hint">还没有走线架，净空暂不可算。</p>
+    <p v-if="mixedWidths" class="rl-hint">同一机房出现多种宽度；规范建议选用同一规格（参考）。</p>
+    <p v-if="minClearance === null" class="rl-hint">还没有走线架，净空暂不可算。</p>
+    <p class="rl-hint">地板面标高 {{ Math.round(floorSurface) }} mm。</p>
 
     <h3 class="rl-sub-title">本步自检 · 第 5 步</h3>
     <p v-if="trayFinish.blockers.length === 0 && trayFinish.warnings.length === 0" class="rl-hint">

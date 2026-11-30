@@ -150,6 +150,7 @@ export function normalizeItem(
           tier: item.tier,
           medium: item.medium,
           elevation: item.elevation,
+          height: item.height,
           kindType: item.kindType,
           fromLevelId: item.fromLevelId,
           toLevelId: item.toLevelId,
@@ -159,11 +160,17 @@ export function normalizeItem(
         },
         { elevation: 2400, fillRatio: 0.45 },
       )
+      // 规范对齐 P2：尾纤槽类型隐含规格（主干 300 / 分支列 240 × 深 100）。
+      // 用户显式写 width / height 优先；这里是「类型隐含规格」而非「灌默认值」，单测锁住。
+      const fiberTrough = spec.kind === 'fiber-trough'
+      const impliedWidth = fiberTrough ? (role === 'branch' ? 240 : 300) : 300
+      const width =
+        item.width === undefined ? impliedWidth : Math.max(50, finite(item.width, impliedWidth))
       const tray: TrayItem = {
         id: item.id,
         kind: 'tray',
         points,
-        width: Math.max(50, finite(item.width, 300)),
+        width,
         role,
         levelId,
         locked: true,
@@ -171,6 +178,7 @@ export function normalizeItem(
         ...(item.tier !== undefined ? { tier: spec.tier } : {}),
         ...(item.medium !== undefined ? { medium: spec.medium } : {}),
         ...(item.elevation !== undefined ? { elevation: spec.elevation } : {}),
+        ...(item.height !== undefined || fiberTrough ? { height: spec.height } : {}),
         // kindType 显式写了且与 role 推导不同才落库（避免老文档被灌满默认值）
         ...(item.kindType !== undefined && spec.kind !== role ? { kindType: spec.kind } : {}),
         ...(item.fromLevelId ? { fromLevelId: spec.fromLevelId } : {}),

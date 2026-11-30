@@ -13,10 +13,15 @@ export const TRAY_DEFAULT_MEDIUM: TrayMedium = 'mixed'
 export const TRAY_DEFAULT_ELEVATION = 2400
 export const TRAY_DEFAULT_SUPPORT_SPACING = 1500
 export const TRAY_DEFAULT_FILL_RATIO = 0.45
+/** 桥架高度 / 槽深默认 100mm（GB 50174 线槽高度不宜大于 150mm） */
+export const TRAY_DEFAULT_HEIGHT = 100
 /** 层号与标高合法区间 */
 export const TRAY_TIER_MAX = 8
 export const TRAY_ELEVATION_MIN = 100
 export const TRAY_ELEVATION_MAX = 6000
+/** 桥架高度合法区间（规范 ≤150） */
+export const TRAY_HEIGHT_MIN = 30
+export const TRAY_HEIGHT_MAX = 150
 
 export const TRAY_MEDIUM_LABELS: Record<TrayMedium, string> = {
   power: '强电',
@@ -36,6 +41,7 @@ export interface TraySpec {
   tier: number
   medium: TrayMedium
   elevation: number
+  height: number
   kind: TrayKind
   supportSpacing: number
   fillRatio: number
@@ -74,6 +80,7 @@ export function traySpecOf(
       | 'tier'
       | 'medium'
       | 'elevation'
+      | 'height'
       | 'kindType'
       | 'fromLevelId'
       | 'toLevelId'
@@ -92,6 +99,7 @@ export function traySpecOf(
     tier: clamp(item.tier, 0, TRAY_TIER_MAX, TRAY_DEFAULT_TIER),
     medium: pickMedium(item.medium),
     elevation: clamp(item.elevation, TRAY_ELEVATION_MIN, TRAY_ELEVATION_MAX, defaults.elevation),
+    height: clamp(item.height, TRAY_HEIGHT_MIN, TRAY_HEIGHT_MAX, TRAY_DEFAULT_HEIGHT),
     kind,
     supportSpacing: Math.max(
       300,
@@ -117,19 +125,49 @@ export function trayElevationOf(level: Level, item: Parameters<typeof traySpecOf
 }
 
 /**
- * 走线架顶标高处的净空（第 5 步口径）。
+ * 走线架所在的**物理层高**：地板面 + 基准标高 + 层号 × tierGap。
  *
- * 净空 = 层高 − 地板高 −（走线架相对底标高 + 架高）；
- * `trayWidth` 当架高用（水平宽度即垂直占用，方案示意口径）。
+ * `elevation` 是用户可覆盖的精确值；`tier` 只是分组，默认按 300mm/层映射，
+ * 让「多层」「强弱电垂直间距」有几何口径可算。
  */
-export function trayClearanceOf(
+export function tierElevationOf(
   level: Level,
-  item: Parameters<typeof traySpecOf>[0] & { width: number },
+  tier: number,
+  baseElevation: number,
+  tierGap = 300,
 ): number {
+  const safeTier = Math.min(TRAY_TIER_MAX, Math.max(0, Math.round(tier)))
+  return floorSurfaceOf(level) + baseElevation + safeTier * Math.max(0, tierGap)
+}
+
+/**
+ * 走线架顶标高处的**梁下净空**（规范对齐补丁）。
+ *
+ * 净空 = 层高 − 地板高 −（相对底标高 + 桥架高度）；
+ * 用 `height`（垂直占用）而**不是** `width`（水平宽度）——这是本次修的口径错误。
+ */
+export function trayClearanceOf(level: Level, item: Parameters<typeof traySpecOf>[0]): number {
   const floor = floorOf(level)
   const floorHeight = floor.kind === 'none' ? 0 : floor.height
   const spec = traySpecOf(item)
-  return Math.round(level.height - floorHeight - (spec.elevation + Math.max(0, item.width)))
+  return Math.round(level.height - floorHeight - (spec.elevation + spec.height))
+}
+
+/**
+ * 走线架顶部距楼板/障碍物的净距（与梁下净空是两件事）。
+ * = 层高 − 地板高 −（相对标高 + 桥架高度）− tier 抬升；单层时等于梁下净空。
+ */
+export function trayTopClearanceOf(
+  level: Level,
+  item: Parameters<typeof traySpecOf>[0],
+  tierGap = 300,
+): number {
+  const spec = traySpecOf(item)
+  const floor = floorOf(level)
+  const floorHeight = floor.kind === 'none' ? 0 : floor.height
+  return Math.round(
+    level.height - floorHeight - (spec.elevation + spec.height + spec.tier * Math.max(0, tierGap)),
+  )
 }
 
 /** SceneTray 上分层字段的形状（注意字段名是 kindType，避免与图元 kind 混淆）。 */
@@ -137,6 +175,7 @@ export interface TraySpecFields {
   tier: number
   medium: TrayMedium
   elevation: number
+  height: number
   kindType: TrayKind
   supportSpacing: number
   fillRatio: number
@@ -157,6 +196,7 @@ export function withTraySpec<T extends object>(
     tier: spec.tier,
     medium: spec.medium,
     elevation: spec.elevation,
+    height: spec.height,
     kindType: spec.kind,
     supportSpacing: spec.supportSpacing,
     fillRatio: spec.fillRatio,

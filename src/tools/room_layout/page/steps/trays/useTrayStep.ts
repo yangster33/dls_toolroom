@@ -3,13 +3,14 @@
  *
  * 分层（tier / medium）是逻辑标记，不改 A* 路由；竖井只做二维示意。
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import {
   TRAY_KIND_LABELS,
   TRAY_MEDIUM_LABELS,
   floorSurfaceOf,
   trayClearanceOf,
   traySpecOf,
+  trayTopClearanceOf,
 } from '../../../model/traySpec'
 import { stepSpec } from '../../../model/steps'
 import type { FinishResult } from '../../../model/finish'
@@ -27,6 +28,7 @@ export interface TrayListItem {
   mediumLabel: string
   kindLabel: string
   elevation: number
+  height: number
   lengthM: number
   width: number
   manual: boolean
@@ -34,6 +36,8 @@ export interface TrayListItem {
 
 export function useTrayStep(session: LayoutSession) {
   const { doc, scene, skipTrayRows, toggleSkipTrayRow, trayMultiLayer, setTrayMultiLayer } = session
+  /** 介质筛选（纯 UI 态，不持久化）：all / power / signal / fiber / mixed */
+  const mediumFilter = ref<TrayMedium | 'all'>('all')
 
   const trayCount = computed(() => scene.value.trays.length)
   const mainCount = computed(() => scene.value.trays.filter((item) => item.role === 'main').length)
@@ -91,6 +95,7 @@ export function useTrayStep(session: LayoutSession) {
         mediumLabel: TRAY_MEDIUM_LABELS[spec.medium],
         kindLabel: TRAY_KIND_LABELS[spec.kind],
         elevation: spec.elevation,
+        height: spec.height,
         lengthM,
         width: tray.width,
         manual: tray.origin === 'manual',
@@ -100,11 +105,13 @@ export function useTrayStep(session: LayoutSession) {
 
   /** 当前显示层：单层模式看所有 tray；多层模式看 tier === currentTier。 */
   const currentTier = computed(() => (trayMultiLayer.value ? 1 : 0))
-  const visibleTrays = computed(() =>
-    trayMultiLayer.value
-      ? trayList.value.filter((item) => item.tier === currentTier.value)
-      : trayList.value,
-  )
+  const visibleTrays = computed(() => {
+    let list = trayList.value
+    if (trayMultiLayer.value) list = list.filter((item) => item.tier === currentTier.value)
+    if (mediumFilter.value !== 'all')
+      list = list.filter((item) => item.medium === mediumFilter.value)
+    return list
+  })
 
   /** 最不利净空（所有 tray 的最小净空）。 */
   const minClearance = computed(() => {
@@ -118,6 +125,19 @@ export function useTrayStep(session: LayoutSession) {
       ),
     )
   })
+
+  /** 最不利顶部净距（含 tier 抬升）。 */
+  const minTopClearance = computed(() => {
+    if (scene.value.trays.length === 0) return null
+    return Math.min(
+      ...scene.value.trays.map((tray) =>
+        trayTopClearanceOf(currentLevel.value, tray, doc.value.rules.trayTierGap),
+      ),
+    )
+  })
+
+  /** 宽度是否统一（同机房宜统一规格，规范对齐补丁）。 */
+  const mixedWidths = computed(() => new Set(trayList.value.map((item) => item.width)).size > 1)
 
   const rowSkipState = computed(() =>
     scene.value.rows.map((row) => ({
@@ -138,6 +158,7 @@ export function useTrayStep(session: LayoutSession) {
   }
 
   return {
+    mediumFilter,
     trayCount,
     mainCount,
     branchCount,
@@ -150,7 +171,10 @@ export function useTrayStep(session: LayoutSession) {
     trayMultiLayer,
     toggleTier,
     minClearance,
+    minTopClearance,
     clearanceMin: computed(() => doc.value.rules.trayClearanceMin),
+    topClearanceMin: computed(() => doc.value.rules.trayTopClearanceMin),
+    mixedWidths,
     rowSkipState,
     toggleSkipTrayRow,
     trayFinish,

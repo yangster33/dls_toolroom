@@ -183,6 +183,14 @@ export function useLayoutItemCommands(session: LayoutSession) {
     }, label)
   }
 
+  /** 第 5 步规范对齐：桥架高度 / 槽深（30~150，GB 50174 高度不宜大于 150）。 */
+  function updateSelectedTrayHeight(event: Event): void {
+    const height = Math.max(30, Math.min(150, Math.round(eventNumber(event))))
+    patchSelected((item) => {
+      if (item.kind === 'tray') item.height = height
+    }, '改桥架高度')
+  }
+
   function updateSelectedTrayTier(event: Event): void {
     const tier = Math.min(8, Math.max(0, Math.round(eventNumber(event))))
     patchSelectedTray({ tier }, '改走线架层号')
@@ -386,6 +394,7 @@ export function useLayoutItemCommands(session: LayoutSession) {
     updateSelectedNumber,
     updateSelectedAngle,
     updateSelectedTrayWidth,
+    updateSelectedTrayHeight,
     updateSelectedTrayTier,
     updateSelectedTrayMedium,
     updateSelectedTrayElevation,

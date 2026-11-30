@@ -9,6 +9,7 @@
 import {
   equipmentPolygon,
   orientedRectInsidePolygon,
+  pointInPolygon,
   polygonsOverlap,
   polygonSelfIntersects,
   rowRect,
@@ -17,7 +18,7 @@ import { activeLevel, levelArea, levelHoles, nearestWallEdge, openingsOnLevel } 
 import { netArea, ringInsideRing, ringsOverlap, wallGeometry } from './polygons'
 import { floorOf } from './floor'
 import { targetCabinetCount } from './stage'
-import { trayClearanceOf, traySpecOf } from './traySpec'
+import { floorSurfaceOf, trayClearanceOf, traySpecOf } from './traySpec'
 import type { EquipmentItem, LayoutDoc, LayoutScene, SupportProps, TrayItem } from './types'
 
 type SupportPropsLike = Partial<SupportProps>
@@ -438,7 +439,7 @@ export function finishTrayStep(
   if (scene) {
     // 折线越界：与校核的 tray-outside 同口径
     for (const tray of trays) {
-      if (tray.points.every((point) => pointInPolygonLike(point, scene.outline))) continue
+      if (tray.points.every((point) => pointInPolygon(point, scene.outline))) continue
       blockers.push({
         id: `tray-outside-${tray.id}`,
         message: `走线架有段落在房间外，请调整路径。`,
@@ -461,7 +462,7 @@ export function finishTrayStep(
       })
     }
 
-    // 净空不足：按当前层算，逐 tray 取最不利
+    // 梁下净空不足：按当前层算，用 height 而不是 width（规范对齐补丁）
     const currentLevel =
       doc.levels.find((level) => level.id === doc.activeLevelId) ?? doc.levels[0]!
     for (const tray of trays) {
@@ -469,29 +470,71 @@ export function finishTrayStep(
       if (clearance >= doc.rules.trayClearanceMin) continue
       warnings.push({
         id: `tray-clearance-${tray.id}`,
-        message: `走线架顶净空 ${clearance} mm，小于建议 ${doc.rules.trayClearanceMin} mm。`,
+        message: `走线架梁下净空 ${clearance} mm，小于建议 ${doc.rules.trayClearanceMin} mm。`,
         elementIds: [tray.id],
       })
     }
 
-    // 强弱电同层：同一 tier 同时有纯 power 与纯 signal 才算
-    const tierMedia = new Map<number, Set<string>>()
-    for (const tray of trays) {
-      const spec = traySpecOf(tray, {
+    // 分层与介质：口径与 engine/checks.ts 一致（floorSurface + elevation + tier × gap）
+    const floorSurface = floorSurfaceOf(currentLevel)
+    const entries = trays.map((tray) => ({
+      tray,
+      spec: traySpecOf(tray, {
         elevation: doc.rules.trayElevation,
         fillRatio: doc.rules.trayFillRatio,
-      })
-      if (spec.medium !== 'power' && spec.medium !== 'signal') continue
-      const set = tierMedia.get(spec.tier) ?? new Set<string>()
-      set.add(spec.medium)
-      tierMedia.set(spec.tier, set)
+      }),
+      absolute:
+        floorSurface +
+        (tray.elevation ?? doc.rules.trayElevation) +
+        (tray.tier ?? 0) * doc.rules.trayTierGap,
+    }))
+    const byTier = new Map<number, typeof entries>()
+    for (const entry of entries) {
+      const list = byTier.get(entry.spec.tier) ?? []
+      list.push(entry)
+      byTier.set(entry.spec.tier, list)
     }
-    for (const [tier, media] of tierMedia) {
-      if (!media.has('power') || !media.has('signal')) continue
+    // 相邻 tier 高差不足
+    const tiers = [...byTier.keys()].sort((a, b) => a - b)
+    for (let index = 1; index < tiers.length; index += 1) {
+      const prev = tiers[index - 1]!
+      const cur = tiers[index]!
+      const prevMin = Math.min(...byTier.get(prev)!.map((entry) => entry.absolute))
+      const curMin = Math.min(...byTier.get(cur)!.map((entry) => entry.absolute))
+      if (curMin - prevMin >= doc.rules.trayTierGap) continue
       warnings.push({
-        id: `tray-mixed-tier-${tier}`,
-        message: `第 ${tier} 层同时放了强电与弱电走线架，建议分层敷设。`,
-        elementIds: [],
+        id: `tray-tier-gap-${prev}-${cur}`,
+        message: `第 ${prev} 层与第 ${cur} 层走线架高差 ${Math.round(curMin - prevMin)}mm，小于建议 ${doc.rules.trayTierGap}mm。`,
+        elementIds: byTier.get(cur)!.map((entry) => entry.tray.id),
+      })
+    }
+    // 强弱电垂直间距不足
+    const power = entries.filter((entry) => entry.spec.medium === 'power')
+    const signal = entries.filter((entry) => entry.spec.medium === 'signal')
+    if (power.length && signal.length) {
+      const gap = Math.abs(
+        Math.max(...power.map((entry) => entry.absolute)) -
+          Math.min(...signal.map((entry) => entry.absolute)),
+      )
+      if (gap < doc.rules.trayTierGap) {
+        warnings.push({
+          id: 'tray-power-signal-gap',
+          message: `强电与弱电走线架垂直间距 ${Math.round(gap)}mm，小于建议 ${doc.rules.trayTierGap}mm。`,
+          elementIds: [...power, ...signal].map((entry) => entry.tray.id),
+        })
+      }
+    }
+    // 光纤与铜缆同 tier（应分槽）
+    for (const [tier, list] of byTier) {
+      const fiber = list.filter((entry) => entry.spec.medium === 'fiber')
+      const copper = list.some(
+        (entry) => entry.spec.medium === 'power' || entry.spec.medium === 'signal',
+      )
+      if (!fiber.length || !copper) continue
+      warnings.push({
+        id: `tray-fiber-shared-${tier}`,
+        message: `第 ${tier} 层光纤与强/弱电同层，宜走专用光纤槽道分槽敷设。`,
+        elementIds: fiber.map((entry) => entry.tray.id),
       })
     }
   }
@@ -526,23 +569,4 @@ export function finishTrayStep(
   }
 
   return { blockers, warnings }
-}
-
-/** 点是否在多边形内（轻量版，避免让 finish 依赖 engine/router）。 */
-function pointInPolygonLike(
-  point: { x: number; y: number },
-  polygon: Array<{ x: number; y: number }>,
-): boolean {
-  let inside = false
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const a = polygon[i]!
-    const b = polygon[j]!
-    if (
-      a.y > point.y !== b.y > point.y &&
-      point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x
-    ) {
-      inside = !inside
-    }
-  }
-  return inside
 }

@@ -34,6 +34,7 @@ import {
 } from './checks/helpers'
 import { runSafetyChecks } from './checks/safety'
 import { runCoolingChecks } from './checks/cooling'
+import { runTrayLayerChecks } from './checks/trayLayers'
 
 export { CHECK_THRESHOLDS } from './checks/helpers'
 export type { CheckInput } from './checks/helpers'
@@ -310,6 +311,8 @@ export function runChecks(
     })),
     { severity: 'error', empty: '全部在内' },
   )
+
+  runTrayLayerChecks(ctx)
 
   /* ---------- 面积利用率 / 预留 ---------- */
   const utilization =

@@ -108,33 +108,86 @@ describe('第 5 步完成判据', () => {
     )
   })
 
-  it('净空不足 → 提醒', () => {
+  it('梁下净空不足 → 提醒（用 height 不是 width）', () => {
     const doc = createDefaultDoc()
-    doc.rules.trayElevation = 3600 // 层高 4000 - 地板 350 - (3600+400) < 400
+    doc.rules.trayElevation = 3600 // 层高 4000 - 地板 350 - (3600+100) < 400
     const scene = compute(doc)
     const result = finishTrayStep(doc, scene)
     expect(result.warnings.some((item) => item.id.startsWith('tray-clearance-'))).toBe(true)
   })
 
-  it('同层强弱电混放 → 提醒；mixed 不触发', () => {
+  it('强弱电垂直间距不足 → 提醒；分层足够不触发', () => {
     const doc = createDefaultDoc()
     const scene = compute(doc)
-    const mixed = {
+    const sameHeight = {
       ...scene,
       trays: [
         ...scene.trays,
-        sceneTray({ id: 'p', medium: 'power', tier: 0 }),
-        sceneTray({ id: 's', medium: 'signal', tier: 0 }),
+        sceneTray({ id: 'p', medium: 'power', tier: 0, elevation: 2400 }),
+        sceneTray({ id: 's', medium: 'signal', tier: 0, elevation: 2400 }),
       ],
     }
-    expect(finishTrayStep(doc, mixed).warnings.map((item) => item.id)).toContain(
-      'tray-mixed-tier-0',
+    expect(finishTrayStep(doc, sameHeight).warnings.map((item) => item.id)).toContain(
+      'tray-power-signal-gap',
     )
 
-    const single = { ...scene, trays: [...scene.trays, sceneTray({ id: 'm', medium: 'mixed' })] }
-    expect(finishTrayStep(doc, single).warnings.map((item) => item.id)).not.toContain(
-      'tray-mixed-tier-0',
+    const separated = {
+      ...scene,
+      trays: [
+        ...scene.trays,
+        sceneTray({ id: 'p', medium: 'power', tier: 0, elevation: 2400 }),
+        sceneTray({ id: 's', medium: 'signal', tier: 1, elevation: 2400 }),
+      ],
+    }
+    expect(finishTrayStep(doc, separated).warnings.map((item) => item.id)).not.toContain(
+      'tray-power-signal-gap',
     )
+  })
+
+  it('相邻 tier 高差不足 → 提醒', () => {
+    const doc = createDefaultDoc()
+    const scene = compute(doc)
+    const stacked = {
+      ...scene,
+      trays: [
+        ...scene.trays,
+        sceneTray({ id: 't0', tier: 0, elevation: 2400 }),
+        sceneTray({ id: 't1', tier: 1, elevation: 2350 }), // tier1 = 2350+300=2650，与 tier0 高差 250 < 300
+      ],
+    }
+    expect(
+      finishTrayStep(doc, stacked).warnings.some((item) => item.id.startsWith('tray-tier-gap-')),
+    ).toBe(true)
+  })
+
+  it('光纤与铜缆同层 → 提醒；单独分层不触发', () => {
+    const doc = createDefaultDoc()
+    const scene = compute(doc)
+    const shared = {
+      ...scene,
+      trays: [
+        ...scene.trays,
+        sceneTray({ id: 'f', medium: 'fiber', tier: 0, elevation: 2400 }),
+        sceneTray({ id: 's', medium: 'signal', tier: 0, elevation: 2400 }),
+      ],
+    }
+    expect(
+      finishTrayStep(doc, shared).warnings.some((item) => item.id.startsWith('tray-fiber-shared-')),
+    ).toBe(true)
+
+    const separate = {
+      ...scene,
+      trays: [
+        ...scene.trays,
+        sceneTray({ id: 'f', medium: 'fiber', tier: 1, elevation: 2400 }),
+        sceneTray({ id: 's', medium: 'signal', tier: 0, elevation: 2400 }),
+      ],
+    }
+    expect(
+      finishTrayStep(doc, separate).warnings.some((item) =>
+        item.id.startsWith('tray-fiber-shared-'),
+      ),
+    ).toBe(false)
   })
 
   it('跨层无竖井 → 阻断；有竖井且层字段合法 → 不阻断', () => {

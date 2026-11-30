@@ -543,7 +543,20 @@ test('走线架：第 5 步卡片、读数、分层与自检', async ({ page }) 
   await page.getByRole('button', { name: '生成本步' }).click()
   await expect(page.locator('.tray-card .cabinet-row').first()).toBeVisible()
   await expect(page.locator('.tray-card')).toContainText('主干')
-  await expect(page.locator('.tray-card')).toContainText('净空')
+  // 规范对齐：梁下净空与顶部净距分开显示；列表显示桥架高度
+  await expect(page.locator('.tray-card')).toContainText('梁下净空')
+  await expect(page.locator('.tray-card')).toContainText('顶部净距')
+  await expect(page.locator('.tray-card .cabinet-row').first()).toContainText('高 100')
+
+  // 介质筛选（强电/弱电/光纤/混合）
+  await page.locator('.tray-filter .btn').filter({ hasText: '光纤' }).click()
+  await expect(page.locator('.tray-card .cabinet-row')).toHaveCount(0)
+  await page.locator('.tray-filter .btn').filter({ hasText: '全部' }).click()
+  await expect(page.locator('.tray-card .cabinet-row').first()).toBeVisible()
+
+  // 选中走线架 → 属性块有桥架高度输入（30~150）
+  await page.locator('.tray-card .cabinet-row').first().click()
+  await expect(page.getByText('桥架高度 / 槽深')).toBeVisible()
 
   // 单层/多层切换（逻辑标记，不改路由）
   const viewBtn = page.locator('.tray-card .btn').filter({ hasText: '单层' })

@@ -215,6 +215,8 @@ export interface TrayItem {
   medium?: TrayMedium
   /** 相对地板面的底标高 mm，默认 rules.trayElevation（第 5 步） */
   elevation?: number
+  /** 桥架高度 / 槽深 mm（垂直占用），默认 100，合法 30~150（规范对齐补丁） */
+  height?: number
   /** 几何类型，默认由 role 推导（第 5 步） */
   kindType?: TrayKind
   /** 竖井起止层；仅 kindType='riser'（第 5 步） */
@@ -587,6 +589,7 @@ export interface SceneTray {
   tier?: number
   medium?: TrayMedium
   elevation?: number
+  height?: number
   kindType?: TrayKind
   fromLevelId?: string
   toLevelId?: string

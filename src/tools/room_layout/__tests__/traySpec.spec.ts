@@ -5,13 +5,16 @@ import { describe, expect, it } from 'vitest'
 import { createDefaultDoc, normalizeDoc } from '../model/doc'
 import {
   TRAY_DEFAULT_FILL_RATIO,
+  TRAY_DEFAULT_HEIGHT,
   TRAY_DEFAULT_MEDIUM,
   TRAY_DEFAULT_TIER,
   floorSurfaceOf,
+  tierElevationOf,
   trayAabbOf,
   trayClearanceOf,
   trayElevationOf,
   traySpecOf,
+  trayTopClearanceOf,
 } from '../model/traySpec'
 import type { LayoutDoc, TrayItem } from '../model/types'
 
@@ -36,6 +39,7 @@ describe('traySpecOf 默认值', () => {
       tier: TRAY_DEFAULT_TIER,
       medium: TRAY_DEFAULT_MEDIUM,
       elevation: 2400,
+      height: TRAY_DEFAULT_HEIGHT,
       kind: 'main',
       supportSpacing: 1500,
       fillRatio: TRAY_DEFAULT_FILL_RATIO,
@@ -108,12 +112,33 @@ describe('标高与净空', () => {
     expect(trayElevationOf(level, tray({ elevation: 2600 }))).toBe(level.elevation + 350 + 2600)
   })
 
-  it('净空 = 层高 − 地板高 −（相对标高 + 架高）', () => {
+  it('梁下净空 = 层高 − 地板高 −（相对标高 + 桥架高度），不用 width', () => {
     const level = createDefaultDoc().levels[0]! // height 4000, floor 350
-    const item = tray({ elevation: 2400, width: 400 })
-    expect(trayClearanceOf(level, item)).toBe(4000 - 350 - (2400 + 400))
+    const item = tray({ elevation: 2400, width: 400, height: 100 })
+    expect(trayClearanceOf(level, item)).toBe(4000 - 350 - (2400 + 100))
+    // 宽度变化不影响净空（修掉的口径错误）：构造带 width 的旧对象，按签名收窄传入
+    const withDifferentWidth = { ...item, width: 800 }
+    expect(
+      trayClearanceOf(level, withDifferentWidth as Parameters<typeof trayClearanceOf>[1]),
+    ).toBe(trayClearanceOf(level, item))
     // 提高走线架 → 净空变小
-    expect(trayClearanceOf(level, { ...item, elevation: 3000 })).toBe(4000 - 350 - (3000 + 400))
+    expect(trayClearanceOf(level, { ...item, elevation: 3000 })).toBe(4000 - 350 - (3000 + 100))
+    // 越界高度夹取到 150
+    expect(trayClearanceOf(level, { ...item, height: 999 })).toBe(4000 - 350 - (2400 + 150))
+  })
+
+  it('tierElevationOf 按 tier × gap 抬升（用户拍板 300）', () => {
+    const level = createDefaultDoc().levels[0]!
+    expect(tierElevationOf(level, 0, 2400, 300)).toBe(level.elevation + 350 + 2400)
+    expect(tierElevationOf(level, 1, 2400, 300)).toBe(level.elevation + 350 + 2400 + 300)
+    expect(tierElevationOf(level, 2, 2400, 300)).toBe(level.elevation + 350 + 2400 + 600)
+  })
+
+  it('顶部净距 = 梁下净空 − tier 抬升', () => {
+    const level = createDefaultDoc().levels[0]!
+    const item = tray({ elevation: 2400, height: 100, tier: 1 })
+    const clear = trayClearanceOf(level, item)
+    expect(trayTopClearanceOf(level, item, 300)).toBe(clear - 300)
   })
 })
 
