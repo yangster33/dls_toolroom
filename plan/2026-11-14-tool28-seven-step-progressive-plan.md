@@ -1072,7 +1072,7 @@ interface UiState {
 `unlockedStep` 3 → 4。**遗留**：推挤/通道带/编号模板（需一等通道对象）、`servedRowIds` 仍需人工、
 批量改柜型、清单虚拟滚动、第 5 步解锁与方案文档。
 
-### 9.11 第 5 步 · 走线架（2026-11-30 完成，P0–P5）
+### 9.11 第 5 步 · 走线架（2026-11-30 完成，P0–P5 + 规范对齐补丁）
 
 > 汇总记录：[`../docs/2026-11-30-room-layout-trays-step.md`](../docs/2026-11-30-room-layout-trays-step.md)；
 > 方案：[`2026-11-30-tool28-step5-trays-plan.md`](./2026-11-30-tool28-step5-trays-plan.md)。
@@ -1088,9 +1088,17 @@ interface UiState {
 | P4 | `LinearPanel` tray 属性（层号/介质/标高/类型/间距）+ 单层多层切换；列表复用 `.cabinet-row` 以保持文件 ≤500 行 |
 | P5 | e2e 补第 5 步用例；实施记录 + 本文回填 |
 
+**规范对齐补丁（同日）**：搜规范后发现「宽度被当架高算净空」的口径错误，补了 `height` 字段（30~150mm）、
+顶部净距与梁下净空分开、`tierElevationOf`（tier×300mm）、三条间距/分槽校核（拆到
+`engine/checks/trayLayers.ts` 守 500 行）、尾纤槽隐含规格（主干 300×100 / 分支 240×100）。
+用户拍板 `tierGap=300`、光纤槽默认宽 300。调研见
+[标准检索](../docs/2026-11-30-tray-standards-research.md)，补丁记录见
+[完成记录](../docs/2026-11-30-tray-standards-patch.md)。
+
 **行为变化**：正式入口放出第 1~5 步（`unlockedStep` 4 → 5）；有馈线窗的方案主干改从窗起走；
-走线架自动项也带分层规格。**遗留**：`fillRatio` / `groundBar` 只落字段等第 7 步、竖井仅二维连通、
-单层多层只支持 tier 0/1、第 6 步解锁、按 tier 批量设 medium 未做。
+走线架自动项也带分层规格；梁下净空读数增大（修正宽度当高度的口径错误）。
+**遗留**：`fillRatio` / `groundBar` 只落字段等第 7 步、竖井仅二维连通、
+单层多层只支持 tier 0/1、第 6 步解锁、按 tier 批量设 medium 未做、同平面水平间距无字段。
 
 
 ---
