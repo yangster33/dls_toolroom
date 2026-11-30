@@ -18,7 +18,13 @@ const {
   updateSelectedLabel,
   updateSelectedNumber,
   updateSelectedTrayWidth,
+  updateSelectedTrayTier,
+  updateSelectedTrayMedium,
+  updateSelectedTrayElevation,
+  updateSelectedTrayKind,
+  updateSelectedTraySpacing,
 } = api.items
+const { mediumLabels, kindLabels } = api.trays
 const { updatePipeParam, acIndoorUnits, pipeEndKey, updatePipeEnd } = api.support
 </script>
 
@@ -360,6 +366,64 @@ const { updatePipeParam, acIndoorUnits, pipeEndKey, updatePipeEnd } = api.suppor
           @change="updateSelectedTrayWidth($event)"
         />
       </label>
+      <div class="field-grid">
+        <label class="field">
+          <span>层号</span>
+          <input
+            class="input input-bordered input-xs"
+            type="number"
+            min="0"
+            max="8"
+            :value="selectedEntity.item.tier ?? 0"
+            @change="updateSelectedTrayTier($event)"
+          />
+        </label>
+        <label class="field">
+          <span>标高（相对地板面）</span>
+          <input
+            class="input input-bordered input-xs"
+            type="number"
+            min="100"
+            max="6000"
+            :value="selectedEntity.item.elevation ?? 2400"
+            @change="updateSelectedTrayElevation($event)"
+          />
+        </label>
+        <label class="field">
+          <span>介质</span>
+          <select
+            class="select select-bordered select-xs"
+            :value="selectedEntity.item.medium ?? 'mixed'"
+            @change="updateSelectedTrayMedium($event)"
+          >
+            <option v-for="(label, key) in mediumLabels" :key="key" :value="key">
+              {{ label }}
+            </option>
+          </select>
+        </label>
+        <label class="field">
+          <span>类型</span>
+          <select
+            class="select select-bordered select-xs"
+            :value="selectedEntity.item.kindType ?? selectedEntity.item.role"
+            @change="updateSelectedTrayKind($event)"
+          >
+            <option v-for="(label, key) in kindLabels" :key="key" :value="key">{{ label }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>支吊架间距</span>
+          <input
+            class="input input-bordered input-xs"
+            type="number"
+            min="300"
+            max="6000"
+            :value="selectedEntity.item.supportSpacing ?? 1500"
+            @change="updateSelectedTraySpacing($event)"
+          />
+        </label>
+      </div>
+      <p class="rl-hint">分层只是标记，走线仍按一张二维图路由；竖井为二维示意，不做洞口与剖面。</p>
     </template>
   </template>
 </template>

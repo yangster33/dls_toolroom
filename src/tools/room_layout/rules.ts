@@ -27,6 +27,8 @@ export const DEFAULT_RULES: LayoutRules = {
   trayWidth: 400,
   branchTrayWidth: 300,
   trayFillRatio: 0.45,
+  trayElevation: 2400,
+  trayClearanceMin: 400,
   supportWallGap: 100,
   columnHeadW: 600,
   columnHeadD: 1200,

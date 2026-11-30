@@ -20,11 +20,7 @@ import { activeLevel } from './model/levels'
 import { diffScene } from './model/diff'
 import { nudgeItem } from './model/nudge'
 import { compute } from './engine/compute'
-import {
-  loadCheckConfig,
-  saveCheckConfig,
-  type CheckConfig,
-} from './model/checkConfig'
+import { loadCheckConfig, saveCheckConfig, type CheckConfig } from './model/checkConfig'
 import { mergeScenes } from './engine/view'
 import {
   STAGE_ORDER,
@@ -61,35 +57,58 @@ interface UiState {
   through: number
   /** 第 4 步：用户声明「本机房无机柜」。纯 UI 态，不进文档、不进导出、不进撤销栈。 */
   noCabinets: boolean
+  /** 第 5 步：声明「这些行带不接走线架」。 */
+  skipTrayRows: string[]
+  /** 第 5 步：单层 / 多层视图开关（逻辑标记，不改路由）。 */
+  trayMultiLayer: boolean
 }
 
-const DEFAULT_UI: UiState = { mode: 'manual', through: 1, noCabinets: false }
+const DEFAULT_UI: UiState = {
+  mode: 'manual',
+  through: 1,
+  noCabinets: false,
+  skipTrayRows: [],
+  trayMultiLayer: false,
+}
 
-/** 写 UI 状态：v3 只认 `throughStage` / `noCabinets`。 */
-function writeUi(mode: GenerationMode, through: number, noCabinets: boolean): void {
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : []
+}
+
+/** 写 UI 状态：v3 只认 `throughStage` / `noCabinets` / 第 5 步两项。 */
+function writeUi(state: UiState): void {
   try {
     if (typeof localStorage === 'undefined') return
-    const throughStage = stageAtThrough(through) ?? 'room'
-    localStorage.setItem(UI_KEY, JSON.stringify({ mode, throughStage, noCabinets }))
+    const throughStage = stageAtThrough(state.through) ?? 'room'
+    localStorage.setItem(
+      UI_KEY,
+      JSON.stringify({
+        mode: state.mode,
+        throughStage,
+        noCabinets: state.noCabinets,
+        skipTrayRows: state.skipTrayRows,
+        trayMultiLayer: state.trayMultiLayer,
+      }),
+    )
   } catch {
     // 存储不可用时只保留内存
   }
 }
 
-/** v3：`{ mode, throughStage, noCabinets? }`；stage 不认识就按「只生成房间」读，不抛错。 */
+/** v3：解析缺字段一律回落；stage 不认识就按「只生成房间」读，不抛错。 */
 function readUiV3(raw: string): UiState | null {
   try {
-    const parsed = JSON.parse(raw) as {
-      mode?: unknown
-      throughStage?: unknown
-      noCabinets?: unknown
-    }
+    const parsed = JSON.parse(raw) as Record<string, unknown>
     const mode: GenerationMode = parsed.mode === 'auto' ? 'auto' : 'manual'
     const stage = isStageKey(parsed.throughStage) ? parsed.throughStage : 'room'
     return {
       mode,
       through: mode === 'auto' ? STAGE_ORDER.length : generatedThrough(stage),
       noCabinets: parsed.noCabinets === true,
+      skipTrayRows: stringArray(parsed.skipTrayRows),
+      trayMultiLayer: parsed.trayMultiLayer === true,
     }
   } catch {
     return null
@@ -105,6 +124,8 @@ function readUiV2(raw: string): UiState | null {
       mode,
       through: mode === 'auto' ? STAGE_ORDER.length : migrateThroughFromV2(parsed.through),
       noCabinets: false,
+      skipTrayRows: [],
+      trayMultiLayer: false,
     }
   } catch {
     return null
@@ -125,7 +146,7 @@ function loadUi(): UiState {
     const rawV2 = localStorage.getItem(LEGACY_UI_KEY)
     if (!rawV2) return DEFAULT_UI
     const migrated = readUiV2(rawV2) ?? DEFAULT_UI
-    writeUi(migrated.mode, migrated.through, migrated.noCabinets)
+    writeUi(migrated)
     return migrated
   } catch {
     return DEFAULT_UI
@@ -239,6 +260,8 @@ export function useRoomLayoutDoc() {
   const mode = ref<GenerationMode>(initialUi.mode)
   const through = ref(initialUi.through)
   const noCabinets = ref(initialUi.noCabinets)
+  const skipTrayRows = ref<string[]>(initialUi.skipTrayRows)
+  const trayMultiLayer = ref(initialUi.trayMultiLayer)
   const past = shallowRef<HistoryEntry[]>([])
   const future = shallowRef<HistoryEntry[]>([])
   const changedIds = ref<string[]>([])
@@ -280,13 +303,34 @@ export function useRoomLayoutDoc() {
   }
 
   function saveUi(): void {
-    writeUi(mode.value, through.value, noCabinets.value)
+    writeUi({
+      mode: mode.value,
+      through: through.value,
+      noCabinets: noCabinets.value,
+      skipTrayRows: skipTrayRows.value,
+      trayMultiLayer: trayMultiLayer.value,
+    })
   }
 
   /** 第 4 步「本机房无机柜」：纯 UI 态，只写 UI 键，不进文档与撤销栈。 */
   function setNoCabinets(value: boolean): void {
     if (noCabinets.value === value) return
     noCabinets.value = value
+    saveUi()
+  }
+
+  /** 第 5 步：切换行带的「不接线」声明。 */
+  function toggleSkipTrayRow(id: string): void {
+    skipTrayRows.value = skipTrayRows.value.includes(id)
+      ? skipTrayRows.value.filter((item) => item !== id)
+      : [...skipTrayRows.value, id]
+    saveUi()
+  }
+
+  /** 第 5 步：单层 / 多层视图开关（逻辑标记）。 */
+  function setTrayMultiLayer(value: boolean): void {
+    if (trayMultiLayer.value === value) return
+    trayMultiLayer.value = value
     saveUi()
   }
 
@@ -477,6 +521,10 @@ export function useRoomLayoutDoc() {
     through,
     noCabinets,
     setNoCabinets,
+    skipTrayRows,
+    toggleSkipTrayRow,
+    trayMultiLayer,
+    setTrayMultiLayer,
     dirty,
     canUndo,
     canRedo,

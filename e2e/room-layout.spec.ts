@@ -1,18 +1,21 @@
 import { test, expect } from '@playwright/test'
 
-test('机房平面图：默认开放第 1~4 步（基础 + 静电地板 + 配套 + 机柜）', async ({ page }) => {
+test('机房平面图：默认开放第 1~5 步（基础 + 静电地板 + 配套 + 机柜 + 走线架）', async ({
+  page,
+}) => {
   await page.goto('/tools/room_layout')
 
   await expect(page.getByRole('heading', { level: 1, name: /机房平面图/ })).toBeVisible()
   await expect(page.locator('.room-canvas svg')).toBeVisible()
   await expect(page.getByText('工作流')).toBeVisible()
 
-  // 已实现的前四步露出来；第 5 步及以后不渲染（不是禁用）
-  await expect(page.locator('.step-item')).toHaveCount(4)
+  // 已实现的前五步露出来；第 6 步及以后不渲染（不是禁用）
+  await expect(page.locator('.step-item')).toHaveCount(5)
   await expect(page.locator('.step-item').first()).toContainText('基础')
   await expect(page.locator('.step-item').nth(1)).toContainText('静电地板')
   await expect(page.locator('.step-item').nth(2)).toContainText('配套设备')
   await expect(page.locator('.step-item').nth(3)).toContainText('机柜')
+  await expect(page.locator('.step-item').nth(4)).toContainText('走线架')
   await expect(page.getByText(/还有 \d+ 步按验收逐步开放/)).toBeVisible()
 
   // 下游的模式、生成、目标、配套/机柜/走线工具都不应出现
@@ -526,4 +529,32 @@ test('机柜：第 4 步卡片、目标参数、跳过态与搜索', async ({ pa
   await expect(page.locator('.selection-head')).toContainText('已选')
 
   await page.screenshot({ path: 'test-results/room-layout-step4-cabinets.png', fullPage: true })
+})
+
+test('走线架：第 5 步卡片、读数、分层与自检', async ({ page }) => {
+  await page.goto('/tools/room_layout')
+  await page.locator('.step-item').filter({ hasText: '走线架' }).click()
+
+  await expect(page.locator('.tray-card')).toBeVisible()
+  // 刚进步骤还没生成：提示先生成
+  await expect(page.locator('.tray-card')).toContainText('还没有走线架')
+
+  // 生成本步 → 主干/分支进场景，读数与自检出现
+  await page.getByRole('button', { name: '生成本步' }).click()
+  await expect(page.locator('.tray-card .cabinet-row').first()).toBeVisible()
+  await expect(page.locator('.tray-card')).toContainText('主干')
+  await expect(page.locator('.tray-card')).toContainText('净空')
+
+  // 单层/多层切换（逻辑标记，不改路由）
+  const viewBtn = page.locator('.tray-card .btn').filter({ hasText: '单层' })
+  await viewBtn.click()
+  await expect(page.locator('.tray-card')).toContainText('第 1 层')
+  await page.locator('.tray-card .btn').filter({ hasText: '第 1 层' }).click()
+  await expect(page.locator('.tray-card')).toContainText('单层（全部）')
+
+  // 行带接线「不接线」声明可勾选
+  await expect(page.locator('.tray-skip input').first()).toBeVisible()
+  await page.locator('.tray-skip input').first().check()
+
+  await page.screenshot({ path: 'test-results/room-layout-step5-trays.png', fullPage: true })
 })

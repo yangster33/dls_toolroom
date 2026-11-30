@@ -167,6 +167,49 @@ export function useLayoutItemCommands(session: LayoutSession) {
     }, '改走线架宽度')
   }
 
+  /** 第 5 步：走线架分层属性（层号 / 介质 / 标高 / 类型 / 支吊架间距）。 */
+  function patchSelectedTray(
+    patch: Partial<
+      Pick<
+        import('../../model/types').TrayItem,
+        'tier' | 'medium' | 'elevation' | 'kindType' | 'supportSpacing'
+      >
+    >,
+    label: string,
+  ): void {
+    patchSelected((item) => {
+      if (item.kind !== 'tray') return
+      Object.assign(item, patch)
+    }, label)
+  }
+
+  function updateSelectedTrayTier(event: Event): void {
+    const tier = Math.min(8, Math.max(0, Math.round(eventNumber(event))))
+    patchSelectedTray({ tier }, '改走线架层号')
+  }
+
+  function updateSelectedTrayMedium(event: Event): void {
+    const medium = (event.target as HTMLSelectElement)
+      .value as import('../../model/types').TrayMedium
+    patchSelectedTray({ medium }, '改走线架介质')
+  }
+
+  function updateSelectedTrayElevation(event: Event): void {
+    const elevation = Math.max(100, Math.min(6000, Math.round(eventNumber(event))))
+    patchSelectedTray({ elevation }, '改走线架标高')
+  }
+
+  function updateSelectedTrayKind(event: Event): void {
+    const kindType = (event.target as HTMLSelectElement)
+      .value as import('../../model/types').TrayKind
+    patchSelectedTray({ kindType }, '改走线架类型')
+  }
+
+  function updateSelectedTraySpacing(event: Event): void {
+    const supportSpacing = Math.max(300, Math.min(6000, Math.round(eventNumber(event))))
+    patchSelectedTray({ supportSpacing }, '改支吊架间距')
+  }
+
   function patchStair(
     mutator: (stair: NonNullable<LayoutDoc['stairs'][number]>) => void,
     label: string,
@@ -343,6 +386,11 @@ export function useLayoutItemCommands(session: LayoutSession) {
     updateSelectedNumber,
     updateSelectedAngle,
     updateSelectedTrayWidth,
+    updateSelectedTrayTier,
+    updateSelectedTrayMedium,
+    updateSelectedTrayElevation,
+    updateSelectedTrayKind,
+    updateSelectedTraySpacing,
     patchStair,
     patchOpening,
     updateStairLevel,

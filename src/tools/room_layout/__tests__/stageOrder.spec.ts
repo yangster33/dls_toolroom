@@ -155,6 +155,8 @@ describe('UI 状态持久化', () => {
       mode: 'manual',
       throughStage: 'trays',
       noCabinets: false,
+      skipTrayRows: [],
+      trayMultiLayer: false,
     })
     doc.stop()
   })
@@ -174,6 +176,8 @@ describe('UI 状态持久化', () => {
       mode: 'manual',
       throughStage: 'cabinets',
       noCabinets: false,
+      skipTrayRows: [],
+      trayMultiLayer: false,
     })
     doc.stop()
   })

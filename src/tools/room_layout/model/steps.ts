@@ -17,6 +17,7 @@ import {
   finishFloorStep,
   finishRoomStep,
   finishSupportStep,
+  finishTrayStep,
   type FinishResult,
 } from './finish'
 
@@ -38,8 +39,11 @@ export interface StepSpec {
   stages: StageKey[]
   tools: ToolMode[]
   ready: boolean
-  /** 完成判据：blockers 必须处理，warnings 可确认后继续；scene 用于读取派生结果。 */
-  finish?: (doc: LayoutDoc, scene?: LayoutScene) => FinishResult
+  /**
+   * 完成判据：blockers 必须处理，warnings 可确认后继续；scene 用于读取派生结果。
+   * 第三参 `skipIds` 给第 5 步声明「不接线的行带」（第 4 步机柜用不到）。
+   */
+  finish?: (doc: LayoutDoc, scene?: LayoutScene, skipIds?: ReadonlySet<string>) => FinishResult
 }
 
 export const STEP_ORDER: StepKey[] = [
@@ -125,6 +129,7 @@ export const STEP_SPECS: StepSpec[] = [
     stages: ['trays'],
     tools: ['select', 'draw-tray', 'pan'],
     ready: true,
+    finish: finishTrayStep,
   },
   {
     key: 'fixtures',

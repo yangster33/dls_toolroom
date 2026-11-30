@@ -195,6 +195,11 @@ export interface KeepoutItem {
   locked: true
 }
 
+/** 走线架介质（第 5 步） */
+export type TrayMedium = 'power' | 'signal' | 'fiber' | 'mixed'
+/** 走线架几何类型（第 5 步）；main / branch 由 role 推导，这里只表达新增类型 */
+export type TrayKind = 'main' | 'branch' | 'fiber-trough' | 'riser'
+
 export interface TrayItem {
   id: string
   kind: 'tray'
@@ -204,6 +209,23 @@ export interface TrayItem {
   rowId?: string
   /** 所属楼层；缺省为第一层 */
   levelId?: string
+  /** 层号，默认 0（第 5 步） */
+  tier?: number
+  /** 介质，默认 mixed（第 5 步） */
+  medium?: TrayMedium
+  /** 相对地板面的底标高 mm，默认 rules.trayElevation（第 5 步） */
+  elevation?: number
+  /** 几何类型，默认由 role 推导（第 5 步） */
+  kindType?: TrayKind
+  /** 竖井起止层；仅 kindType='riser'（第 5 步） */
+  fromLevelId?: string
+  toLevelId?: string
+  /** 支吊架间距 mm，默认 1500（第 5 步） */
+  supportSpacing?: number
+  /** 填充率，默认 rules.trayFillRatio；第 7 步读（第 5 步） */
+  fillRatio?: number
+  /** 接地铜排规格，如 40×4；预留不出实体（第 5 步） */
+  groundBar?: string
   locked: true
 }
 
@@ -561,6 +583,16 @@ export interface SceneTray {
   rowId?: string
   origin: Origin
   locked: boolean
+  /** 第 5 步：分层属性（读时补默认，见 model/traySpec.ts） */
+  tier?: number
+  medium?: TrayMedium
+  elevation?: number
+  kindType?: TrayKind
+  fromLevelId?: string
+  toLevelId?: string
+  supportSpacing?: number
+  fillRatio?: number
+  groundBar?: string
 }
 
 export interface SceneCable {

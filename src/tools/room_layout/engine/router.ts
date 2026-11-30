@@ -8,6 +8,7 @@
  */
 import type { Point, Rect } from '../types'
 import type { Issue, SceneRow, SceneTray } from '../model/types'
+import { withTraySpec } from '../model/traySpec'
 import {
   bboxOfPoints,
   distancePointToSegment,
@@ -18,7 +19,14 @@ import {
 import type { RoomModel } from './room'
 
 export interface RouteInput {
-  doc: { rules: { trayWidth: number; branchTrayWidth: number } }
+  doc: {
+    rules: {
+      trayWidth: number
+      branchTrayWidth: number
+      trayElevation: number
+      trayFillRatio: number
+    }
+  }
   room: RoomModel
   rows: SceneRow[]
   feeder: Point | null
@@ -60,7 +68,10 @@ class MinHeap {
         const left = index * 2 + 1
         const right = left + 1
         let smallest = index
-        if (left < this.items.length && this.items[left]!.priority < this.items[smallest]!.priority) {
+        if (
+          left < this.items.length &&
+          this.items[left]!.priority < this.items[smallest]!.priority
+        ) {
           smallest = left
         }
         if (
@@ -347,17 +358,22 @@ function trayFromPath(
   points: Point[],
   width: number,
   role: 'main' | 'branch',
+  defaults: { elevation: number; fillRatio: number },
   rowId?: string,
 ): SceneTray {
-  return {
-    id,
-    points: points.map((point) => ({ x: point.x, y: point.y })),
-    width,
-    role,
-    ...(rowId ? { rowId } : {}),
-    origin: 'auto',
-    locked: false,
-  }
+  return withTraySpec(
+    {
+      id,
+      points: points.map((point) => ({ x: point.x, y: point.y })),
+      width,
+      role,
+      ...(rowId ? { rowId } : {}),
+      origin: 'auto' as const,
+      locked: false,
+    },
+    { role },
+    defaults,
+  )
 }
 
 export function routeTrays(input: RouteInput): RouteResult {
@@ -403,9 +419,7 @@ export function routeTrays(input: RouteInput): RouteResult {
   }
 
   const terminals = rows.map((row) => {
-    const manualBranch = trays.find(
-      (tray) => tray.role === 'branch' && tray.rowId === row.id,
-    )
+    const manualBranch = trays.find((tray) => tray.role === 'branch' && tray.rowId === row.id)
     const branchPoints = manualBranch
       ? manualBranch.points.map((point) => ({ ...point }))
       : rowBranchPoints(row, room, clearance)
@@ -428,6 +442,7 @@ export function routeTrays(input: RouteInput): RouteResult {
           branchPoints,
           input.doc.rules.branchTrayWidth,
           'branch',
+          { elevation: input.doc.rules.trayElevation, fillRatio: input.doc.rules.trayFillRatio },
           row.id,
         ),
       )
@@ -445,7 +460,12 @@ export function routeTrays(input: RouteInput): RouteResult {
       continue
     }
     if (pathLength(path) > 1) {
-      trays.push(trayFromPath(`auto-tray-main-${row.id}`, path, input.doc.rules.trayWidth, 'main'))
+      trays.push(
+        trayFromPath(`auto-tray-main-${row.id}`, path, input.doc.rules.trayWidth, 'main', {
+          elevation: input.doc.rules.trayElevation,
+          fillRatio: input.doc.rules.trayFillRatio,
+        }),
+      )
       for (const point of path) network.push({ ...point })
     }
   }
@@ -470,11 +490,10 @@ export function trayPointsInsideRoom(tray: SceneTray, room: RoomModel): boolean 
 
 export function aabbOfRow(row: SceneRow): Rect {
   const box = bboxOfPoints(
-    polygonOfRect(
-      { x: row.x, y: row.y, w: row.length, h: row.depth },
-      row.angle,
-      { x: row.x, y: row.y },
-    ),
+    polygonOfRect({ x: row.x, y: row.y, w: row.length, h: row.depth }, row.angle, {
+      x: row.x,
+      y: row.y,
+    }),
   )
   return { x: box.minX, y: box.minY, w: box.width, h: box.height }
 }

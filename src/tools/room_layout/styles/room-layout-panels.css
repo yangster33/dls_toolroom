@@ -561,3 +561,14 @@
     height: 460px;
   }
 }
+
+/* ---------------- 第 5 步 · 走线架（列表复用 .cabinet-list/.cabinet-row） ---------------- */
+
+.tray-skip {
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+  margin: 0.12rem 0;
+  font-size: 0.62rem;
+  cursor: pointer;
+}

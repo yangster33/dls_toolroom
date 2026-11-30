@@ -17,7 +17,8 @@ import { activeLevel, levelArea, levelHoles, nearestWallEdge, openingsOnLevel } 
 import { netArea, ringInsideRing, ringsOverlap, wallGeometry } from './polygons'
 import { floorOf } from './floor'
 import { targetCabinetCount } from './stage'
-import type { EquipmentItem, LayoutDoc, LayoutScene, SupportProps } from './types'
+import { trayClearanceOf, traySpecOf } from './traySpec'
+import type { EquipmentItem, LayoutDoc, LayoutScene, SupportProps, TrayItem } from './types'
 
 type SupportPropsLike = Partial<SupportProps>
 
@@ -176,13 +177,13 @@ export function finishSupportStep(doc: LayoutDoc, scene?: LayoutScene): FinishRe
   const supports = sceneSupports.length
     ? []
     : doc.items.filter(
-    (item): item is EquipmentItem =>
-      item.kind === 'power' ||
-      item.kind === 'battery' ||
-      item.kind === 'ac' ||
-      item.kind === 'generator' ||
-      item.kind === 'ground-bar',
-    )
+        (item): item is EquipmentItem =>
+          item.kind === 'power' ||
+          item.kind === 'battery' ||
+          item.kind === 'ac' ||
+          item.kind === 'generator' ||
+          item.kind === 'ground-bar',
+      )
   const power = sceneSupports.length
     ? sceneSupports.filter((item) => item.kind === 'power')
     : supports.filter((item) => item.kind === 'power')
@@ -406,4 +407,142 @@ export function finishCabinetStep(doc: LayoutDoc, scene?: LayoutScene): FinishRe
   }
 
   return { blockers, warnings }
+}
+
+/**
+ * 第 5 步 · 走线架完成判据。
+ *
+ * - 无主干 / 折线越界 / 跨层无竖井 → blocker；
+ * - 机柜列没接（且未声明不接线）、竖井层字段缺失、净空不足、强弱电同层 → warning。
+ *
+ * 只判「这一版能不能往下走」，不判合规；竖井是二维示意，不做洞口/剖面。
+ */
+export function finishTrayStep(
+  doc: LayoutDoc,
+  scene?: LayoutScene,
+  skipRowIds: ReadonlySet<string> = new Set(),
+): FinishResult {
+  const blockers: FinishIssue[] = []
+  const warnings: FinishIssue[] = []
+
+  const trays = scene?.trays ?? []
+  const hasMain = trays.some((tray) => tray.role === 'main')
+  if (!hasMain) {
+    blockers.push({
+      id: 'tray-no-main',
+      message: '还没有主干走线架：点「自动布线」或手工画一条主干。',
+      elementIds: [],
+    })
+  }
+
+  if (scene) {
+    // 折线越界：与校核的 tray-outside 同口径
+    for (const tray of trays) {
+      if (tray.points.every((point) => pointInPolygonLike(point, scene.outline))) continue
+      blockers.push({
+        id: `tray-outside-${tray.id}`,
+        message: `走线架有段落在房间外，请调整路径。`,
+        elementIds: [tray.id],
+      })
+    }
+
+    // 机柜列没接分支：未声明不接线才算问题
+    const coveredRows = new Set(
+      trays
+        .filter((tray) => tray.role === 'branch' && tray.rowId)
+        .map((tray) => tray.rowId as string),
+    )
+    for (const row of scene.rows) {
+      if (coveredRows.has(row.id) || skipRowIds.has(row.id)) continue
+      warnings.push({
+        id: `tray-row-unconnected-${row.id}`,
+        message: `行带 ${row.label} 没有分支接到走线架；如确实不接线，请在卡片里勾选。`,
+        elementIds: [row.id],
+      })
+    }
+
+    // 净空不足：按当前层算，逐 tray 取最不利
+    const currentLevel =
+      doc.levels.find((level) => level.id === doc.activeLevelId) ?? doc.levels[0]!
+    for (const tray of trays) {
+      const clearance = trayClearanceOf(currentLevel, tray)
+      if (clearance >= doc.rules.trayClearanceMin) continue
+      warnings.push({
+        id: `tray-clearance-${tray.id}`,
+        message: `走线架顶净空 ${clearance} mm，小于建议 ${doc.rules.trayClearanceMin} mm。`,
+        elementIds: [tray.id],
+      })
+    }
+
+    // 强弱电同层：同一 tier 同时有纯 power 与纯 signal 才算
+    const tierMedia = new Map<number, Set<string>>()
+    for (const tray of trays) {
+      const spec = traySpecOf(tray, {
+        elevation: doc.rules.trayElevation,
+        fillRatio: doc.rules.trayFillRatio,
+      })
+      if (spec.medium !== 'power' && spec.medium !== 'signal') continue
+      const set = tierMedia.get(spec.tier) ?? new Set<string>()
+      set.add(spec.medium)
+      tierMedia.set(spec.tier, set)
+    }
+    for (const [tier, media] of tierMedia) {
+      if (!media.has('power') || !media.has('signal')) continue
+      warnings.push({
+        id: `tray-mixed-tier-${tier}`,
+        message: `第 ${tier} 层同时放了强电与弱电走线架，建议分层敷设。`,
+        elementIds: [],
+      })
+    }
+  }
+
+  // 跨层须有竖井
+  if (doc.levels.length > 1) {
+    const docTrays = doc.items.filter((item): item is TrayItem => item.kind === 'tray')
+    const risers = docTrays.filter((item) => traySpecOf(item).kind === 'riser')
+    if (risers.length === 0) {
+      blockers.push({
+        id: 'tray-riser-missing',
+        message: `有 ${doc.levels.length} 层但没有竖井走线架（二维示意，填起止层）。`,
+        elementIds: [],
+      })
+    }
+    for (const riser of risers) {
+      const spec = traySpecOf(riser)
+      const ids = new Set(doc.levels.map((level) => level.id))
+      if (
+        !spec.fromLevelId ||
+        !spec.toLevelId ||
+        !ids.has(spec.fromLevelId) ||
+        !ids.has(spec.toLevelId)
+      ) {
+        warnings.push({
+          id: `tray-riser-invalid-${riser.id}`,
+          message: '竖井的起止层没填或指向不存在的楼层。',
+          elementIds: [riser.id],
+        })
+      }
+    }
+  }
+
+  return { blockers, warnings }
+}
+
+/** 点是否在多边形内（轻量版，避免让 finish 依赖 engine/router）。 */
+function pointInPolygonLike(
+  point: { x: number; y: number },
+  polygon: Array<{ x: number; y: number }>,
+): boolean {
+  let inside = false
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i]!
+    const b = polygon[j]!
+    if (
+      a.y > point.y !== b.y > point.y &&
+      point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x
+    ) {
+      inside = !inside
+    }
+  }
+  return inside
 }

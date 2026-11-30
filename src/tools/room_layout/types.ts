@@ -50,6 +50,10 @@ export interface LayoutRules {
   trayWidth: number
   branchTrayWidth: number
   trayFillRatio: number
+  /** 走线架相对地板面的默认底标高（mm，第 5 步） */
+  trayElevation: number
+  /** 走线架梁下最小净空（mm，第 5 步） */
+  trayClearanceMin: number
   /** 落地配套距墙（mm） */
   supportWallGap: number
   /** 列头柜 宽×深 */

@@ -11,6 +11,7 @@ import type {
   TrayItem,
 } from '../types'
 import { cabinetSpecOf } from '../cabinetSpec'
+import { traySpecOf } from '../traySpec'
 import { finite, normalizeSupportProps } from './values'
 
 /**
@@ -141,15 +142,42 @@ export function normalizeItem(
             .map((point) => ({ x: point.x, y: point.y }))
         : []
       if (points.length < 2) return null
+      const role = item.role === 'branch' ? 'branch' : 'main'
+      // 第 5 步：分层字段只保留用户显式写过的，越界夹取；缺省交给 traySpecOf 读时补
+      const spec = traySpecOf(
+        {
+          role,
+          tier: item.tier,
+          medium: item.medium,
+          elevation: item.elevation,
+          kindType: item.kindType,
+          fromLevelId: item.fromLevelId,
+          toLevelId: item.toLevelId,
+          supportSpacing: item.supportSpacing,
+          fillRatio: item.fillRatio,
+          groundBar: item.groundBar,
+        },
+        { elevation: 2400, fillRatio: 0.45 },
+      )
       const tray: TrayItem = {
         id: item.id,
         kind: 'tray',
         points,
         width: Math.max(50, finite(item.width, 300)),
-        role: item.role === 'branch' ? 'branch' : 'main',
+        role,
         levelId,
         locked: true,
         ...(item.rowId ? { rowId: item.rowId } : {}),
+        ...(item.tier !== undefined ? { tier: spec.tier } : {}),
+        ...(item.medium !== undefined ? { medium: spec.medium } : {}),
+        ...(item.elevation !== undefined ? { elevation: spec.elevation } : {}),
+        // kindType 显式写了且与 role 推导不同才落库（避免老文档被灌满默认值）
+        ...(item.kindType !== undefined && spec.kind !== role ? { kindType: spec.kind } : {}),
+        ...(item.fromLevelId ? { fromLevelId: spec.fromLevelId } : {}),
+        ...(item.toLevelId ? { toLevelId: spec.toLevelId } : {}),
+        ...(item.supportSpacing !== undefined ? { supportSpacing: spec.supportSpacing } : {}),
+        ...(item.fillRatio !== undefined ? { fillRatio: spec.fillRatio } : {}),
+        ...(item.groundBar ? { groundBar: spec.groundBar } : {}),
       }
       return tray
     }

@@ -12,6 +12,7 @@ import { useLayoutSelection } from './page/composables/useLayoutSelection'
 import { useLayoutItemCommands } from './page/composables/useLayoutItemCommands'
 import { useSupportStep } from './page/steps/support/useSupportStep'
 import { useCabinetStep } from './page/steps/cabinets/useCabinetStep'
+import { useTrayStep } from './page/steps/trays/useTrayStep'
 import { useLayoutTools } from './page/composables/useLayoutTools'
 import { useRoomStep } from './page/steps/room/useRoomStep'
 import { useLayoutChecks } from './page/composables/useLayoutChecks'
@@ -26,6 +27,7 @@ import LevelPanel from './page/views/LevelPanel.vue'
 import FloorPanel from './page/views/FloorPanel.vue'
 import SupportPanel from './page/views/SupportPanel.vue'
 import CabinetPanel from './page/views/CabinetPanel.vue'
+import TrayPanel from './page/views/TrayPanel.vue'
 import EquipmentListPanel from './page/views/EquipmentListPanel.vue'
 import ActionPanel from './page/views/ActionPanel.vue'
 import PlacementPanel from './page/views/PlacementPanel.vue'
@@ -45,6 +47,7 @@ const selection = useLayoutSelection(session)
 const itemCommands = useLayoutItemCommands(session)
 const support = useSupportStep(session, itemCommands.patchSelected)
 const cabinets = useCabinetStep(session, itemCommands.patchSelected)
+const trays = useTrayStep(session)
 const tools = useLayoutTools(session)
 const room = useRoomStep(session)
 const checks = useLayoutChecks(session)
@@ -61,6 +64,7 @@ providePageApi({
   items: itemCommands,
   support,
   cabinets,
+  trays,
   tools,
   room,
   checks,
@@ -161,6 +165,7 @@ watch(session.historyVersion, () => {
         <FloorPanel />
         <SupportPanel />
         <CabinetPanel />
+        <TrayPanel />
         <EquipmentListPanel />
         <ActionPanel />
         <PlacementPanel />

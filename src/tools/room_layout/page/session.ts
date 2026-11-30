@@ -57,7 +57,7 @@ export function useLayoutSession() {
   const roomOnly = computed(() => !allSteps)
   const showDownstream = computed(() => !roomOnly.value)
   /** 正式入口放出的最后一步：每落一步只改这个数。 */
-  const STEP_UNLOCKED = 4
+  const STEP_UNLOCKED = 5
   const unlockedStep = ref(STEP_UNLOCKED)
   const visibleSteps = computed<StepSpec[]>(() => {
     const steps = availableSteps()
