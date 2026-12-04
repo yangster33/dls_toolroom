@@ -6,6 +6,7 @@
 import { createServer } from 'node:http'
 import { readFile, writeFile, mkdir, stat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { extname, join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -28,6 +29,10 @@ const MIME = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  // 文档要能被当成文本读，AI 引擎与爬虫才会解析引用（原来是 octet-stream）
+  '.md': 'text/markdown; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -112,6 +117,8 @@ async function getToolIds() {
 function routeToFilePath(route) {
   const clean = route.replace(/\/+$/, '')
   if (clean === '') return join(DIST, 'index.html')
+  // 404 要落在站点根，nginx 才能 error_page 404 /404.html 直接吐它
+  if (clean === '/404') return join(DIST, '404.html')
   return join(DIST, clean, 'index.html')
 }
 
@@ -130,6 +137,34 @@ async function prerenderRoute(session, route) {
   console.log(`    ✓ ${outPath.replace(DIST, '')} (${(html.length / 1024).toFixed(1)} KB)`)
 }
 
+/** 路由 → 源文件，用来取真实 lastmod；取不到就退回构建日 */
+function sourceFileForRoute(route) {
+  if (route === '/') return 'src/views/pages/home/IndexPage.vue'
+  if (route === '/tools') return 'src/views/pages/home/ToolsPage.vue'
+  if (route === '/about') return 'src/views/pages/about/AboutView.vue'
+  if (route === '/donate') return 'src/views/pages/donate/DonatePage.vue'
+  if (route === '/standards') return 'src/features/standards/pages/StandardsListPage.vue'
+  const m = /^\/tools\/([\w-]+)$/.exec(route)
+  if (m) return `src/tools/${m[1]}`
+  return ''
+}
+
+/** 用 git 提交日当 lastmod：冻结在构建日等于没有新鲜度信号 */
+function lastmodFor(route, fallback) {
+  const file = sourceFileForRoute(route)
+  if (!file) return fallback
+  try {
+    const out = execFileSync('git', ['log', '-1', '--format=%cs', '--', file], {
+      cwd: ROOT,
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+    return out || fallback
+  } catch {
+    return fallback
+  }
+}
+
 async function writeSitemap(routes) {
   const today = new Date().toISOString().slice(0, 10)
   const toolsRoutes = routes.filter((r) => r.startsWith('/tools/'))
@@ -137,24 +172,44 @@ async function writeSitemap(routes) {
     { loc: '/', priority: '1.0', changefreq: 'weekly' },
     { loc: '/tools', priority: '0.9', changefreq: 'weekly' },
     ...toolsRoutes.map((r) => ({ loc: r, priority: '0.8', changefreq: 'monthly' })),
+    { loc: '/standards', priority: '0.8', changefreq: 'weekly' },
     { loc: '/about', priority: '0.4', changefreq: 'monthly' },
     { loc: '/donate', priority: '0.3', changefreq: 'yearly' },
   ]
   const body = urls
-    .map(
-      (u) =>
-        `  <url>\n    <loc>${SITE_URL}${u.loc}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`,
-    )
+    .map((u) => {
+      const lastmod = lastmodFor(u.loc, today)
+      return `  <url>\n    <loc>${SITE_URL}${u.loc}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
+    })
     .join('\n')
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`
-  await writeFile(join(DIST, 'sitemap.xml'), xml, 'utf-8')
-  console.log(`✓ sitemap.xml (${urls.length} urls)`)
+  await writeFile(join(DIST, 'sitemap-pages.xml'), xml, 'utf-8')
+  console.log(`✓ sitemap-pages.xml (${urls.length} urls)`)
+
+  // 索引：标准库长尾（P2）另起一份，这里先只挂页面分片
+  const parts = [{ loc: 'sitemap-pages.xml', lastmod: today }]
+  if (existsSync(join(DIST, 'sitemap-standards.xml'))) {
+    parts.push({ loc: 'sitemap-standards.xml', lastmod: today })
+  }
+  const indexBody = parts
+    .map(
+      (p) =>
+        `  <sitemap>\n    <loc>${SITE_URL}/${p.loc}</loc>\n    <lastmod>${p.lastmod}</lastmod>\n  </sitemap>`,
+    )
+    .join('\n')
+  const indexXml = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${indexBody}\n</sitemapindex>\n`
+  await writeFile(join(DIST, 'sitemap.xml'), indexXml, 'utf-8')
+  console.log(`✓ sitemap.xml (${parts.length} 个分片索引)`)
 }
 
+// AI 引擎的抓取入口显式放行：不写在 robots 里，它们多半只按默认策略粗抓
+const AI_AGENTS = ['GPTBot', 'ClaudeBot', 'PerplexityBot', 'Bytespider', 'Google-Extended']
+
 async function writeRobots() {
-  const content = `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\n`
+  const agentBlocks = AI_AGENTS.map((ua) => `User-agent: ${ua}\nAllow: /\n`).join('\n')
+  const content = `User-agent: *\nAllow: /\nDisallow: /api/\n\n${agentBlocks}\nSitemap: ${SITE_URL}/sitemap.xml\n`
   await writeFile(join(DIST, 'robots.txt'), content, 'utf-8')
-  console.log('✓ robots.txt')
+  console.log(`✓ robots.txt (${AI_AGENTS.length} 个 AI 引擎放行 + Disallow /api/)`)
 }
 
 async function launchBrowser() {
@@ -250,7 +305,15 @@ async function main() {
   cleanIndexHtml = await readFile(join(DIST, 'index.html'), 'utf-8')
 
   const toolIds = await getToolIds()
-  const routes = ['/', '/tools', '/about', '/donate', ...toolIds.map((id) => `/tools/${id}`)]
+  const routes = [
+    '/',
+    '/tools',
+    '/about',
+    '/donate',
+    '/standards',
+    '/404',
+    ...toolIds.map((id) => `/tools/${id}`),
+  ]
   console.log(`预渲染 ${routes.length} 个路由… (环境: ${IS_CI ? 'CI/Vercel' : 'local'})`)
 
   const server = await startStaticServer()

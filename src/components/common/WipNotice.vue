@@ -1,5 +1,10 @@
 <template>
-  <aside class="wip-notice" :class="{ 'wip-notice-dense': dense }" role="note" :aria-label="ariaLabel">
+  <aside
+    class="wip-notice"
+    :class="{ 'wip-notice-dense': dense }"
+    role="note"
+    :aria-label="ariaLabel"
+  >
     <PhTrafficCone class="wip-notice-icon" aria-hidden="true" />
     <div class="wip-notice-body">
       <p class="wip-notice-head">

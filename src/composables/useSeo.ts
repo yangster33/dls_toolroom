@@ -12,6 +12,8 @@ interface SeoOptions {
   path?: string
   keywords?: string[]
   image?: string
+  /** 爬虫指令；不传则不输出 robots meta（默认允许收录） */
+  robots?: string
 }
 
 export function useSeo(options: SeoOptions) {
@@ -25,6 +27,7 @@ export function useSeo(options: SeoOptions) {
     title: fullTitle,
     meta: [
       { name: 'description', content: description },
+      ...(options.robots ? [{ name: 'robots', content: options.robots }] : []),
       ...(options.keywords && options.keywords.length
         ? [{ name: 'keywords', content: options.keywords.join(',') }]
         : []),

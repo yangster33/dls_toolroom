@@ -2,6 +2,9 @@
 
 ## nginx
 
+- `nginx/conf.d/dls_site.conf`：站点 `server{}`（软 404 归零、`.md`/`.txt` 文本类型、
+  `llms.txt` 不落 SPA 兜底）。**SEO/GEO P0 的唯一真源**，见
+  `docs/2026-11-18-seo-geo-plan.md`。
 - `nginx/conf.d/dls_api_proxy.conf`：`/api` 反代到 Django。
 - `nginx/snippets/dls_proxy_common.conf` / `dls_proxy_locations.conf`：境外 API 同源反代。
 - `nginx/snippets/dls_security_headers.conf`：站点 CSP（**F1**）。

@@ -32,8 +32,7 @@ export const wipTools: Record<string, WipEntry> = {
 export const wipPages: Record<string, WipEntry> = {
   Standards: {
     label: '标准库',
-    scope:
-      '数据包与本地查询已上屏，检索排序、引用格式与导出模板仍在核对，条目字段可能调整',
+    scope: '数据包与本地查询已上屏，检索排序、引用格式与导出模板仍在核对，条目字段可能调整',
     eta: '待个人验收后摘牌',
   },
   StandardDetail: {

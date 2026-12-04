@@ -1,7 +1,7 @@
 # 全站 SEO / GEO 整改 Plan（可抓取性 → 事实层 → 语料资产）
 
 > 日期：2026-11-18
-> 状态：待实施（进度见第 11 节台账）
+> 状态：P0 已实施（2026-12-05，待线上部署复验）；P1–P3 待办（进度见第 11 节台账）
 > 范围：可抓取性（软 404 / 预渲染 / sitemap / robots）、工具页内容事实层、AI 引擎入口
 > （llms.txt / markdown 协商 / 结构化数据）、标准库长尾页、首屏性能、度量基线
 > 决策来源：2026-11-18 线上探测（curl）＋ 仓库代码审计
@@ -313,11 +313,11 @@
 
 | 日期 | 阶段 | 任务 | 状态 | 备注 / 偏差 |
 |---|---|---|---|---|
-| 2026-11-18 | P0 | 站点 `server{}` 入库 + 软 404 归零 | 待办 | |
-| 2026-11-19 | P0 | robots / sitemap 对齐 | 待办 | |
-| 2026-11-20 | P0 | `llms.txt` + `.md` MIME | 待办 | |
-| 2026-11-21 | P0 | 法/术/器 进 HTML | 待办 | |
-| 2026-11-22 | P0 | 部署 6 工具 + 线上复验 | 待办 | |
+| 2026-11-18 | P0 | 站点 `server{}` 入库 + 软 404 归零 | 已实施 | `deploy/nginx/conf.d/dls_site.conf`；`/404` 预渲染为 `dist/404.html`，页面带 `noindex,follow`。**偏差**：`/standards/{hash}` 详情页在 P2 直出前保留 SPA 兜底，否则旧链接会断 |
+| 2026-11-19 | P0 | robots / sitemap 对齐 | 已实施 | robots 补 `Disallow: /api/` 与 5 个 AI 引擎 UA；sitemap 改索引 + `sitemap-pages.xml`，`lastmod` 取 `git log -1 --format=%cs` 真实提交日（实测已分布到 10-13 / 10-15 / 11-09，不再是构建日） |
+| 2026-11-20 | P0 | `llms.txt` + `.md` MIME | 已实施 | 新增 `scripts/build-llms.mjs`（接入 `npm run build`）：`llms.txt` 28 工具 48 行 + 标准库版本号，`llms-full.txt` 125 篇 / 159k 字；`.md`/`.txt`/`.xml` MIME 在 nginx 与预渲染静态服务两侧都补了 |
+| 2026-11-21 | P0 | 法/术/器 进 HTML | 已实施 | `DlsMainLayout` 文档区改「四篇全渲染 + 非激活 `hidden`」，tab 仍是视觉切换。实测 `/tools/coord_convert` 产物：`EPSG` ×2、`proj4` ×4 |
+| 2026-11-22 | P0 | 部署 6 工具 + 线上复验 | 待部署 | 本地 28 = 线上 28 需上线后按 11-22 的 curl 清单复验；预渲染路由数 34 |
 | 2026-11-24 | P1 | 六段式事实块（首批 8 工具） | 待办 | |
 | 2026-11-26 | P1 | FAQ / Breadcrumb schema | 待办 | |
 | 2026-11-27 | P1 | 28 张 OG 图 | 待办 | |
