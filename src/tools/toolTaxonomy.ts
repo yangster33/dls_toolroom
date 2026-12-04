@@ -123,7 +123,7 @@ export const toolMeta: Record<string, ToolMeta> = {
   battery_sizing: { profession: 'power', action: 'calculate', output: '计算书' },
   dc_power_cabinet: { profession: 'power', action: 'calculate', output: '计算书' },
   hvac_cooling: { profession: 'equipment', action: 'calculate', output: '计算书' },
-  sheet_template: { profession: 'other', action: 'generate', output: 'JSON / SVG / DXF' },
+  sheet_template: { profession: 'other', action: 'generate', output: 'JSON / DXF / 图纸页' },
   room_layout: { profession: 'equipment', action: 'generate', output: 'SVG / PNG / JSON' },
 }
 

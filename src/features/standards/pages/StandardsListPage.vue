@@ -1,5 +1,6 @@
 <template>
   <section class="std-page">
+    <WipNotice v-if="wipEntry" :entry="wipEntry" />
     <header class="std-head">
       <div class="head-copy">
         <p class="eyebrow">STANDARDS LIBRARY</p>
@@ -266,6 +267,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import WipNotice from '@/components/common/WipNotice.vue'
+import { getWipPage } from '@/config/wip'
 import { useSeo } from '@/composables/useSeo'
 import { useToast } from '@/composables/useToast'
 import '../standards-ui.css'
@@ -302,6 +305,9 @@ useSeo({
 
 const route = useRoute()
 const router = useRouter()
+
+/** 标准库未完成验收：页面顶部挂「施工中」，摘牌见 src/config/wip.ts */
+const wipEntry = getWipPage('Standards')
 const toast = useToast()
 const cart = useStandardsCartStore()
 const typeOrderStore = useStandardTypeOrderStore()

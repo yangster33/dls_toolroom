@@ -15,4 +15,5 @@ test('点位KML：上传 CSV 校验通过并下载 KML', async ({ page }) => {
   await page.getByRole('button', { name: '下载 KML 文件' }).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toMatch(/点位数据_.*\.kml$/)
+  await download.delete()
 })

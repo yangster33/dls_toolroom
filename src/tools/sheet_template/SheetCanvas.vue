@@ -5,15 +5,11 @@
     :style="fit ? undefined : { width: `${zoom * 100}%` }"
   >
     <svg
-      ref="svgRef"
       :viewBox="viewBox"
       class="sheet-svg"
       role="img"
       aria-label="图框图签预览"
       @pointerdown="onCanvasPointerDown"
-      @pointermove="onPointerMove"
-      @pointerup="onPointerUp"
-      @pointercancel="onPointerUp"
     >
       <rect
         :x="0"
@@ -63,15 +59,7 @@
           :data-layer="shape.layer"
           :data-value="shapeValue(shape)"
           @pointerenter="
-            onElementEnter(
-              $event,
-              shape.semanticId,
-              shape.name,
-              shape.standard,
-              shape.group,
-              shape.layer,
-              shapeValue(shape),
-            )
+            onElementEnter($event, shape.name, shape.standard, shape.group, shapeValue(shape))
           "
           @pointermove="onElementMove"
           @pointerleave="scheduleHide"
@@ -120,15 +108,7 @@
           :data-layer="line.layer"
           :data-value="lineValue(line)"
           @pointerenter="
-            onElementEnter(
-              $event,
-              line.semanticId,
-              line.name,
-              line.standard,
-              line.group,
-              line.layer,
-              lineValue(line),
-            )
+            onElementEnter($event, line.name, line.standard, line.group, lineValue(line))
           "
           @pointermove="onElementMove"
           @pointerleave="scheduleHide"
@@ -146,22 +126,20 @@
           :height="cell.h"
           fill="transparent"
           stroke="transparent"
-          :style="{ cursor: readonly ? 'pointer' : 'move' }"
+          style="cursor: pointer"
           :data-semantic-id="`titleBlock.cell.${cell.id}`"
           data-name="单元格"
           data-standard="GB/T 10609.1-2008"
           data-group="titleBlock.cell"
           data-layer="title"
           :data-value="cellValue(cell)"
-          @pointerdown.stop.prevent="onCellPointerDown($event, cell.id, 'move')"
+          @pointerdown.stop.prevent="onCellSelect(cell.id)"
           @pointerenter="
             onElementEnter(
               $event,
-              `titleBlock.cell.${cell.id}`,
               '单元格',
               'GB/T 10609.1-2008',
               'titleBlock.cell',
-              'title',
               cellValue(cell),
             )
           "
@@ -192,15 +170,7 @@
           :data-value="textValue(text)"
           style="cursor: help"
           @pointerenter="
-            onElementEnter(
-              $event,
-              text.semanticId,
-              text.name,
-              text.standard,
-              text.group,
-              text.layer,
-              textValue(text),
-            )
+            onElementEnter($event, text.name, text.standard, text.group, textValue(text))
           "
           @pointermove="onElementMove"
           @pointerleave="scheduleHide"
@@ -222,23 +192,11 @@
           stroke-dasharray="2 1.2"
           pointer-events="none"
         />
-        <rect
-          v-if="!readonly"
-          :x="selectedCell.x + selectedCell.w - 3"
-          :y="selectedCell.y + selectedCell.h - 3"
-          width="6"
-          height="6"
-          :fill="template.theme.accent"
-          stroke="#fff"
-          stroke-width="0.3"
-          style="cursor: nwse-resize"
-          @pointerdown.stop.prevent="onCellPointerDown($event, selectedCell.id, 'resize')"
-        />
       </g>
     </svg>
 
     <div
-      v-if="hovered && viewState.showTooltips && !hideTooltip"
+      v-if="hovered && viewState.showTooltips"
       class="sheet-tooltip"
       :style="{ left: `${hovered.x + 14}px`, top: `${hovered.y + 14}px` }"
       @pointerenter="cancelHide"
@@ -260,15 +218,8 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import {
-  buildSheetLayout,
-  type LayoutCell,
-  type LayoutLine,
-  type LayoutShape,
-  type LayoutText,
-  type SheetTemplate,
-  type TextVAlign,
-} from './sheetTemplate'
+import { buildSheetLayout, type LayoutCell, type LayoutLine, type LayoutShape, type LayoutText, type SheetTemplate, type TextVAlign } from './plot'
+
 import { isGroupVisible, type ViewState } from './sheetView'
 
 const props = defineProps<{
@@ -276,35 +227,24 @@ const props = defineProps<{
   selectedCellId: string | null
   zoom: number
   showGrid: boolean
-  snapStep: number
   viewState: ViewState
-  readonly?: boolean
   fit?: boolean
-  cropToTitleBlock?: boolean
-  hideTooltip?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'select-cell', id: string | null): void
-  (e: 'begin-edit'): void
-  (e: 'update-cell', id: string, patch: { x?: number; y?: number; w?: number; h?: number }): void
-  (e: 'end-edit'): void
   (e: 'toggle-group', group: string, visible: boolean): void
 }>()
 
 interface HoverState {
-  semanticId?: string
   name?: string
   standard?: string
   group?: string
-  layer?: string
   value?: string
   x: number
   y: number
-  pinned: boolean
 }
 
-const svgRef = ref<SVGSVGElement | null>(null)
 const layout = computed(() => buildSheetLayout(props.template))
 const selectedCell = computed(
   () => layout.value.cells.find((cell) => cell.id === props.selectedCellId) ?? null,
@@ -319,11 +259,6 @@ const visibleTexts = computed(() =>
   layout.value.texts.filter((text) => isGroupVisible(props.viewState, text.group)),
 )
 const viewBox = computed(() => {
-  if (props.cropToTitleBlock) {
-    const tb = layout.value.titleBlock
-    const pad = 6
-    return `${tb.x - pad} ${tb.y - pad} ${tb.w + pad * 2} ${tb.h + pad * 2}`
-  }
   const pad = 10
   return `${-pad} ${-pad} ${layout.value.paper.w + pad * 2} ${layout.value.paper.h + pad * 2}`
 })
@@ -341,7 +276,6 @@ const gridYs = computed(() => {
 const hovered = ref<HoverState | null>(null)
 let hoverTimer: number | undefined
 let hideTimer: number | undefined
-let pinned = false
 
 function baselineAttr(baseline: TextVAlign): string {
   if (baseline === 'top') return 'text-before-edge'
@@ -378,34 +312,30 @@ function groupVisible(group: string | undefined): boolean {
 
 function onElementEnter(
   event: PointerEvent,
-  semanticId?: string,
   name?: string,
   standard?: string,
   group?: string,
-  layer?: string,
   value?: string,
 ): void {
-  if (!props.viewState.showTooltips || props.hideTooltip) return
+  if (!props.viewState.showTooltips) return
   window.clearTimeout(hideTimer)
   window.clearTimeout(hoverTimer)
   const x = event.clientX
   const y = event.clientY
   hoverTimer = window.setTimeout(() => {
-    if (pinned) return
-    hovered.value = { semanticId, name, standard, group, layer, value, x, y, pinned: false }
+    hovered.value = { name, standard, group, value, x, y }
   }, 320)
 }
 
 function onElementMove(event: PointerEvent): void {
-  if (!hovered.value || hovered.value.pinned) return
+  if (!hovered.value) return
   hovered.value = { ...hovered.value, x: event.clientX, y: event.clientY }
 }
 
 function scheduleHide(): void {
-  if (pinned) return
   window.clearTimeout(hideTimer)
   hideTimer = window.setTimeout(() => {
-    if (!pinned) hovered.value = null
+    hovered.value = null
   }, 180)
 }
 
@@ -414,108 +344,27 @@ function cancelHide(): void {
 }
 
 function closeTooltip(): void {
-  pinned = false
   hovered.value = null
-}
-
-function onToggleGroup(group: string, visible: boolean): void {
-  emit('toggle-group', group, visible)
 }
 
 function onTooltipToggle(event: Event): void {
   const group = hovered.value?.group
   if (!group) return
-  onToggleGroup(group, (event.target as HTMLInputElement).checked)
+  emit('toggle-group', group, (event.target as HTMLInputElement).checked)
 }
 
 function onCanvasPointerDown(): void {
-  if (!drag.value) {
-    closeTooltip()
-    emit('select-cell', null)
-  }
+  closeTooltip()
+  emit('select-cell', null)
 }
 
-function onTextPointerDown(event: PointerEvent, text: LayoutText): void {
-  if (text.cellId) {
-    onCellPointerDown(event, text.cellId, 'move')
-  }
-}
-
-interface DragState {
-  id: string
-  mode: 'move' | 'resize'
-  startX: number
-  startY: number
-  origX: number
-  origY: number
-  origW: number
-  origH: number
-}
-
-const drag = ref<DragState | null>(null)
-
-function toMm(event: PointerEvent): { x: number; y: number } {
-  const svg = svgRef.value
-  if (!svg) return { x: 0, y: 0 }
-  const point = svg.createSVGPoint()
-  point.x = event.clientX
-  point.y = event.clientY
-  const matrix = svg.getScreenCTM()
-  if (!matrix) return { x: 0, y: 0 }
-  const transformed = point.matrixTransform(matrix.inverse())
-  return { x: transformed.x, y: transformed.y }
-}
-
-function snap(value: number): number {
-  const step = Math.max(0.1, props.snapStep)
-  return Math.round(value / step) * step
-}
-
-function onCellPointerDown(event: PointerEvent, id: string, mode: 'move' | 'resize'): void {
+function onCellSelect(id: string): void {
   closeTooltip()
   emit('select-cell', id)
-  if (props.readonly) return
-  const cell = layout.value.cells.find((item) => item.id === id)
-  if (!cell) return
-  emit('begin-edit')
-  const point = toMm(event)
-  drag.value = {
-    id,
-    mode,
-    startX: point.x,
-    startY: point.y,
-    origX: cell.x,
-    origY: cell.y,
-    origW: cell.w,
-    origH: cell.h,
-  }
-  const target = event.currentTarget as Element | null
-  target?.setPointerCapture?.(event.pointerId)
 }
 
-function onPointerMove(event: PointerEvent): void {
-  const state = drag.value
-  if (!state) return
-  const point = toMm(event)
-  const dx = point.x - state.startX
-  const dy = point.y - state.startY
-  if (Math.abs(dx) < 0.05 && Math.abs(dy) < 0.05) return
-  const tb = props.template.titleBlock
-  if (state.mode === 'move') {
-    const x = Math.min(Math.max(0, snap(state.origX + dx)), Math.max(0, tb.width - state.origW))
-    const y = Math.min(Math.max(0, snap(state.origY + dy)), Math.max(0, tb.height - state.origH))
-    emit('update-cell', state.id, { x, y })
-  } else {
-    const w = Math.min(Math.max(4, snap(state.origW + dx)), Math.max(4, tb.width - state.origX))
-    const h = Math.min(Math.max(4, snap(state.origH + dy)), Math.max(4, tb.height - state.origY))
-    emit('update-cell', state.id, { w, h })
-  }
-}
-
-function onPointerUp(): void {
-  if (!drag.value) return
-  emit('end-edit')
-  drag.value = null
+function onTextPointerDown(_event: PointerEvent, text: LayoutText): void {
+  if (text.cellId) onCellSelect(text.cellId)
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -542,7 +391,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--color-base-300, #d7dde3);
   border-radius: 4px;
   overflow: hidden;
-  transition: width 0.15s ease;
+  transition: none;
 }
 .sheet-canvas.is-fit {
   display: flex;

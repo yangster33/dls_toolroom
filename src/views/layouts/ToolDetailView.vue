@@ -166,7 +166,8 @@ const toolNav = computed(() => {
 .tool-detail-battery_sizing,
 .tool-detail-dc_power_cabinet,
 .tool-detail-hvac_cooling,
-.tool-detail-sheet_template {
+.tool-detail-sheet_template,
+.tool-detail-room_layout {
   overflow-y: visible;
 }
 

@@ -1,4 +1,4 @@
-import type { GridCell, TitleBlockCell } from './sheetTemplate'
+import type { GridCell, TitleBlockCell } from './plot'
 
 type CellContent = Pick<TitleBlockCell | GridCell, 'label' | 'text'>
 
@@ -11,11 +11,6 @@ export function cellText(cell: CellContent | null | undefined): string {
 /** 模板预设文字；没有预设时为空。 */
 export function cellPresetText(cell: CellContent | null | undefined): string {
   return cell?.label ?? ''
-}
-
-/** 用户是否已经输入过文字。 */
-export function hasUserText(cell: CellContent | null | undefined): boolean {
-  return Boolean(cell?.text)
 }
 
 /**

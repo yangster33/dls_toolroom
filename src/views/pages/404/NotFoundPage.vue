@@ -3,8 +3,6 @@
     <section class="sheet-frame not-found">
       <span class="sheet-corner sheet-corner-tl" aria-hidden="true"></span>
       <span class="sheet-corner sheet-corner-tr" aria-hidden="true"></span>
-      <span class="sheet-corner sheet-corner-bl" aria-hidden="true"></span>
-      <span class="sheet-corner sheet-corner-br" aria-hidden="true"></span>
 
       <div class="nf-body">
         <p class="nf-code readout">404</p>
@@ -16,16 +14,7 @@
         </div>
       </div>
 
-      <div class="sheet-title-block">
-        <div class="sheet-cell sheet-cell-main">
-          <p class="sheet-label">图名</p>
-          <p class="sheet-title">页面未找到</p>
-        </div>
-        <div class="sheet-cell">
-          <p class="sheet-label">图号</p>
-          <p class="sheet-value">DLS-404</p>
-        </div>
-      </div>
+      <SheetTitleBlock stacked title="页面未找到" code="DLS-404" aria-label="图签（页面未找到）" />
     </section>
   </div>
 </template>
@@ -33,6 +22,7 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import { useSeo } from '@/composables/useSeo'
+import SheetTitleBlock from '@/components/layout/SheetTitleBlock.vue'
 
 useSeo({
   title: '页面未找到',

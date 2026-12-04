@@ -7,8 +7,9 @@ SheetDocument (schemaVersion 2)
 └─ template: SheetTemplate   # 纸张、边距、图框、图签单元格（预设/用户文字+逐格样式）、字高、主题
         │
         ├─ buildSheetLayout() → SheetLayout（mm 坐标、线、文字、单元格）
-        ├─ sheetToSvg()       → SVG 字符串
-        ├─ sheetToDxf()       → DXF R2010 ASCII 字符串
+        ├─ toSheetPage()      → SheetPage（图纸页契约：mm + contentArea + provenance）
+        ├─ sheetToDxf()       → 单张 DXF R2010 ASCII 字符串
+        ├─ sheetToDxfMulti()  → 多图幅并排 DXF 字符串
         └─ validateTemplate() → 结构/边距/字高/溢出/超框校验
 ```
 
@@ -17,7 +18,7 @@ SheetDocument (schemaVersion 2)
 ## 二、坐标与单位
 
 - 所有几何坐标使用 **mm**；
-- SVG `viewBox` 与纸张 1:1，`width` / `height` 使用 `mm`；
+- 画布 SVG `viewBox` 与纸张 1:1，坐标随预览缩放；
 - DXF 模型空间 1:1 mm，`$INSUNITS = 4`；
 - 打印时按 1:1 或“适合纸张”缩放。
 
@@ -35,18 +36,17 @@ SheetDocument (schemaVersion 2)
   - 文字是否可能溢出（`cell.text ?? cell.label`）；
   - 边距是否超过纸张。
 
-## 四、SVG 渲染
+## 四、画布布局
 
 - `buildSheetLayout()` 生成：
   - 纸张外边界、图框、对中符号、分区标记；
   - 图签外框、单元格边框；
   - 预设文字、用户文字、分区编号；
   - 每个单元格的命中框。
-- `sheetToSvg()` 输出独立 SVG：
-  - `sheet-frame`、`sheet-text` 分组；
-  - 文字使用 `text-anchor` + `dominant-baseline`；
-  - 中文字体优先 Microsoft YaHei / Noto Sans SC；逐格 `cell.fontFamily` 会覆盖模板字体；
-  - 可导出后直接进 Illustrator / Inkscape。
+- `SheetCanvas.vue` 直接渲染布局，不生成中间 SVG 文件；
+- 预览支持滚轮按光标缩放（0.2–3）与左键拖拽平移；预览为只读渲染，点击单元格联动右侧检查器；
+- 图签编辑与图纸预览共享 `buildSheetLayout()`：表格只画网格、选中、空位和输入框，可见文字由
+  `buildSheetLayout().texts` 经一层 SVG 叠层绘制（`viewBox` = 缩放后的图签矩形），因此与预览/DXF 逐 mm 一致。
 
 ## 五、DXF 导出
 
@@ -54,10 +54,10 @@ SheetDocument (schemaVersion 2)
 
 - DXF R2007+ ASCII（AC1021），UTF-8；
 - 单位 mm；
-- 图层：
-  - `SHEET-FRAME`：图框、对中、分区；
-  - `SHEET-TITLE`：图签外框、单元格；
-  - `SHEET-TEXT`：文字；
+- 单张图层：
+  - `SHEET-FRAME`：图框、对中、分区、分区编号；
+  - `SHEET-TITLE`：图签外框、单元格、图签文字；
+- 多图幅图层：每个图框独立 `SHEET-FRAME-<幅面>-<H/V>`，所有图签仍统一 `SHEET-TITLE`；
 - 文字样式：`SHEET-TITLE` / `SHEET-BODY`，字体 `simhei.ttf`；
 - 文字实体：`TEXT`，带水平/垂直对齐；
 - 线实体：`LINE`；
@@ -65,14 +65,14 @@ SheetDocument (schemaVersion 2)
 
 ### Y 轴翻转
 
-SVG 的 Y 轴向下，DXF 的 Y 轴向上。导出时统一做：
+画布的 Y 轴向下，DXF 的 Y 轴向上。导出时统一做：
 
 ```ts
 const flipY = (y: number) => paperHeight - y
 ```
 
 - 所有 `LINE` 的起点/终点、`TEXT` 的插入点和对齐点都使用 `flipY`；
-- 文字垂直对齐（Top / Middle / Bottom）与 SVG 的 `dominant-baseline` 一一对应；
+- 文字垂直对齐（Top / Middle / Bottom）与画布的 `dominant-baseline` 一一对应；
 - 修复前图签会出现在右上角、分区编号压在框线上；修复后图签在右下角，分区编号在图框外侧。
 
 ### 字高校准
@@ -111,13 +111,13 @@ const height = text.fontSize * DXF_CAP_HEIGHT_RATIO * textScale
 
 ## 六、交互编辑
 
-- `SheetCanvas.vue` 用 SVG 渲染，不用 Canvas，保证输出即最终矢量；
-- 指针坐标通过 `getScreenCTM().inverse()` 转 mm；
-- 支持拖动、右下角缩放、1/2/5/10mm 吸附；
+- `SheetCanvas.vue` 用 SVG 渲染，不用 Canvas，保证预览与导出同源；
+- 预览是只读渲染：悬停看语义提示，点击单元格选中并联动右侧检查器；位置与行列结构只在“图签编辑”里改；
+- 预览支持滚轮按光标缩放（0.2–3）与左键拖拽平移；
 - 单元格面板保留文字输入和全部逐格样式：字体、字号、加粗、文字样式、水平/垂直对齐、边框；
 - 网格 Shift/拖动多选后，一次修改应用到所有选中单元格；
 - 位置与行列结构由“图签编辑”工具栏维护，不在属性面板里填坐标；
-- 逐格 `fontFamily` / `fontSize` / `bold` 覆盖模板样式；测量、换行、校验、SVG 导出都使用同一解析；
+- 逐格 `fontFamily` / `fontSize` / `bold` 覆盖模板样式；测量、换行、校验、DXF 导出都使用同一解析；
 - 全局字体通过 `styles.fontFamily` 控制，作为逐格未设置时的默认值；
 - 撤销/重做使用整文档快照，拖动时只在结束时入栈；
 - 方向键微调，Shift 加速；
@@ -126,7 +126,7 @@ const height = text.fontSize * DXF_CAP_HEIGHT_RATIO * textScale
 ## 七、性能
 
 - 图签通常几十个单元格，布局计算 < 1ms；
-- SVG 字符串 < 100KB；
+- DXF 字符串通常 < 200KB；
 - DXF 字符串通常 < 200KB；
 - 全部在浏览器完成，无需后端。
 
@@ -138,8 +138,8 @@ const height = text.fontSize * DXF_CAP_HEIGHT_RATIO * textScale
 - 字高校验；
 - 文字溢出校验；
 - JSON 往返；
-- SVG 包含关键文字；
 - DXF 包含 `SECTION`、`ENTITIES`、图层名、文字；
+- 多图幅 DXF 的图层拆分与偏移；
 - 固定模板快照测试。
 
 ## 九、网格模型与元素语义
@@ -186,9 +186,9 @@ group       // frame.line / symbol.centering / titleBlock.value
 layer       // frame / symbol / title / text
 ```
 
-- SVG 渲染时输出为 `data-*`，供 tooltip 和自动化测试使用；
+- 画布渲染时输出为 `data-*`，供 tooltip 和自动化测试使用；
 - `ViewState` 单独保存元素显示开关，不进入 `SheetDocument`；
-- `sheetToSvg(..., { viewState })` 和 `sheetToDxf(..., { viewState })` 按分组过滤。
+- `sheetToDxf(..., { viewState })` 和 `sheetToDxfMulti(..., { viewState })` 按分组过滤。
 
 ### 4. 显示状态
 
@@ -220,10 +220,9 @@ interface ViewState {
 ### 2. 图框 / 图签双状态
 
 - `centerTab === 'grid'` 为图签编辑，`centerTab === 'preview'` 为图纸预览（图框）；
-- 仅网格模板（`isGridMode`）启用严格互斥：`showFrameSettings` 控制图幅 / 边距 / 分区字高，`showTitleSettings` 控制图签 / 图签字体，`showCellPanel` 控制单元格；校验两种状态都保留；
+- 严格互斥：`showFrameSettings` 控制图幅 / 边距 / 分区字高，`showTitleSettings` 控制图签 / 图签字体，`showCellPanel` 控制单元格；校验两种状态都保留；
 - `sheetView.ts` 顶层组带 `scope: 'frame' | 'titleBlock' | 'both'`，`viewGroupsFor()` 返回“图框 + 辅助”或“图签 + 辅助”；“全部显示 / 隐藏”只遍历当前状态的组；
-- 字体拆分：`title / body / note` 归图签，`label`（分区编号）归图框；字体族 `styles.fontFamily` 两边共用，换图幅仍重算四类字高；
-- 绝对坐标模板不启用过滤，两个状态仍显示全量面板；
+- 字体拆分：`title / body / note` 归图签，`zone`（分区编号）归图框，`label` 仅用于图签单元格标签；字体族 `styles.fontFamily` 两边共用，换图幅仍重算四类字高；
 - 视图状态键 `dls.sheet-template.view.v1` 不变，切状态不清空选中单元格、显示状态和草稿。
 
 ### 3. 两栏 + 吸顶画布
@@ -241,7 +240,9 @@ interface ViewState {
 
 - `fit=true`：画布宽高 100%，SVG 保持默认 `preserveAspectRatio`，整张纸完整可见；
 - `fit=false`：沿用 `width: zoom * 100%` 手动缩放；
-- 预览工具栏 `+ / -` 自动退出 fit，“适应”恢复；手动缩放范围 0.5–2.5。
+- 预览工具栏 `+ / -` 自动退出 fit，“适应”恢复；手动缩放范围 0.2–3；
+- 滚轮按光标位置缩放，左键拖拽修改滚动容器的 `scrollLeft/scrollTop`；
+- 预览只读，左键任意处拖拽都是平移；单元格位置由“图签编辑”的行列工具维护。
 
 ### 5. 单元格文字与逐格样式
 
@@ -263,8 +264,10 @@ interface TitleBlockCell {
 - 只有预设文字的格子直接输入时写回 `label`；已有用户文字或没有预设时写 `text`；
 - “恢复预设”清空 `text`；
 - 渲染解析：`fontFamily = cell.fontFamily ?? template.styles.fontFamily`，`fontSize = cell.fontSize ?? style.fontSize`，`bold = cell.bold ?? style.bold`；
-- `validateTemplate()`、`autoFitGridColumns/Rows()`、SVG/DXF/PNG 共用同一解析；
-- 图签编辑表格按 `scale`（默认 4px/mm）套用同一解析渲染字体 / 字号 / 加粗 / 对齐 / 边框；标签超宽按图纸逻辑等比缩小，表格里改完即时与图纸预览一致；
+- `validateTemplate()`、`autoFitGridColumns/Rows()`、DXF 共用同一解析；
+- 图签编辑的可见文字来自 `buildSheetLayout().texts`，按 `scale`（默认 4px/mm）经 SVG 叠层绘制；网格只负责边框、选中、空位与输入框，标签超宽、换行、inline 判定都与预览同一份实现；
+- `valign` 落位：label+value 上下排时 label 固定顶部，`valign` 只移动用户文字块；只有 label / 只有 value 的格子按 top / middle / bottom 贴边或居中；inline 格固定居中；
+- 纸张常量随图签统一缩放一起缩：左右内边距 1.5mm、换行宽 3mm、inline 间距 3.5/4mm、标签最小 1.8mm 都乘 `textScale`；
 - 模板预设由 `matchTemplateKind(template)` 比较 `titleBlock` + `styles` 推导：
   - 与 GB / 简洁 / 极简任一预设完全一致时返回对应 kind；
   - 改过单元格、结构、位置或字体样式后自动返回 `custom`；
@@ -274,9 +277,70 @@ interface TitleBlockCell {
 
 ### 6. 导出
 
-- SVG / DXF / JSON / Schema 复用原有导出函数；
-- SVG 按两个组输出：`id="sheet-frame-block"`（图框）与 `id="sheet-title-block"`（图签）；
-- DXF 按两个块输出：`SHEET-FRAME-BLOCK` 与 `SHEET-TITLE-BLOCK`，图纸空间只放两个 `INSERT`；
+- JSON / DXF 复用原有导出函数；PNG、JSON Schema、SVG 导出已移除；
+- 单张 DXF 按两个块输出：`SHEET-FRAME-BLOCK` 与 `SHEET-TITLE-BLOCK`，图纸空间只放两个 `INSERT`；
+- 多图幅 DXF 直接写实体，每个图框独立 `SHEET-FRAME-<幅面>-<H/V>`，所有图签统一 `SHEET-TITLE`；
+- 多图幅 ZIP 用 `jszip` 打包，每个图幅一个 DXF；
 - JSON 为 v2，不含 `values` / `customFields` / `field`；v1 不再导入；
-- DXF 字体族仍用 CAD 文本样式，逐格字体族只在浏览器/SVG 生效，字号/加粗/对齐写入 DXF；
+- DXF 字体族仍用 CAD 文本样式，逐格字体族只在浏览器预览生效，字号/加粗/对齐写入 DXF；
 - 导出前只把 `error` 级别问题显示为阻断提示，`warning` 折叠为一句提示。
+
+### 7. 加长图幅
+
+- `A3+1` / `A3+1/2` 只有横版，`isLandscapeOnlyPaper()` 统一收口；
+- `PAPER_SIZES` 中按 `420 + 210` / `420 + 420` 定义，竖版字段只用于兜底，`paperDimensions()` 强制返回横版；
+- 导入旧 JSON 或草稿时 `normalizePaperOrientation()` 强制归一到横版；
+- 推荐字高复用 A3（5 / 3.5 / 2.5 / 1.8），分区数先沿用 A3 的 6×4；
+- 图签仍 180×56，A3+ 图框可直接放下，不缩放；A5 竖版把整张图签等比缩到约 66%（约 118×36.7），不再只压 X，外框与字号用同一个 scale。
+
+## 六、代码结构（2026-11 重构后）
+
+```text
+SheetTemplatePage.vue   # 编排：provide 编辑器 + 8 个检查器面板
+panels/                 # PanelSection、画布/单元格/图幅/字体/图签/显示/校验/导出
+useSheetEditor.ts       # 编辑器 facade（组合 editor/*）
+editor/                 # 历史、选区、单元格、纸张、视图、视口、键盘、持久化
+grid/                   # 网格命令 + GridToolbar / GridTable + 选区与尺寸拖拽
+model/                  # 编辑器侧模型：网格、预设数据、校验、序列化
+plot/                   # 出图内核：类型、纸张、布局、网格→单元格、DXF、图纸页契约
+export/                 # JSON / DXF / 图纸页导出、批量、导入、Schema 校验
+styles/                 # 全局 CSS，全部以 .sheet-page 为祖先
+schema/sheetTemplate.schema.json  # 唯一 Schema 真源，运行时直接 import
+```
+
+约定：
+
+- 每个生产文件 ≤500 有效行（当前最大 484）；
+- 写文档一律走 `history.mutate`，一次用户操作一条历史；
+- 显示开关以 `viewState.groups` 为单一真值；
+- 网格表格与图纸预览共用 `model/layout/cellTypography` 的字号 / 标签缩放 / inline 判定；
+- JSON Schema 只有 `schema/sheetTemplate.schema.json` 一份，不再保留 TS 手写副本或 `docs/assets` 拷贝。
+
+## 十一、图纸页契约（2026-11-23）
+
+`plot/` 是**出图内核**（17 个生产文件 / 约 1,470 有效行），对外只有 `plot/index.ts` 一个入口（43 个导出）。
+
+边界（有测试守卫）：
+
+- 内核内不 import `vue`、不 import 工具其他目录，只允许自身相对路径与 `@tarikjabiri/dxf`；
+- 工具内其他文件（含测试）只能 `from './plot'`，深路径直接红；
+- 守住这两条，整目录可以原样下沉到 `src/tools/shared/sheet/`，只改 import 前缀。
+
+`toSheetPage(template)` 把模板烘焙成一张图纸页：
+
+| 字段 | 说明 |
+|---|---|
+| `format` / `version` / `unit` / `axes` | `dls.sheet-page` / `1` / `mm` / `y-down`，恒定 |
+| `paper` / `frame` / `titleBlock` | 纸面 mm 矩形 |
+| `contentArea` | 保守内容区：图框扣除贴底或贴顶的图签带（A3 横 385×277 → 385×221） |
+| `contentBounds` | 图框全内区（= `frame`） |
+| `entities` | `lines` / `texts` / `rects` / `cells`，均为纸面 mm 几何 |
+| `provenance` | 产出工具、模板 id、模板 `schemaVersion`、烘焙时间 |
+| `world` / `scale` | 可选；缺省不落键 = 纸面直出 |
+
+要点：
+
+- 纯函数、不改入参、产物可 `JSON.stringify`（可选字段缺省时不落键）；
+- `bakedAt` 可注入，便于“同一模板重复烘焙结果稳定”的断言；
+- 消费方按“图框 1:1、内容 1/scale、线宽字号按打印 mm”三条铁律渲染，参考实现见 `scripts/sheet-page-preview.mjs`；
+- 分幅、块库、图层注册表当前不做，等真实消费方证明需求后再加。

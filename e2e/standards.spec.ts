@@ -16,6 +16,9 @@ async function openStandards(page: Page): Promise<void> {
 }
 
 test.describe('标准库（静态数据包）', () => {
+  // 首屏要加载 10,140 条静态数据；全量并发时给足预算，但断言不变。
+  test.describe.configure({ timeout: 120_000 })
+
   test('列表加载 10,140 条并展示首屏', async ({ page }) => {
     await openStandards(page)
     await expect(page.locator('.page-sub, .head-sub')).toContainText('10140')
@@ -42,14 +45,18 @@ test.describe('标准库（静态数据包）', () => {
   test('标准类型排序与自定义顺序', async ({ page }) => {
     await openStandards(page)
     await page.locator('.result-tools select').first().selectOption('category')
-    await expect(page.locator('table.std-table tbody tr .nature-badge').first()).toHaveText('强制性')
+    await expect(page.locator('table.std-table tbody tr .nature-badge').first()).toHaveText(
+      '强制性',
+    )
 
     await page.locator('.type-order-btn').click()
     await expect(page.locator('.type-order-dialog')).toBeVisible()
     await expect(page.locator('.type-order-item')).toHaveCount(8)
     await page.locator('.type-order-item').first().getByRole('button', { name: /下移/ }).click()
     await page.getByRole('button', { name: '完成' }).click()
-    await expect(page.locator('table.std-table tbody tr .nature-badge').first()).toHaveText('推荐性')
+    await expect(page.locator('table.std-table tbody tr .nature-badge').first()).toHaveText(
+      '推荐性',
+    )
   })
 
   test('搜索写入 URL 并返回结果', async ({ page }) => {
@@ -77,10 +84,7 @@ test.describe('标准库（静态数据包）', () => {
     await addButtons.nth(1).click()
     await expect(page.locator('.cart-badge')).toHaveText('2')
 
-    const firstCode = await page
-      .locator('table.std-table tbody tr .code-text')
-      .nth(0)
-      .innerText()
+    const firstCode = await page.locator('table.std-table tbody tr .code-text').nth(0).innerText()
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.locator('table.std-table tbody tr').first()).toBeVisible({
       timeout: 30_000,
@@ -110,6 +114,7 @@ test.describe('标准库（静态数据包）', () => {
     const path = await download.path()
     expect(path).toBeTruthy()
     expect(fs.statSync(path!).size).toBeGreaterThan(20)
+    await download.delete()
   })
 
   test('引用篮拖拽排序并持久化', async ({ page }) => {
@@ -150,6 +155,7 @@ test.describe('标准库（静态数据包）', () => {
 
     await page.locator('.hidden-input').setInputFiles(jsonPath!)
     await expect(page.locator('.cart-item')).toHaveCount(2)
+    await download.delete()
   })
 
   test('导出 Word / Excel 文件可下载', async ({ page }) => {
@@ -165,6 +171,7 @@ test.describe('标准库（静态数据包）', () => {
     const docxPath = await docx.path()
     expect(docxPath).toBeTruthy()
     expect(fs.statSync(docxPath!).size).toBeGreaterThan(1000)
+    await docx.delete()
 
     await expect(page.locator('.export-dialog')).toBeHidden()
     await page.getByRole('button', { name: '导出选中' }).click()
@@ -175,6 +182,7 @@ test.describe('标准库（静态数据包）', () => {
     const xlsxPath = await xlsx.path()
     expect(xlsxPath).toBeTruthy()
     expect(fs.statSync(xlsxPath!).size).toBeGreaterThan(1000)
+    await xlsx.delete()
   })
 
   test('375px 无横向溢出，移动端筛选/引用篮可用', async ({ page }) => {

@@ -1,0 +1,18 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`SVG 导出 · 结构 > 图层顺序固定，且同一文档两次导出逐字节一致 > exported layer order 1`] = `
+[
+  "room",
+  "floor",
+  "stairs",
+  "openings",
+  "grid",
+  "rows",
+  "equipment",
+  "manual-structure",
+  "trays",
+  "cables",
+  "dimensions",
+  "title",
+]
+`;

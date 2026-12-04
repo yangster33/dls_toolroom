@@ -175,7 +175,7 @@ interface TitleBlockCell {
 建议用 **JSON Schema Draft 2020-12**，单独发布：
 
 ```text
-schema/sheet-template.schema.json
+src/tools/sheet_template/schema/sheetTemplate.schema.json
 ```
 
 校验分两层：
@@ -386,14 +386,19 @@ const dxf = exportSheetDxf(template, values)
 
 ```text
 src/tools/sheet_template/
-├─ SheetTemplatePage.vue          # 页面：图幅、边距、字高、图签、导出
-├─ SheetCanvas.vue                # SVG 画布：选择、拖动、缩放、吸附
-├─ sheetTemplate.ts               # 纸张/字高/模板/布局/校验
-├─ sheetTemplateSchema.ts         # JSON Schema Draft 2020-12
-├─ sheetTemplate.schema.json      # 可下载的 Schema 文件
-├─ sheetSvg.ts                    # SVG 渲染
-├─ sheetDxf.ts                    # DXF 导出（@tarikjabiri/dxf）
-└─ __tests__/sheetTemplate.spec.ts
+├─ SheetTemplatePage.vue              # 页面编排：provide 编辑器 + 组合检查器面板
+├─ panels/                            # 8 个检查器面板 + PanelSection + useCanvasPan
+├─ useSheetEditor.ts                  # 编辑器 facade（组合 editor/*）
+├─ editor/                            # 历史/选区/单元格/纸张/视图/视口/键盘/持久化
+├─ grid/                              # 网格命令、GridToolbar/GridTable、选区与拖拽
+├─ model/                             # 类型、纸张、网格、预设、布局、校验
+├─ export/                            # JSON/DXF 导出、批量、导入、Schema 校验
+├─ dxf/                               # DXF 生成（样式 / 写入器 / 入口）
+├─ styles/                            # 全局 CSS（.sheet-page 前缀，按域拆分）
+├─ schema/sheetTemplate.schema.json   # 唯一 Schema 真源（运行时直接 import）
+├─ SheetCanvas.vue                    # 只读 SVG 画布
+├─ sheetCellContent.ts / sheetView.ts / sheetGridLabels.ts
+└─ __tests__/                         # 13 个测试文件 / 120 用例
 ```
 
 ### 已实现能力
@@ -666,3 +671,33 @@ const flipY = (y: number) => layout.paper.h - y
 5. 和 `room_layout` 解耦后，两边都更干净。
 
 建议先做 **MVP：A0~A5 + 字高表 + 3 套模板 + SVG 预览 + JSON/JSON Schema + 语义校验**，确认图签样式和字高规则后，再加交互编辑和 DXF。
+
+---
+
+## 十一、2026-11-23 追加：出图内核与图纸页
+
+本文件写于 2026-11-08（可行性调研阶段），以下为实现后的追加记录，不回改历史结论。
+
+### 11.1 目录与边界（2026-11-22 重构后）
+
+- `sheetTemplate.ts` 已删除，模型拆到 `model/{types,grid,presets,layout,validate}`；
+- JSON Schema 只保留 `schema/sheetTemplate.schema.json` 一份；
+- 生产文件全部 ≤500 有效行，守卫见 `__tests__/maxLines.spec.ts`。
+
+### 11.2 出图内核 `plot/`（2026-11-23）
+
+- 把「纸面 + 图框 + 图签 + DXF」抽成 `plot/`（17 个生产文件 / 约 1,470 有效行），
+  对外只有 `plot/index.ts` 一个入口（43 个导出）；
+- 内核零 `vue`、零工具内部依赖，可整目录下沉到 `src/tools/shared/sheet/`；
+- 双向边界都有测试守卫：内核依赖白名单 / 导出面固定；工具侧只允许 `from './plot'`。
+
+### 11.3 图纸页契约（单向导出）
+
+- `toSheetPage(template)` → `SheetPage`（`dls.sheet-page` v1）：纸面 mm、y 向下、
+  图框/图签矩形 + `contentArea` 保守内容区 + 实体 + 溯源信息；`world` / `scale` 可选；
+- 工具 27 导出检查器提供「图纸页」按钮，产物 `sheet-<幅面>-<方向>.page.json`；
+- 消费参考实现 `scripts/sheet-page-preview.mjs`（图框 1:1、内容 1/scale、裁剪 + 覆盖校验）；
+- **只做单向**：其他工具消费图纸页，不回读、不改图框；改图框请回工具 27 重新导出。
+
+设计与批次记录见 `plan/2026-11-23-sheet-page-contract-plan.md`，内核说明见
+`src/tools/sheet_template/plot/README.md`。

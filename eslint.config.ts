@@ -17,7 +17,8 @@ export default defineConfigWithVueTs(
     files: ['**/*.{vue,ts,mts,tsx}'],
   },
 
-  globalIgnores(['**/dist/**', '**/dist-ssr/**', '**/coverage/**']),
+  // .tmp/ 是 gitignore 的本地脚本目录，不属于生产/测试代码，避免临时 .cjs/.mjs 阻塞全量 lint
+  globalIgnores(['**/dist/**', '**/dist-ssr/**', '**/coverage/**', '**/.tmp/**']),
 
   ...pluginVue.configs['flat/essential'],
   vueTsConfigs.recommended,

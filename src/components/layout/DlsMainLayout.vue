@@ -1,8 +1,16 @@
 <!-- src/components/layout/DlsMainLayout.vue -->
 <template>
   <div class="tool-main-layout">
+    <!-- 未验收工具：先挂牌「施工中」，再进图纸 -->
+    <WipNotice v-if="wipEntry" :entry="wipEntry" />
+
     <!-- 工具区：一张图纸。图框 + 工作区 + 底部图签 -->
-    <section v-if="toolPage" class="sheet-frame" :class="{ 'sheet-frame-flush': flush }">
+    <section
+      v-if="toolPage"
+      class="sheet-frame"
+      :class="{ 'sheet-frame-flush': flush }"
+      :style="footerHeight ? { '--sheet-footer-h': `${footerHeight}px` } : undefined"
+    >
       <span class="sheet-corner sheet-corner-tl" aria-hidden="true"></span>
       <span class="sheet-corner sheet-corner-tr" aria-hidden="true"></span>
 
@@ -10,16 +18,15 @@
         <component :is="toolPage" v-bind="toolPageProps" />
       </div>
 
-      <div class="sheet-title-block">
-        <div class="sheet-cell sheet-cell-main">
-          <p class="sheet-label">图名</p>
-          <p class="sheet-title">{{ sheetTitle }}</p>
-        </div>
-        <div v-for="cell in titleCells" :key="cell.label" class="sheet-cell">
-          <p class="sheet-label">{{ cell.label }}</p>
-          <p class="sheet-value">{{ cell.value }}</p>
-        </div>
-      </div>
+      <SheetTitleBlock
+        :title="sheetTitle"
+        :code="sheetCode"
+        :profession="sheetProfession"
+        :output="sheetOutput"
+        :sheet-no="sheetNo"
+        :sheet-total="sheetTotal"
+        @update:height="footerHeight = $event"
+      />
     </section>
 
     <!-- 说明条文：道 / 法 / 术 / 势，默认收起 -->
@@ -73,7 +80,10 @@
 <script setup lang="ts">
 import { computed, ref, type Component } from 'vue'
 import { getToolById, toolConfigs } from '@/tools/toolData'
+import { getWipTool } from '@/config/wip'
+import WipNotice from '@/components/common/WipNotice.vue'
 import { getProfession, getToolMeta } from '@/tools/toolTaxonomy'
+import SheetTitleBlock from './SheetTitleBlock.vue'
 
 interface NavItem {
   name: string
@@ -116,22 +126,33 @@ const moveTab = (delta: number) => {
 
 const tool = computed(() => (props.toolId ? getToolById(props.toolId) : undefined))
 
+/** 该工具是否还没验收（标记集中在 src/config/wip.ts） */
+const wipEntry = computed(() => getWipTool(props.toolId))
+
 const sheetTitle = computed(() => props.title || tool.value?.name || '')
 
-const titleCells = computed(() => {
-  if (!tool.value) return [{ label: '设计', value: 'DLS Rango' }]
+const sheetTotal = toolConfigs.length
 
-  const meta = getToolMeta(tool.value.id)
-  const index = toolConfigs.findIndex((item) => item.id === tool.value!.id) + 1
-  const sheetNo = index > 0 ? `DLS-${String(index).padStart(2, '0')}` : 'DLS'
-
-  return [
-    { label: '专业', value: getProfession(meta.profession).label },
-    { label: '图号', value: sheetNo },
-    { label: '交付物', value: meta.output },
-    { label: '设计', value: 'DLS Rango' },
-  ]
+/** 工具序号即图纸序号：图号 DLS-27 与「第 27 张 / 共 28 张」是真实成立的 */
+const sheetNo = computed(() => {
+  if (!props.toolId) return null
+  const index = toolConfigs.findIndex((item) => item.id === props.toolId)
+  return index >= 0 ? index + 1 : null
 })
+
+const sheetCode = computed(() =>
+  sheetNo.value ? `DLS-${String(sheetNo.value).padStart(2, '0')}` : 'DLS',
+)
+
+const sheetProfession = computed(() => {
+  if (!tool.value) return ''
+  return getProfession(getToolMeta(tool.value.id).profession).label
+})
+
+const sheetOutput = computed(() => (tool.value ? getToolMeta(tool.value.id).output : ''))
+
+/** 图签实测高度，写成 --sheet-footer-h 供画布类工具收缩 100dvh 计算 */
+const footerHeight = ref<number | null>(null)
 </script>
 
 <style scoped>
@@ -147,22 +168,6 @@ const titleCells = computed(() => {
 
 .tool-page-area {
   padding: 0;
-}
-
-.sheet-cell-main {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.sheet-title-block {
-  display: flex;
-  align-items: stretch;
-  flex-wrap: wrap;
-}
-
-.sheet-cell {
-  flex: 0 0 auto;
-  min-width: 84px;
 }
 
 /* 说明条文 */
@@ -241,17 +246,5 @@ const titleCells = computed(() => {
 
 .docs-content {
   padding: 1.25rem 1.5rem;
-}
-
-@media (max-width: 640px) {
-  .sheet-title-block {
-    font-size: 11px;
-  }
-
-  .sheet-cell {
-    min-width: 0;
-    flex: 1 1 50%;
-    border-top: 1px solid var(--color-base-300);
-  }
 }
 </style>

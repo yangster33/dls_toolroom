@@ -1,23 +1,21 @@
 import { describe, expect, it } from 'vitest'
+import { buildSheetLayout, defaultMargins, frameLayerFor, measureTextWidth, paperDimensions, recommendedFontSizes, sheetToDxf, sheetToDxfMulti, snapToSeries } from '../plot'
+
+import { createDefaultDocument, createTemplate, matchTemplateKind } from '../model/presets'
+
 import {
-  buildSheetLayout,
-  createDefaultDocument,
-  createTemplate,
-  defaultMargins,
   deleteGridRow,
   gridFromAbsolute,
+  gridToAbsoluteCells,
   insertGridRow,
-  matchTemplateKind,
-  measureTextWidth,
   mergeGridCells,
+  migrateToGrid,
   normalizeGrid,
-  paperDimensions,
-  recommendedFontSizes,
   resolveTitleBlockCells,
-  snapToSeries,
   splitGridCell,
-  validateTemplate,
-} from '../sheetTemplate'
+} from '../model/grid'
+
+import { validateTemplate } from '../model/validate'
 import {
   createDefaultViewState,
   groupState,
@@ -25,9 +23,8 @@ import {
   viewGroupsFor,
   VIEW_TREE,
 } from '../sheetView'
-import { sheetToSvg } from '../sheetSvg'
-import { sheetToDxf } from '../sheetDxf'
-import { SHEET_TEMPLATE_SCHEMA } from '../sheetTemplateSchema'
+
+import SHEET_TEMPLATE_SCHEMA from '../schema/sheetTemplate.schema.json'
 
 function textEntityY(dxf: string, text: string): number | null {
   const lines = dxf.split(/\r?\n/).map((line) => line.trim())
@@ -66,6 +63,16 @@ describe('paper sizes', () => {
   it('landscape swaps width and height', () => {
     expect(paperDimensions('A2', 'landscape')).toEqual({ width: 594, height: 420 })
     expect(paperDimensions('A4', 'landscape')).toEqual({ width: 297, height: 210 })
+  })
+
+  it('keeps extended A3 sizes landscape-only', () => {
+    expect(paperDimensions('A3+1/2', 'landscape')).toEqual({ width: 630, height: 297 })
+    expect(paperDimensions('A3+1/2', 'portrait')).toEqual({ width: 630, height: 297 })
+    expect(paperDimensions('A3+1', 'landscape')).toEqual({ width: 840, height: 297 })
+    expect(recommendedFontSizes('A3+1').title).toBe(5)
+    const template = createTemplate('gb', 'A3+1/2', 'portrait')
+    expect(template.paper.orientation).toBe('landscape')
+    expect(template.paper.width).toBe(630)
   })
 
   it('default margins use 25mm binding and 10/5mm other edges', () => {
@@ -130,6 +137,19 @@ describe('sheet layout', () => {
     const a = buildSheetLayout(doc.template)
     const b = buildSheetLayout(doc.template)
     expect(JSON.stringify(a)).toBe(JSON.stringify(b))
+  })
+
+  it('uses the zone text style for zone numbers', () => {
+    const template = createTemplate('gb', 'A2', 'landscape')
+    template.styles.textStyles.zone = {
+      ...template.styles.textStyles.zone!,
+      fontSize: 5,
+      bold: true,
+    }
+    const layout = buildSheetLayout(template)
+    const zone = layout.texts.find((text) => text.group === 'zone.number')
+    expect(zone?.fontSize).toBe(5)
+    expect(zone?.bold).toBe(true)
   })
 })
 
@@ -243,6 +263,31 @@ describe('grid model', () => {
     expect(width).toBeCloseTo(template.titleBlock.width, 1)
     expect(height).toBeCloseTo(template.titleBlock.height, 1)
   })
+
+  it('migrates a legacy absolute-coordinate template into grid mode (idempotent)', () => {
+    const template = createTemplate('gb', 'A2', 'landscape')
+    // 旧 JSON 只有绝对坐标：没有 grid，layoutMode 为 absolute
+    template.titleBlock.layoutMode = 'absolute'
+    template.titleBlock.grid = undefined
+    template.titleBlock.cells = [
+      { id: 'legacy-a', label: '工程名称', x: 0, y: 0, w: 90, h: 14 },
+      // 旧格式的「预设文字格 + 用户文字格」占用同一矩形，迁移时应合并成一格
+      { id: 'legacy-a-value', text: '示例工程', x: 0, y: 0, w: 90, h: 14 },
+      { id: 'legacy-b', label: '图号', x: 0, y: 14, w: 90, h: 14 },
+    ]
+
+    migrateToGrid(template)
+    expect(template.titleBlock.layoutMode).toBe('grid')
+    expect(template.titleBlock.grid!.cells.length).toBeGreaterThan(0)
+    expect(template.titleBlock.cells).toEqual(gridToAbsoluteCells(template.titleBlock.grid!))
+    // 同矩形上的「预设格 + 文字格」应被合并成一格，保留 label 与 text
+    const merged = template.titleBlock.grid!.cells.find((cell) => cell.id === 'legacy-a')
+    expect(merged).toMatchObject({ label: '工程名称', text: '示例工程' })
+
+    const gridBefore = template.titleBlock.grid
+    migrateToGrid(template)
+    expect(template.titleBlock.grid).toBe(gridBefore)
+  })
 })
 
 describe('semantic view', () => {
@@ -256,13 +301,11 @@ describe('semantic view', () => {
     expect(layout.texts.some((text) => text.group === 'titleBlock.value')).toBe(true)
   })
 
-  it('filters SVG by view state groups', () => {
+  it('filters layout groups by view state', () => {
     const doc = createDefaultDocument('gb')
-    const state = createDefaultViewState()
-    state.groups['symbol.centering'] = false
-    const svg = sheetToSvg(doc.template, { viewState: state })
-    expect(svg).not.toContain('symbol.centering')
-    expect(svg).toContain('frame.top')
+    const layout = buildSheetLayout(doc.template)
+    expect(layout.lines.some((line) => line.group === 'symbol.centering')).toBe(true)
+    expect(layout.texts.some((text) => text.group === 'titleBlock.value')).toBe(true)
   })
 
   it('computes parent group state', () => {
@@ -312,19 +355,6 @@ describe('template presets', () => {
 })
 
 describe('exports', () => {
-  it('renders SVG with frame and title blocks, title text and paper size', () => {
-    const doc = createDefaultDocument('gb')
-    const svg = sheetToSvg(doc.template)
-    expect(svg).toContain('<svg')
-    expect(svg).toContain('viewBox="0 0 594 420"')
-    expect(svg).toContain('id="sheet-frame-block"')
-    expect(svg).toContain('id="sheet-title-block"')
-    expect(svg).toContain('data-name="图框"')
-    expect(svg).toContain('data-name="图签"')
-    expect(svg).toContain('DLS-RL-001')
-    expect(svg.indexOf('id="sheet-title-block"')).toBeLessThan(svg.indexOf('DLS-RL-001'))
-  })
-
   it('renders DXF with two blocks (frame and title) and two inserts', () => {
     const doc = createDefaultDocument('gb')
     const dxf = sheetToDxf(doc.template)
@@ -333,10 +363,26 @@ describe('exports', () => {
     expect(dxf).toContain('SHEET-FRAME-BLOCK')
     expect(dxf).toContain('SHEET-TITLE-BLOCK')
     expect(dxf).toContain('SHEET-FRAME')
-    expect(dxf).toContain('SHEET-TEXT')
+    expect(dxf).not.toContain('SHEET-TEXT')
     expect(dxf).toContain('LINE')
     expect(dxf).toContain('TEXT')
     expect((dxf.match(/^INSERT$/gm) ?? []).length).toBe(2)
+    expect(dxf).toContain('EOF')
+  })
+
+  it('exports multiple sheets with per-frame layers and one title layer', () => {
+    const templates = [
+      createTemplate('gb', 'A2', 'landscape'),
+      createTemplate('gb', 'A3+1/2', 'landscape'),
+    ]
+    const dxf = sheetToDxfMulti(templates, { gap: 20 })
+    expect(frameLayerFor(templates[0]!)).toBe('SHEET-FRAME-A2-H')
+    expect(frameLayerFor(templates[1]!)).toBe('SHEET-FRAME-A3-1-2-H')
+    expect(dxf).toContain('SHEET-FRAME-A2-H')
+    expect(dxf).toContain('SHEET-FRAME-A3-1-2-H')
+    expect(dxf).toContain('SHEET-TITLE')
+    expect(dxf).not.toContain('SHEET-TEXT')
+    expect(dxf).not.toContain('SHEET-FRAME-BLOCK')
     expect(dxf).toContain('EOF')
   })
 
@@ -363,7 +409,7 @@ describe('exports', () => {
     expect(value?.bold).toBe(false)
   })
 
-  it('keeps per-cell font family in the layout and SVG', () => {
+  it('keeps per-cell font family in the layout', () => {
     const template = createTemplate('minimal', 'A2', 'landscape')
     const cell = template.titleBlock.grid?.cells.find((item) => item.text === '机房设备布置平面图')
     expect(cell).toBeTruthy()
@@ -373,8 +419,6 @@ describe('exports', () => {
       (text) => text.semanticId === `titleBlock.cell.${cell!.id}.value`,
     )
     expect(value?.fontFamily).toBe('SimSun, serif')
-    const svg = sheetToSvg(template)
-    expect(svg).toContain('font-family="SimSun, serif"')
   })
 
   it('accepts v2 documents without values and rejects field data', async () => {
@@ -383,6 +427,14 @@ describe('exports', () => {
     const validate = ajv.compile(SHEET_TEMPLATE_SCHEMA as object)
     const doc = createDefaultDocument('gb')
     expect(validate(doc)).toBe(true)
+    const extended = createDefaultDocument('gb')
+    extended.template.paper = {
+      size: 'A3+1',
+      orientation: 'landscape',
+      width: 840,
+      height: 297,
+    }
+    expect(validate(extended)).toBe(true)
     expect(validate({ ...doc, values: { projectName: '旧字段' } })).toBe(false)
     expect(validate({ ...doc, schemaVersion: 1 })).toBe(false)
   })

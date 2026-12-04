@@ -101,7 +101,10 @@
         class="ledger-row ledger-tool"
       >
         <span class="cell-no readout">{{ item.no }}</span>
-        <span class="cell-name">{{ item.name }}</span>
+        <span class="cell-name">
+          {{ item.name }}
+          <WipBadge v-if="item.wip" :entry="item.wip" compact />
+        </span>
         <span class="cell-desc">{{ item.description }}</span>
         <span class="cell-prof">{{ item.profession }}</span>
         <span class="cell-out readout">{{ item.output }}</span>
@@ -131,6 +134,8 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PhMagnifyingGlass, PhX } from '@phosphor-icons/vue'
+import WipBadge from '@/components/common/WipBadge.vue'
+import { getWipTool } from '@/config/wip'
 import { toolConfigs } from '@/tools/toolData'
 import {
   actions,
@@ -183,6 +188,7 @@ const rows = toolConfigs.map((tool, index) => {
     professionKey: meta.profession,
     actionKey: meta.action,
     output: meta.output,
+    wip: getWipTool(tool.id),
   }
 })
 

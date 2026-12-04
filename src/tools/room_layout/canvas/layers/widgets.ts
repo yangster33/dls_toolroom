@@ -1,0 +1,6 @@
+export { default as RoomLayer } from './RoomLayer.vue'
+export { default as AnnotationLayer } from './AnnotationLayer.vue'
+export { default as ItemLayer } from './ItemLayer.vue'
+export { default as OverlayLayer } from './OverlayLayer.vue'
+export { default as CanvasGrid } from './CanvasGrid.vue'
+export { default as CanvasDefs } from './CanvasDefs.vue'

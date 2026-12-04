@@ -1,0 +1,362 @@
+/*
+ * 检查器：面板、导出/批量、单元格、校验与提示。
+ *
+ * 全局 CSS（非 scoped），全部选择器以 .sheet-page 为祖先，避免跨工具污染。
+ */
+
+.sheet-page .panel {
+  background: var(--color-base-100);
+  border: 1px solid var(--color-base-300);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.sheet-page .panel-section {
+  padding: 13px 14px;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-base-300) 65%, transparent);
+}
+
+.sheet-page .panel-section:last-child {
+  border-bottom: 0;
+}
+
+.sheet-page .panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.sheet-page .panel-head h2 {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 58%, transparent);
+  font-weight: 750;
+}
+
+.sheet-page .panel-hint {
+  font-size: 10px;
+  color: color-mix(in oklab, var(--color-base-content) 48%, transparent);
+  white-space: nowrap;
+}
+
+.sheet-page .panel-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sheet-page .panel-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: -2px -2px -2px 0;
+  padding: 0;
+  color: var(--text-faint);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.sheet-page .panel-toggle:hover {
+  color: var(--color-primary);
+}
+
+.sheet-page .panel-toggle-icon {
+  width: 14px;
+  height: 14px;
+  transform: rotate(-90deg);
+  transition: transform 120ms ease;
+}
+
+.sheet-page .panel-toggle-icon.is-open {
+  transform: rotate(0deg);
+}
+
+.sheet-page .scope-note {
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-base-300) 65%, transparent);
+  border-left: 2px solid var(--color-primary);
+  background: color-mix(in oklab, var(--color-primary) 5%, var(--color-base-100));
+  font-size: 10px;
+  line-height: 1.55;
+  color: color-mix(in oklab, var(--color-base-content) 58%, transparent);
+}
+
+.sheet-page .export-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.sheet-page .export-grid .btn {
+  justify-content: center;
+}
+
+.sheet-page .export-grid .span-two {
+  grid-column: 1 / -1;
+}
+
+.sheet-page .dxf-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in oklab, var(--color-base-300) 65%, transparent);
+}
+
+.sheet-page .dxf-settings .compact-field {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+}
+
+.sheet-page .batch-export {
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in oklab, var(--color-base-300) 65%, transparent);
+}
+
+.sheet-page .batch-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: color-mix(in oklab, var(--color-base-content) 62%, transparent);
+}
+
+.sheet-page .batch-table {
+  width: 100%;
+  margin-bottom: 6px;
+  border-collapse: collapse;
+  font-size: 10px;
+  color: color-mix(in oklab, var(--color-base-content) 68%, transparent);
+}
+
+.sheet-page .batch-table input {
+  width: 13px;
+  height: 13px;
+  accent-color: var(--color-primary);
+}
+
+.sheet-page .batch-toolbar {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+
+.sheet-page .batch-export .compact-field {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+}
+
+.sheet-page .batch-export .compact-field select {
+  height: 25px;
+  padding: 0 6px;
+  border: 1px solid var(--color-base-300);
+  border-radius: 6px;
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+  font-family: inherit;
+  font-size: 10px;
+}
+
+.sheet-page .hidden-file {
+  display: none;
+}
+
+.sheet-page .issue-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sheet-page .issue-badge.ok {
+  color: var(--color-success);
+  background: color-mix(in oklab, var(--color-success) 14%, var(--color-base-100));
+}
+
+.sheet-page .issue-badge.warning {
+  color: var(--color-warning);
+  background: color-mix(in oklab, var(--color-warning) 18%, var(--color-base-100));
+}
+
+.sheet-page .issue-badge.error {
+  color: var(--color-error);
+  background: color-mix(in oklab, var(--color-error) 14%, var(--color-base-100));
+}
+
+.sheet-page .preset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: -2px 0 6px;
+  padding: 5px 7px;
+  border: 1px dashed var(--color-base-300);
+  border-radius: 6px;
+  font-size: 10px;
+  color: color-mix(in oklab, var(--color-base-content) 58%, transparent);
+}
+
+.sheet-page .multi-note {
+  margin: 0 0 8px;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in oklab, var(--color-primary) 26%, var(--color-base-300));
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--color-primary) 7%, var(--color-base-100));
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-primary);
+}
+
+.sheet-page .style-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 8px;
+}
+
+.sheet-page .cell-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.sheet-page .cell-actions .btn {
+  flex: 1;
+  justify-content: center;
+}
+
+.sheet-page .ok-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--color-success) 14%, var(--color-base-100));
+  color: var(--color-success);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.sheet-page .ok-box svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.sheet-page .issue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.sheet-page .issue-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  font-size: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.sheet-page .issue-list li svg {
+  width: 13px;
+  height: 13px;
+  margin-top: 1px;
+  flex: 0 0 auto;
+}
+
+.sheet-page .issue-list li.error {
+  background: color-mix(in oklab, var(--color-error) 14%, var(--color-base-100));
+  color: var(--color-error);
+}
+
+.sheet-page .issue-list li.warning {
+  background: color-mix(in oklab, var(--color-warning) 18%, var(--color-base-100));
+  color: var(--color-warning);
+}
+
+.sheet-page .issue-list li.info {
+  background: color-mix(in oklab, var(--color-primary) 8%, var(--color-base-100));
+  color: var(--color-primary);
+}
+
+.sheet-page .status-toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 50;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: var(--color-base-content);
+  color: var(--color-base-100);
+  font-size: 11px;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.22);
+}
+
+@media (max-width: 1320px) {
+  .sheet-page .workbench {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .sheet-page .workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sheet-page .canvas-panel {
+    position: static;
+    height: 560px;
+  }
+  .sheet-page .inspector {
+    grid-column: 1 / -1;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 900px) {
+  .sheet-page {
+    padding: 14px;
+  }
+  .sheet-page .workbench {
+    grid-template-columns: 1fr;
+  }
+  .canvas-panel,
+  .sheet-page .inspector {
+    height: auto;
+    max-height: none;
+  }
+  .grid-tab,
+  .sheet-page .canvas-scroll {
+    min-height: 480px;
+  }
+  .sheet-page .canvas-scroll.is-fit {
+    padding: 8px;
+  }
+  .sheet-page .canvas-toolbar {
+    gap: 5px;
+  }
+}

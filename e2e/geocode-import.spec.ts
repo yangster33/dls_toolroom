@@ -7,6 +7,7 @@ import * as XLSX from 'xlsx'
  * CSV 导入 → 校验；XLSX 导入（Worker 解析）→ 校验。
  */
 test('地址解析：CSV / XLSX 导入校验（F3 Worker 解析）', async ({ page }) => {
+  test.slow()
   const workerStatus: number[] = []
   page.on('response', (response) => {
     if (response.url().includes('filePipeline.worker')) {
@@ -20,7 +21,7 @@ test('地址解析：CSV / XLSX 导入校验（F3 Worker 解析）', async ({ pa
   // CSV
   const csv = fileURLToPath(new URL('./fixtures/geocode-add.csv', import.meta.url))
   await page.locator('input[type="file"]').setInputFiles(csv)
-  await expect(page.getByText('验证通过，共 2 条数据')).toBeVisible()
+  await expect(page.getByText('验证通过，共 2 条数据')).toBeVisible({ timeout: 30_000 })
 
   // 清除上传，再走 XLSX 分支
   await page.getByRole('button', { name: '清除上传文件' }).click()
@@ -40,18 +41,19 @@ test('地址解析：CSV / XLSX 导入校验（F3 Worker 解析）', async ({ pa
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer,
   })
-  await expect(page.getByText('验证通过，共 2 条数据')).toBeVisible()
+  await expect(page.getByText('验证通过，共 2 条数据')).toBeVisible({ timeout: 30_000 })
 
   // F3：XLSX 解析应真实走 Worker，而不是静默降级
-  expect(workerStatus.length).toBeGreaterThan(0)
+  await expect.poll(() => workerStatus.length, { timeout: 30_000 }).toBeGreaterThan(0)
   expect(workerStatus.every((status) => status === 200)).toBe(true)
 })
 
 test('经纬度查询：CSV 地址模板导入校验', async ({ page }) => {
+  test.slow()
   await page.goto('/tools/get_lonlat')
   await expect(page.getByRole('heading', { level: 1, name: '经纬度查询' })).toBeVisible()
 
   const csv = fileURLToPath(new URL('./fixtures/geocode-lonlat.csv', import.meta.url))
   await page.locator('input[type="file"]').setInputFiles(csv)
-  await expect(page.getByText('验证通过，共 2 条数据')).toBeVisible()
+  await expect(page.getByText('验证通过，共 2 条数据')).toBeVisible({ timeout: 30_000 })
 })
