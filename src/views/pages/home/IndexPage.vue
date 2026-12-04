@@ -11,6 +11,12 @@
         <p class="masthead-note">
           每一张图都由一个种子长成：机房、基站、设备先连成一张图，终端再接入设备、基站、机房或卫星。
         </p>
+        <p v-if="wipList.length" class="masthead-wip">
+          <WipBadge :entry="wipList[0]" />
+          <span class="masthead-wip-text">
+            {{ wipList.map((item) => item.label).join(' / ') }} 还没验收完，别直接拿去交付
+          </span>
+        </p>
       </div>
 
       <HeroTopology class="masthead-figure" />
@@ -31,7 +37,10 @@
           class="ledger-row ledger-row-tool"
         >
           <span class="ledger-no readout">{{ item.no }}</span>
-          <span class="ledger-name">{{ item.name }}</span>
+          <span class="ledger-name">
+            {{ item.name }}
+            <WipBadge v-if="item.wip" :entry="item.wip" compact />
+          </span>
           <span class="ledger-desc">{{ item.description }}</span>
           <span class="ledger-prof">{{ item.profession }}</span>
           <span class="ledger-out readout">{{ item.output }}</span>
@@ -66,6 +75,8 @@
 import { toolConfigs, getToolById } from '@/tools/toolData'
 import { professions, getProfession, getToolMeta } from '@/tools/toolTaxonomy'
 import HeroTopology from '@/components/home/HeroTopology.vue'
+import WipBadge from '@/components/common/WipBadge.vue'
+import { getWipTool, listWipEntries } from '@/config/wip'
 import { useSeo, useSiteSchema } from '@/composables/useSeo'
 
 useSeo({
@@ -78,6 +89,9 @@ useSeo({
 useSiteSchema()
 
 const toolCount = toolConfigs.length
+
+/** 全站施工中的功能（工具 + 页面），首页只做一次汇总提示 */
+const wipList = listWipEntries()
 
 const featuredIds = ['coord_convert', 'coords_convert', 'kml_viewer', 'gantt_chart']
 
@@ -93,6 +107,7 @@ const featured = featuredIds
       description: tool.description,
       profession: getProfession(meta.profession).label,
       output: meta.output,
+      wip: getWipTool(id),
     }
   })
   .filter((item): item is NonNullable<typeof item> => item !== null)
@@ -154,6 +169,21 @@ const professionStats = professions.map((item) => ({
   min-width: 0;
 }
 
+/* 首页汇总一条：哪些东西还没验收 */
+.masthead-wip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+  max-width: 24rem;
+}
+
+.masthead-wip-text {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--color-warning);
+}
 /* ---------- 区块 ---------- */
 .block {
   border: 1px solid var(--color-base-300);

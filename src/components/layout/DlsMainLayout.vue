@@ -1,6 +1,9 @@
 <!-- src/components/layout/DlsMainLayout.vue -->
 <template>
   <div class="tool-main-layout">
+    <!-- 未验收工具：先挂牌「施工中」，再进图纸 -->
+    <WipNotice v-if="wipEntry" :entry="wipEntry" />
+
     <!-- 工具区：一张图纸。图框 + 工作区 + 底部图签 -->
     <section
       v-if="toolPage"
@@ -77,6 +80,8 @@
 <script setup lang="ts">
 import { computed, ref, type Component } from 'vue'
 import { getToolById, toolConfigs } from '@/tools/toolData'
+import { getWipTool } from '@/config/wip'
+import WipNotice from '@/components/common/WipNotice.vue'
 import { getProfession, getToolMeta } from '@/tools/toolTaxonomy'
 import SheetTitleBlock from './SheetTitleBlock.vue'
 
@@ -120,6 +125,9 @@ const moveTab = (delta: number) => {
 }
 
 const tool = computed(() => (props.toolId ? getToolById(props.toolId) : undefined))
+
+/** 该工具是否还没验收（标记集中在 src/config/wip.ts） */
+const wipEntry = computed(() => getWipTool(props.toolId))
 
 const sheetTitle = computed(() => props.title || tool.value?.name || '')
 

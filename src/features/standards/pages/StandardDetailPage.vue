@@ -1,5 +1,6 @@
 <template>
   <section class="detail-page">
+    <WipNotice v-if="wipEntry" :entry="wipEntry" dense />
     <div v-if="loading" class="state-box" role="status">
       <span class="loading loading-spinner loading-md" />
       <span>正在加载标准详情…</span>
@@ -216,6 +217,8 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import WipNotice from '@/components/common/WipNotice.vue'
+import { getWipPage } from '@/config/wip'
 import { useSeo } from '@/composables/useSeo'
 import { useToast } from '@/composables/useToast'
 import '../standards-ui.css'
@@ -242,6 +245,9 @@ import TagChip from '../components/TagChip.vue'
 
 const route = useRoute()
 const router = useRouter()
+
+/** 详情页随标准库整体走「施工中」，摘牌见 src/config/wip.ts */
+const wipEntry = getWipPage('StandardDetail')
 const toast = useToast()
 const cart = useStandardsCartStore()
 

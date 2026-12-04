@@ -68,6 +68,12 @@
                 <router-link :to="`/tools/${tool.id}`" class="sidebar-result" @click="clearSearch">
                   <component :is="tool.icon" class="size-4 shrink-0 text-primary" />
                   <span class="sidebar-result-name">{{ tool.name }}</span>
+                  <WipBadge
+                    v-if="getWipTool(tool.id)"
+                    :entry="getWipTool(tool.id)"
+                    compact
+                    class="sidebar-result-wip"
+                  />
                 </router-link>
               </li>
             </ul>
@@ -96,6 +102,7 @@
           >
             <component :is="item.icon" class="nav-icon" />
             <span class="nav-label">{{ item.label }}</span>
+            <WipBadge v-if="item.wip" :entry="item.wip" compact class="nav-wip" />
           </router-link>
         </nav>
 
@@ -125,11 +132,14 @@
 </template>
 
 <script setup lang="ts">
+import type { Component } from 'vue'
 import { computed, nextTick, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import DlsHeader from './DlsHeader.vue'
 import DlsFooter from './DlsFooter.vue'
 import FiberColorStrip from './FiberColorStrip.vue'
+import WipBadge from '@/components/common/WipBadge.vue'
+import { getWipPage, getWipTool, type WipEntry } from '@/config/wip'
 import {
   PhBooks,
   PhCaretLeft,
@@ -192,10 +202,10 @@ const isMainActive = (path: string) =>
 
 const isProfessionActive = (key: string) => route.path === '/tools' && route.query.prof === key
 
-const mainNav = [
+const mainNav: { path: string; label: string; icon: Component; wip?: WipEntry }[] = [
   { path: '/', label: '首页', icon: PhHouse },
   { path: '/tools', label: '工具索引', icon: PhToolbox },
-  { path: '/standards', label: '标准库', icon: PhBooks },
+  { path: '/standards', label: '标准库', icon: PhBooks, wip: getWipPage('Standards') },
   { path: '/about', label: '关于', icon: PhInfo },
   { path: '/donate', label: '支持我', icon: PhHeart },
 ]
@@ -343,6 +353,21 @@ const clearSearch = () => {
 .sidebar-collapsed .nav-label {
   max-width: 0;
   opacity: 0;
+}
+
+/* 收起态只留图标：施工中徽标跟着标签一起收，避免挤出侧栏 */
+.sidebar-collapsed .nav-wip {
+  display: none;
+}
+
+.nav-wip {
+  margin-left: auto;
+  flex: none;
+}
+
+.sidebar-result-wip {
+  margin-left: auto;
+  flex: none;
 }
 
 .sidebar-search-wrap {
