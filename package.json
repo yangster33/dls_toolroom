@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "run-s lint type-check test:unit build-only prerender",
+    "build": "run-s lint type-check test:unit build-only prerender llms",
     "build:fast": "run-p type-check \"build-only {@}\" --",
     "prerender": "node scripts/prerender.mjs",
+    "llms": "node scripts/build-llms.mjs",
     "brand:build": "node scripts/build-brand-assets.mjs",
     "standards:build": "node scripts/build-standards-data.mjs",
     "standards:verify": "node scripts/build-standards-data.mjs --check",
