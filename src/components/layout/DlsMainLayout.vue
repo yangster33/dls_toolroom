@@ -50,12 +50,14 @@
         <div class="docs-tabs" role="tablist" aria-label="说明条文">
           <button
             v-for="(item, index) in navItems"
+            :id="`docs-tab-${index}`"
             :key="item.name"
             type="button"
             role="tab"
             class="docs-tab"
             :class="{ 'docs-tab-active': activeIndex === index }"
             :aria-selected="activeIndex === index"
+            :aria-controls="`docs-panel-${index}`"
             :tabindex="activeIndex === index ? 0 : -1"
             @click="activeIndex = index"
             @keydown.left.prevent="moveTab(-1)"
@@ -64,13 +66,22 @@
             {{ item.name }}
           </button>
         </div>
-        <div role="tabpanel" class="docs-content">
-          <component
-            :is="activeItem?.component"
-            v-if="activeItem?.component"
-            :key="activeItem.name"
-            v-bind="activeItem.props"
-          />
+        <!--
+          四篇全部进 DOM，非激活的只靠 hidden 藏起来：
+          tab 仍是视觉切换，但预渲染出来的 HTML 里 道/法/术/器 的正文都在，
+          爬虫和 AI 引擎才抓得到技术事实（原先只渲染激活那一篇）。
+        -->
+        <div class="docs-content">
+          <div
+            v-for="(item, index) in navItems"
+            :id="`docs-panel-${index}`"
+            :key="item.name"
+            role="tabpanel"
+            :aria-labelledby="`docs-tab-${index}`"
+            :hidden="activeIndex !== index"
+          >
+            <component :is="item.component" v-if="item.component" v-bind="item.props" />
+          </div>
         </div>
       </div>
     </section>
@@ -115,8 +126,6 @@ const props = withDefaults(
 
 const docsOpen = ref(false)
 const activeIndex = ref(0)
-
-const activeItem = computed<NavItem | undefined>(() => props.navItems[activeIndex.value])
 
 const moveTab = (delta: number) => {
   const count = props.navItems.length

@@ -26,8 +26,11 @@ import SheetTitleBlock from '@/components/layout/SheetTitleBlock.vue'
 
 useSeo({
   title: '页面未找到',
-  description: '抱歉，您访问的页面不存在或已被移除。返回大龙山工具间首页浏览更多在线工具。',
+  description: '这个地址不存在或已被移除。返回大龙山工具间首页浏览 28 个在线工具。',
+  path: '/404',
   keywords: ['404', '页面未找到', '大龙山工具间'],
+  // 软 404 归零：真实 404 状态由 nginx 给出，页面本身不进索引
+  robots: 'noindex,follow',
 })
 
 const router = useRouter()
