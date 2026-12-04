@@ -5,7 +5,7 @@ import { usePageApi } from '../context'
 
 const api = usePageApi()
 const { selectedEntity, selectedOpeningSwing } = api.selection
-const { doc, showDownstream } = api.session
+const { doc } = api.session
 const { acOutdoorUnits, exteriorOpenings } = api.support
 const {
   updateStairLevel,
