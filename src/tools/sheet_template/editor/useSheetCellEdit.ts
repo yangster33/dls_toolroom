@@ -5,7 +5,14 @@
  * `history.onBeginEdit/onEndEdit` 包一次编辑会话，避免逐键写入历史。
  */
 import { computed, type Ref } from 'vue'
-import { snapToSeries, type GridCell, type SheetDocument, type TextAlign, type TextVAlign, type TitleBlockCell } from '../plot'
+import {
+  snapToSeries,
+  type GridCell,
+  type SheetDocument,
+  type TextAlign,
+  type TextVAlign,
+  type TitleBlockCell,
+} from '../plot'
 
 import { syncCellsFromGrid } from '../model/grid'
 import { cellPresetText, cellText, resetCellText, setCellText } from '../sheetCellContent'

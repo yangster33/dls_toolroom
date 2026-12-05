@@ -236,4 +236,3 @@ export function useCanvasScene(props: any, emit: any) {
     openingLabelPoint,
   }
 }
-

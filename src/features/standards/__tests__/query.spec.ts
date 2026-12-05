@@ -59,10 +59,7 @@ describe('filterRows', () => {
 
   it('日期区间过滤，未知日期默认排除', () => {
     expect(ids({ effectiveFrom: '2020-01-01' })).toEqual(['a1'])
-    expect(ids({ effectiveFrom: '2020-01-01', includeUnknownDates: true })).toEqual([
-      'a1',
-      'c3',
-    ])
+    expect(ids({ effectiveFrom: '2020-01-01', includeUnknownDates: true })).toEqual(['a1', 'c3'])
     expect(ids({ effectiveTo: '2019-12-31' })).toEqual(['b2'])
   })
 
@@ -79,9 +76,7 @@ describe('filterRows', () => {
   })
 
   it('层级、性质、领域组合', () => {
-    expect(ids({ levels: ['国家标准'], natures: ['推荐性'], domains: ['通信'] })).toEqual([
-      'a1',
-    ])
+    expect(ids({ levels: ['国家标准'], natures: ['推荐性'], domains: ['通信'] })).toEqual(['a1'])
     expect(ids({ domains: ['工程建设'] })).toEqual(['c3'])
   })
 

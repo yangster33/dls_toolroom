@@ -58,7 +58,11 @@ function ensureSlot(row: SceneRow, doc: LayoutDoc): void {
   })
 }
 
-function findRowForCabinet(rows: SceneRow[], rowId: string | undefined, rect: Rect): SceneRow | undefined {
+function findRowForCabinet(
+  rows: SceneRow[],
+  rowId: string | undefined,
+  rect: Rect,
+): SceneRow | undefined {
   const center = rectCenter(rect)
   if (rowId) {
     const byId = rows.find((row) => row.id === rowId)
@@ -94,7 +98,10 @@ export function placeCabinets(
 ): CabinetBuild {
   const rows = sourceRows.map((row) => ({
     ...row,
-    slots: row.slots.map((slot) => ({ ...slot, polygon: slot.polygon.map((point) => ({ ...point })) })),
+    slots: row.slots.map((slot) => ({
+      ...slot,
+      polygon: slot.polygon.map((point) => ({ ...point })),
+    })),
   }))
   const equipment: SceneEquipment[] = []
   const issues: Issue[] = []

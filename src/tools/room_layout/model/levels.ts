@@ -8,14 +8,7 @@
  */
 import type { Point, Rect } from '../types'
 import { distancePointToSegment, polygonArea } from './geom'
-import type {
-  LayoutDoc,
-  LayoutItem,
-  Level,
-  OpeningItem,
-  OpeningKind,
-  StairItem,
-} from './types'
+import type { LayoutDoc, LayoutItem, Level, OpeningItem, OpeningKind, StairItem } from './types'
 
 export const DEFAULT_LEVEL_HEIGHT = 4000
 export const DEFAULT_WALL_THICKNESS = 240
@@ -44,11 +37,7 @@ export const OPENING_LABELS: Record<OpeningKind, string> = {
 }
 
 /** 是否有"开启弧"（单开/双开/平开） */
-export const SWING_OPENING_KINDS: OpeningKind[] = [
-  'door-single',
-  'door-double',
-  'window-casement',
-]
+export const SWING_OPENING_KINDS: OpeningKind[] = ['door-single', 'door-double', 'window-casement']
 
 export const SCENE_OPENING_KINDS: OpeningKind[] = [
   'door-single',
@@ -65,9 +54,7 @@ export const SCENE_OPENING_KINDS: OpeningKind[] = [
 export function normalizeOpeningKind(value: unknown): OpeningKind {
   if (value === 'door') return 'door-single'
   if (value === 'window') return 'window-sliding'
-  return SCENE_OPENING_KINDS.includes(value as OpeningKind)
-    ? (value as OpeningKind)
-    : 'door-single'
+  return SCENE_OPENING_KINDS.includes(value as OpeningKind) ? (value as OpeningKind) : 'door-single'
 }
 
 /** 属性面板里的分组（门 / 窗 / 洞） */
@@ -175,9 +162,7 @@ export function createLevel(doc: LayoutDoc, fromLevelId?: string): Level {
 export function stairsVisibleOn(doc: LayoutDoc, levelId: string): StairItem[] {
   return doc.stairs.filter(
     (stair) =>
-      stair.levelId === levelId ||
-      stair.fromLevelId === levelId ||
-      stair.toLevelId === levelId,
+      stair.levelId === levelId || stair.fromLevelId === levelId || stair.toLevelId === levelId,
   )
 }
 
@@ -295,7 +280,10 @@ export function openingFromSpan(
   a = Math.min(1 - margin, Math.max(margin, a))
   b = Math.min(1 - margin, Math.max(margin, b))
   const rawWidth = (b - a) * edge.length
-  const width = Math.max(MIN_OPENING_WIDTH, Math.min(edge.length - OPENING_EDGE_MARGIN * 2, rawWidth))
+  const width = Math.max(
+    MIN_OPENING_WIDTH,
+    Math.min(edge.length - OPENING_EDGE_MARGIN * 2, rawWidth),
+  )
   const centerT = Math.min(
     1 - margin - width / 2 / edge.length,
     Math.max(margin + width / 2 / edge.length, (a + b) / 2),
@@ -310,7 +298,8 @@ export function openingFromSpan(
     angle: Math.round(edge.angle * 10) / 10,
     width: Math.round(width),
     wallEdgeIndex: edge.index,
-    valid: rawWidth >= MIN_OPENING_WIDTH && edge.length >= MIN_OPENING_WIDTH + OPENING_EDGE_MARGIN * 2,
+    valid:
+      rawWidth >= MIN_OPENING_WIDTH && edge.length >= MIN_OPENING_WIDTH + OPENING_EDGE_MARGIN * 2,
   }
 }
 

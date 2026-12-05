@@ -30,7 +30,13 @@
         <span class="check-label">{{ check.label }}</span>
         <span class="check-actual">{{ check.actual }}</span>
         <span class="check-status">{{
-          check.pass ? '通过' : check.severity === 'info' ? '参考' : check.severity === 'warning' ? '注意' : '不通过'
+          check.pass
+            ? '通过'
+            : check.severity === 'info'
+              ? '参考'
+              : check.severity === 'warning'
+                ? '注意'
+                : '不通过'
         }}</span>
       </summary>
       <div class="check-body">

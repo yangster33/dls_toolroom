@@ -7,12 +7,7 @@ import { buildSearchIndex, ROWS, TAXONOMY } from './fixtures'
 const searchIndex = buildSearchIndex()
 
 function facets(patch: Partial<StandardFilters> = {}) {
-  return computeFacets(
-    ROWS,
-    { ...createDefaultFilters(), ...patch },
-    searchIndex,
-    TAXONOMY.axes,
-  )
+  return computeFacets(ROWS, { ...createDefaultFilters(), ...patch }, searchIndex, TAXONOMY.axes)
 }
 
 describe('computeFacets', () => {

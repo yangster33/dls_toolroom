@@ -41,10 +41,7 @@ describe('斜向行带与异形走线', () => {
     for (let index = 0; index < cabinets.length; index += 1) {
       for (let other = index + 1; other < cabinets.length; other += 1) {
         expect(
-          polygonsOverlap(
-            equipmentPolygon(cabinets[index]!),
-            equipmentPolygon(cabinets[other]!),
-          ),
+          polygonsOverlap(equipmentPolygon(cabinets[index]!), equipmentPolygon(cabinets[other]!)),
         ).toBe(false)
       }
     }

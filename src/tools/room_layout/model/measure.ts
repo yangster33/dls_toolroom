@@ -34,10 +34,7 @@ export function angleMeasure(a: Point, vertex: Point, c: Point): AngleMeasure {
   if (armA < 1e-6 || armC < 1e-6) {
     return { angle: 0, fromDeg: 0, toDeg: 0, armA, armC }
   }
-  const cos = Math.min(
-    1,
-    Math.max(-1, (toA.x * toC.x + toA.y * toC.y) / (armA * armC)),
-  )
+  const cos = Math.min(1, Math.max(-1, (toA.x * toC.x + toA.y * toC.y) / (armA * armC)))
   const angle = (Math.acos(cos) * 180) / Math.PI
   const fromDeg = (Math.atan2(toA.y, toA.x) * 180) / Math.PI
   const toDeg = (Math.atan2(toC.y, toC.x) * 180) / Math.PI

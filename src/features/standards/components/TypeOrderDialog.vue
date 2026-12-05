@@ -52,9 +52,7 @@
           <button class="btn btn-sm btn-ghost" type="button" @click="store.reset()">
             恢复默认
           </button>
-          <button class="btn btn-sm btn-primary" type="button" @click="emit('close')">
-            完成
-          </button>
+          <button class="btn btn-sm btn-primary" type="button" @click="emit('close')">完成</button>
         </footer>
       </section>
     </div>

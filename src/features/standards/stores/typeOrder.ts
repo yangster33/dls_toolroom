@@ -1,9 +1,6 @@
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-import {
-  DEFAULT_STANDARD_TYPE_ORDER,
-  normalizeTypeOrder,
-} from '../data/typeOrder'
+import { DEFAULT_STANDARD_TYPE_ORDER, normalizeTypeOrder } from '../data/typeOrder'
 import type { StandardTypeKey } from '../types'
 
 const STORAGE_KEY = 'dls-toolroom-standards-type-order-v1'

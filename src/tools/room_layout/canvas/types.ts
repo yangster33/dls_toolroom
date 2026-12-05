@@ -55,7 +55,15 @@ export interface RoomCanvasEmits {
   'commit-tray-point': [id: string, index: number, point: Point]
   'commit-tray': [points: Point[]]
   'commit-ac-pipe': [points: Point[]]
-  'place-opening': [payload: { kind: OpeningKind; point: Point; angle: number; wallEdgeIndex: number; width: number }]
+  'place-opening': [
+    payload: {
+      kind: OpeningKind
+      point: Point
+      angle: number
+      wallEdgeIndex: number
+      width: number
+    },
+  ]
   'commit-opening': [id: string, point: Point, angle: number, wallEdgeIndex: number]
   place: [tool: ToolMode, point: Point]
   'place-rect': [tool: ToolMode, rect: Rect]
@@ -72,5 +80,3 @@ export interface RoomCanvasEmits {
   /** 点了指北针（父组件弹角度调节） */
   'pick-north': []
 }
-
-

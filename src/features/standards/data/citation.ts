@@ -6,12 +6,7 @@
  */
 
 import { renderNameTemplate } from '@/utils/filenameTemplate'
-import type {
-  PreparedDataset,
-  StandardRow,
-  TextExportOptions,
-  TextTemplateId,
-} from '../types'
+import type { PreparedDataset, StandardRow, TextExportOptions, TextTemplateId } from '../types'
 
 function clean(value: string): string {
   return value.replace(/\s+/g, ' ').trim()
@@ -57,7 +52,7 @@ export function citationContext(
     owner: row.owner,
     ccs: row.ccs,
     url: rowUrl(row, options.baseUrl),
-    note: options.includeNotes ? options.notes.get(row.id) ?? '' : '',
+    note: options.includeNotes ? (options.notes.get(row.id) ?? '') : '',
   }
 }
 

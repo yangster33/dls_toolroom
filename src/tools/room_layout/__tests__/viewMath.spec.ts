@@ -80,6 +80,8 @@ describe('越界提示（contentOverflows）', () => {
   })
 
   it('空内容（NaN 包围盒）不误报', () => {
-    expect(contentOverflows({ minX: NaN, minY: NaN, maxX: NaN, maxY: NaN, width: 0, height: 0 }, view)).toBe(false)
+    expect(
+      contentOverflows({ minX: NaN, minY: NaN, maxX: NaN, maxY: NaN, width: 0, height: 0 }, view),
+    ).toBe(false)
   })
 })

@@ -34,9 +34,7 @@
               <option value="added">加入时间</option>
             </select>
           </label>
-          <button class="toolbar-btn" type="button" @click="emit('type-order')">
-            类型顺序
-          </button>
+          <button class="toolbar-btn" type="button" @click="emit('type-order')">类型顺序</button>
           <button class="toolbar-btn" type="button" @click="toggleAll">
             {{ allSelected ? '取消全选' : '全选' }}
           </button>
@@ -165,7 +163,13 @@
               class="btn btn-sm"
               type="button"
               :disabled="store.count === 0"
-              @click="emit('export', 'all', store.items.map((item) => item.id))"
+              @click="
+                emit(
+                  'export',
+                  'all',
+                  store.items.map((item) => item.id),
+                )
+              "
             >
               导出全部
             </button>
@@ -189,12 +193,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import draggable from 'vuedraggable'
 import { downloadBlob } from '@/utils/download'
 import { useToast } from '@/composables/useToast'
-import {
-  displayCode,
-  displayTitle,
-  formatDate,
-  statusBadgeClass,
-} from '../constants'
+import { displayCode, displayTitle, formatDate, statusBadgeClass } from '../constants'
 import { useStandardsCartStore } from '../stores/cart'
 import { useStandardTypeOrderStore } from '../stores/typeOrder'
 import type { PreparedDataset, StandardRow } from '../types'
@@ -262,9 +261,7 @@ function toggleItem(id: string): void {
 }
 
 function toggleAll(): void {
-  selectedIds.value = allSelected.value
-    ? new Set()
-    : new Set(store.items.map((item) => item.id))
+  selectedIds.value = allSelected.value ? new Set() : new Set(store.items.map((item) => item.id))
 }
 
 function applySort(): void {

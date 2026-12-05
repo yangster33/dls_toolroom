@@ -87,7 +87,10 @@ function finite(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
-function normalizeSize(input: Partial<PlacementSize> | undefined, fallback: PlacementSize): PlacementSize {
+function normalizeSize(
+  input: Partial<PlacementSize> | undefined,
+  fallback: PlacementSize,
+): PlacementSize {
   return {
     w: Math.max(100, finite(input?.w, fallback.w)),
     h: Math.max(100, finite(input?.h, fallback.h)),
@@ -148,7 +151,11 @@ export function usePlacementPrefs() {
     return propPrefs[kind] ?? {}
   }
 
-  function setProp(kind: PlaceKind, key: keyof SupportProps, value: string | number | boolean): void {
+  function setProp(
+    kind: PlaceKind,
+    key: keyof SupportProps,
+    value: string | number | boolean,
+  ): void {
     const bucket = propPrefs[kind] ?? {}
     if (value === '' || value === undefined) {
       delete bucket[key]
@@ -198,5 +205,15 @@ export function usePlacementPrefs() {
     Object.assign(prefs[kind], DEFAULT_PLACEMENTS[kind])
   }
 
-  return { prefs, propPrefs, placeKindOf, placementFor, setField, propFor, setProp, reset, resetProps }
+  return {
+    prefs,
+    propPrefs,
+    placeKindOf,
+    placementFor,
+    setField,
+    propFor,
+    setProp,
+    reset,
+    resetProps,
+  }
 }

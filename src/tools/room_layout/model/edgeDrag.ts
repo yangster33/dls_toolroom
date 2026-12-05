@@ -55,12 +55,7 @@ export function edgeFrame(outline: Point[], index: number): EdgeFrame | null {
 }
 
 /** 两条参数直线的交点；平行（含零方向）返回 null。 */
-export function lineIntersection(
-  p1: Point,
-  d1: Point,
-  p2: Point,
-  d2: Point,
-): Point | null {
+export function lineIntersection(p1: Point, d1: Point, p2: Point, d2: Point): Point | null {
   const cross = d1.x * d2.y - d1.y * d2.x
   if (Math.abs(cross) < EPS) return null
   const t = ((p2.x - p1.x) * d2.y - (p2.y - p1.y) * d2.x) / cross
@@ -82,7 +77,11 @@ export function stretchEdge(
   options: StretchEdgeOptions = {},
 ): StretchEdgeResult {
   const count = outline.length
-  const unchanged: StretchEdgeResult = { ok: false, outline: outline.map((point) => ({ ...point })), distance }
+  const unchanged: StretchEdgeResult = {
+    ok: false,
+    outline: outline.map((point) => ({ ...point })),
+    distance,
+  }
   if (count < 3) return { ...unchanged, reason: '房间至少 3 个顶点' }
   if (!Number.isFinite(distance) || Math.abs(distance) < EPS) {
     return { ...unchanged, reason: '位移过小' }

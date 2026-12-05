@@ -52,7 +52,9 @@ function guard<T>(stage: StageKey, issues: Issue[], action: () => T, fallback: T
 function fallbackRoom(level: Level): RoomModel {
   const holes = levelHoles(level)
   const wall = wallGeometry(level.outline, holes, level.wallThickness)
-  const bbox = bboxOfPoints(wall.structuralOutline.length >= 3 ? wall.structuralOutline : level.outline)
+  const bbox = bboxOfPoints(
+    wall.structuralOutline.length >= 3 ? wall.structuralOutline : level.outline,
+  )
   return {
     levelId: level.id,
     outline: level.outline,
@@ -73,7 +75,9 @@ function fallbackRoom(level: Level): RoomModel {
 export function toSceneLevel(level: Level): SceneLevel {
   const holes = levelHoles(level)
   const wall = wallGeometry(level.outline, holes, level.wallThickness)
-  const bbox = bboxOfPoints(wall.structuralOutline.length >= 3 ? wall.structuralOutline : level.outline)
+  const bbox = bboxOfPoints(
+    wall.structuralOutline.length >= 3 ? wall.structuralOutline : level.outline,
+  )
   return {
     id: level.id,
     name: level.name,
@@ -270,10 +274,7 @@ export function compute(input: LayoutDoc, options: ComputeOptions = {}): LayoutS
     })),
     guides: (doc.guides ?? []).map((guide) => ({
       ...guide,
-      points: [
-        { ...guide.points[0] },
-        { ...guide.points[1] },
-      ] as [Point, Point],
+      points: [{ ...guide.points[0] }, { ...guide.points[1] }] as [Point, Point],
       origin: 'manual' as const,
     })),
     floor: floorBuild?.floor ?? null,
@@ -338,7 +339,14 @@ export function emptyScene(points: Point[] = []): LayoutScene {
       hotAisle: 0,
       handlingAisle: 0,
       score: 0,
-      supportCounts: { power: 0, battery: 0, ac: 0, 'ac-outdoor': 0, generator: 0, 'ground-bar': 0 },
+      supportCounts: {
+        power: 0,
+        battery: 0,
+        ac: 0,
+        'ac-outdoor': 0,
+        generator: 0,
+        'ground-bar': 0,
+      },
       floorArea: 0,
       floorPanelCount: 0,
       acPipeLengthM: 0,
@@ -346,7 +354,13 @@ export function emptyScene(points: Point[] = []): LayoutScene {
   }
 }
 
-export function sceneRect(sceneItem: { rect?: Rect; x?: number; y?: number; length?: number; depth?: number }): Rect {
+export function sceneRect(sceneItem: {
+  rect?: Rect
+  x?: number
+  y?: number
+  length?: number
+  depth?: number
+}): Rect {
   if (sceneItem.rect) return sceneItem.rect
   return {
     x: sceneItem.x ?? 0,

@@ -9,9 +9,7 @@
 export const EDGE_PREFIX = '#edge:'
 export const VERTEX_PREFIX = '#vertex:'
 
-export type PartSelection =
-  | { kind: 'edge'; index: number }
-  | { kind: 'vertex'; index: number }
+export type PartSelection = { kind: 'edge'; index: number } | { kind: 'vertex'; index: number }
 
 export function encodeEdge(index: number): string {
   return `${EDGE_PREFIX}${Math.max(0, Math.trunc(index))}`
@@ -46,7 +44,10 @@ export function isPartSelection(value: string | null | undefined): boolean {
 }
 
 /** 顶点/边序号是否还在轮廓范围内（切楼层、删点后用来兜底）。 */
-export function isPartSelectionInRange(value: string | null | undefined, vertexCount: number): boolean {
+export function isPartSelectionInRange(
+  value: string | null | undefined,
+  vertexCount: number,
+): boolean {
   const part = decodeSelection(value)
   if (!part) return false
   if (vertexCount < 3) return false

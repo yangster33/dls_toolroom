@@ -161,4 +161,3 @@ export function useCanvasRays(d: Record<string, any>) {
 
   return { cursorRays, cursorRayTicks, cursorRayLabels }
 }
-

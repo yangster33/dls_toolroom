@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { buildSheetLayout, defaultMargins, frameLayerFor, measureTextWidth, paperDimensions, recommendedFontSizes, sheetToDxf, sheetToDxfMulti, snapToSeries } from '../plot'
+import {
+  buildSheetLayout,
+  defaultMargins,
+  frameLayerFor,
+  measureTextWidth,
+  paperDimensions,
+  recommendedFontSizes,
+  sheetToDxf,
+  sheetToDxfMulti,
+  snapToSeries,
+} from '../plot'
 
 import { createDefaultDocument, createTemplate, matchTemplateKind } from '../model/presets'
 

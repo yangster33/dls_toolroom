@@ -53,10 +53,7 @@ async function fetchJson<T>(name: string, signal?: AbortSignal): Promise<T> {
     })
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error
-    throw new StandardsDataError(
-      'network',
-      `无法加载标准库数据（${name}），请检查网络后重试。`,
-    )
+    throw new StandardsDataError('network', `无法加载标准库数据（${name}），请检查网络后重试。`)
   }
 
   if (response.status === 404) {
@@ -175,9 +172,7 @@ function createDataset(
     searchIndex.set(row.id, buildSearchText(row, tagByKey, specialtyByPath))
   }
 
-  const detailFileByShard = new Map(
-    meta.files.details.map((file) => [file.shard, file] as const),
-  )
+  const detailFileByShard = new Map(meta.files.details.map((file) => [file.shard, file] as const))
 
   return {
     meta,

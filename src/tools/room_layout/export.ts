@@ -74,14 +74,14 @@ export function sceneToSvg(
   )
 
   parts.push(`<g id="layer-room">`)
-  parts.push(
-    `<polygon points="${pointsAttr(scene.outline)}" fill="#fbfaf6" stroke="none"/>`,
-  )
+  parts.push(`<polygon points="${pointsAttr(scene.outline)}" fill="#fbfaf6" stroke="none"/>`)
   parts.push(
     `<path d="${ringsPath([scene.wallOutline, scene.outline])}" fill="#d7d2c8" fill-rule="evenodd" stroke="#374151" stroke-width="30"/>`,
   )
   for (const hole of scene.holes) {
-    parts.push(`<polygon points="${pointsAttr(hole)}" fill="#ffffff" stroke="#374151" stroke-width="20"/>`)
+    parts.push(
+      `<polygon points="${pointsAttr(hole)}" fill="#ffffff" stroke="#374151" stroke-width="20"/>`,
+    )
   }
   parts.push(`</g>`)
 
@@ -120,13 +120,12 @@ export function sceneToSvg(
   parts.push(`</g>`)
 
   parts.push(`<g id="layer-openings">`)
-  const wallThickness = scene.levels.find((level) => level.id === scene.activeLevelId)?.wallThickness ?? 240
+  const wallThickness =
+    scene.levels.find((level) => level.id === scene.activeLevelId)?.wallThickness ?? 240
   for (const opening of scene.openings) {
     if (opening.levelId !== scene.activeLevelId) continue
     const height = Math.max(wallThickness, 120)
-    parts.push(
-      `<g transform="rotate(${opening.angle} ${opening.point.x} ${opening.point.y})">`,
-    )
+    parts.push(`<g transform="rotate(${opening.angle} ${opening.point.x} ${opening.point.y})">`)
     parts.push(
       `<rect x="${opening.point.x - opening.width / 2}" y="${opening.point.y - height / 2}" width="${opening.width}" height="${height}" fill="#ffffff" stroke="#b45309" stroke-width="16"/>`,
     )

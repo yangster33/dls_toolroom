@@ -9,11 +9,7 @@
  * - 复核原因取 OR，数据缺口取 AND。
  */
 
-import type {
-  MissingField,
-  StandardFilters,
-  StandardRow,
-} from '../types'
+import type { MissingField, StandardFilters, StandardRow } from '../types'
 
 export type FilterDimension =
   | 'status'
@@ -73,11 +69,7 @@ export function compileFilters(filters: StandardFilters): CompiledFilters {
   }
 
   return {
-    terms: filters.q
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean),
+    terms: filters.q.trim().toLowerCase().split(/\s+/).filter(Boolean),
     statuses: new Set(filters.statuses),
     levels: new Set(filters.levels),
     natures: new Set(filters.natures),
@@ -124,8 +116,7 @@ function specialtyMatches(row: StandardRow, selected: readonly string[]): boolea
   if (selected.length === 0) return true
   return row.specs.some((rowPath) =>
     selected.some(
-      (selectedPath) =>
-        rowPath === selectedPath || rowPath.startsWith(`${selectedPath}/`),
+      (selectedPath) => rowPath === selectedPath || rowPath.startsWith(`${selectedPath}/`),
     ),
   )
 }
@@ -224,15 +215,11 @@ export function filterRows(
   options: MatchOptions = {},
 ): StandardRow[] {
   const compiled = compileFilters(filters)
-  return rows.filter((row) =>
-    matchesFilters(row, compiled, searchIndex.get(row.id), options),
-  )
+  return rows.filter((row) => matchesFilters(row, compiled, searchIndex.get(row.id), options))
 }
 
 export function toggleArrayValue<T>(values: readonly T[], value: T): T[] {
-  return values.includes(value)
-    ? values.filter((item) => item !== value)
-    : [...values, value]
+  return values.includes(value) ? values.filter((item) => item !== value) : [...values, value]
 }
 
 export function countActiveFilters(filters: StandardFilters): number {

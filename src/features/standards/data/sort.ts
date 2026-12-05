@@ -82,11 +82,8 @@ function compareByKey(
     case 'year':
       return compareNullable(a.year, b.year, direction, (left, right) => left - right)
     case 'title':
-      return compareNullable(
-        a.title || null,
-        b.title || null,
-        direction,
-        (left, right) => TITLE_COLLATOR.compare(left, right),
+      return compareNullable(a.title || null, b.title || null, direction, (left, right) =>
+        TITLE_COLLATOR.compare(left, right),
       )
     case 'level':
       return compareNullable(

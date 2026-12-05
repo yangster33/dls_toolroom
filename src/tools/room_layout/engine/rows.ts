@@ -25,7 +25,12 @@ export interface RowBuild {
   issues: Issue[]
 }
 
-function slotRect(row: { x: number; y: number }, index: number, width: number, depth: number): Rect {
+function slotRect(
+  row: { x: number; y: number },
+  index: number,
+  width: number,
+  depth: number,
+): Rect {
   return { x: row.x + index * width, y: row.y, w: width, h: depth }
 }
 
@@ -47,9 +52,7 @@ export function makeSlots(
     }
     const blocked =
       !orientedRectInsidePolygon(rect, row.angle, room.outline, origin) ||
-      extraObstacles.some((obstacle) =>
-        polygonsOverlap(polygon, polygonOfRect(obstacle, 0)),
-      )
+      extraObstacles.some((obstacle) => polygonsOverlap(polygon, polygonOfRect(obstacle, 0)))
     slots.push({
       key: `${row.id}-slot-${index}`,
       index,
@@ -147,11 +150,7 @@ function reservedZones(doc: LayoutDoc, room: RoomModel): Rect[] {
   return zones
 }
 
-export function buildRows(
-  doc: LayoutDoc,
-  room: RoomModel,
-  extraObstacles: Rect[] = [],
-): RowBuild {
+export function buildRows(doc: LayoutDoc, room: RoomModel, extraObstacles: Rect[] = []): RowBuild {
   const issues: Issue[] = []
   const rows: SceneRow[] = []
   const labels: string[] = []
@@ -265,10 +264,7 @@ export function nearestRow(rows: SceneRow[], point: Point): SceneRow | undefined
     if (pointInOrientedRect(point, rowRect(row), row.angle)) return row
     if (!best) return row
     const rect = rowAABB(row)
-    const distance = Math.hypot(
-      point.x - (rect.x + rect.w / 2),
-      point.y - (rect.y + rect.h / 2),
-    )
+    const distance = Math.hypot(point.x - (rect.x + rect.w / 2), point.y - (rect.y + rect.h / 2))
     const bestRect = rowAABB(best)
     const bestDistance = Math.hypot(
       point.x - (bestRect.x + bestRect.w / 2),

@@ -30,7 +30,9 @@
           <div class="head-badges">
             <span class="std-status" :class="statusBadgeClass(row.status)">{{ row.status }}</span>
             <span class="badge badge-sm badge-outline">{{ row.level }}</span>
-            <span class="badge badge-sm" :class="natureBadgeClass(row.nature)">{{ row.nature }}</span>
+            <span class="badge badge-sm" :class="natureBadgeClass(row.nature)">{{
+              row.nature
+            }}</span>
             <span v-if="row.domain" class="badge badge-sm badge-ghost">{{ row.domain }}</span>
             <span v-if="row.kind === '修改单'" class="badge badge-sm badge-warning">修改单</span>
             <ReviewBadge :reasons="row.review" @click="filterReview" />
@@ -125,12 +127,7 @@
         <div v-for="group in tagGroups" :key="group.axis.id" class="tag-group">
           <span class="tag-axis">{{ group.axis.name }}</span>
           <div class="chip-row">
-            <TagChip
-              v-for="key in group.tags"
-              :key="key"
-              :tag-key="key"
-              :tag-by-key="tagByKey"
-            />
+            <TagChip v-for="key in group.tags" :key="key" :tag-key="key" :tag-by-key="tagByKey" />
           </div>
         </div>
       </section>
@@ -165,7 +162,10 @@
         </div>
       </section>
 
-      <section v-if="detail && (detail.draftingUnits.length || detail.drafters.length)" class="block">
+      <section
+        v-if="detail && (detail.draftingUnits.length || detail.drafters.length)"
+        class="block"
+      >
         <h2>研制信息</h2>
         <dl class="kv">
           <template v-if="detail.draftingUnits.length">
@@ -233,11 +233,7 @@ import {
   statusBadgeClass,
 } from '../constants'
 import { formatCitationLine } from '../data/citation'
-import {
-  loadStandardDetail,
-  loadStandardsDataset,
-  StandardsDataError,
-} from '../data/loader'
+import { loadStandardDetail, loadStandardsDataset, StandardsDataError } from '../data/loader'
 import { useStandardsCartStore } from '../stores/cart'
 import type { PreparedDataset, StandardDetail, StandardRow, TagNode } from '../types'
 import ReviewBadge from '../components/ReviewBadge.vue'
@@ -279,8 +275,7 @@ const specialtyBreadcrumb = computed(() => {
   const parts = row.value.specs[0]?.split('/') ?? []
   return parts.map((slug, index) => ({
     path: parts.slice(0, index + 1).join('/'),
-    name:
-      dataset.value?.specialtyByPath.get(parts.slice(0, index + 1).join('/'))?.name ?? slug,
+    name: dataset.value?.specialtyByPath.get(parts.slice(0, index + 1).join('/'))?.name ?? slug,
   }))
 })
 
@@ -313,9 +308,7 @@ const reviewText = computed(() =>
   row.value ? row.value.review.map(reviewReasonLabel).join('；') : '',
 )
 
-const flagLabels = computed(() =>
-  row.value ? row.value.flags.map(cleanupFlagLabel) : [],
-)
+const flagLabels = computed(() => (row.value ? row.value.flags.map(cleanupFlagLabel) : []))
 
 interface TagGroup {
   axis: { id: string; name: string }

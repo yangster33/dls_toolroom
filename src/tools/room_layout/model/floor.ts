@@ -181,7 +181,9 @@ function polySetFeature(set: PolygonSet): Geom | null {
 
 function polysOf(geometry: Geom): PolygonSet[] {
   const list: number[][][][] =
-    geometry.geometry.type === 'Polygon' ? [geometry.geometry.coordinates] : geometry.geometry.coordinates
+    geometry.geometry.type === 'Polygon'
+      ? [geometry.geometry.coordinates]
+      : geometry.geometry.coordinates
   const result: PolygonSet[] = []
   for (const rings of list) {
     const outer = normalizeRing((rings[0] ?? []).map(([x = 0, y = 0]) => ({ x, y })))

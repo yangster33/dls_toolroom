@@ -64,12 +64,17 @@ export function polygonArea(points: Point[]): number {
 
 export function pointInPolygon(point: Point, polygon: Point[]): boolean {
   let inside = false
-  for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index, index += 1) {
+  for (
+    let index = 0, previous = polygon.length - 1;
+    index < polygon.length;
+    previous = index, index += 1
+  ) {
     const current = polygon[index]!
     const before = polygon[previous]!
     const intersects =
       current.y > point.y !== before.y > point.y &&
-      point.x < ((before.x - current.x) * (point.y - current.y)) / (before.y - current.y || EPS) + current.x
+      point.x <
+        ((before.x - current.x) * (point.y - current.y)) / (before.y - current.y || EPS) + current.x
     if (intersects) inside = !inside
   }
   return inside

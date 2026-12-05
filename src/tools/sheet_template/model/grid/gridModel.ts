@@ -6,7 +6,14 @@
  * 「网格 → 绝对坐标单元格」在 `plot/layout/resolveCells.ts`（出图内核），
  * 这里只保留编辑器需要的行列数据、旧模板迁移与镜像同步。
  */
-import { gridToAbsoluteCells, type GridCell, type GridTrack, type SheetTemplate, type TitleBlockCell, type TitleBlockGrid } from '../../plot'
+import {
+  gridToAbsoluteCells,
+  type GridCell,
+  type GridTrack,
+  type SheetTemplate,
+  type TitleBlockCell,
+  type TitleBlockGrid,
+} from '../../plot'
 
 export function trackId(prefix: string, index: number): string {
   return `${prefix}-${index}-${Date.now().toString(36)}`

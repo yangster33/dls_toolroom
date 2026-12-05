@@ -41,17 +41,15 @@ describe('sortRows', () => {
 
   it('标准类型支持自定义顺序', () => {
     const order = ['group', 'industry', 'national-recommended'] as const
-    expect(
-      sortRows(ROWS, 'category', 'asc', '', [...order]).map((row) => row.id),
-    ).toEqual(['c3', 'b2', 'a1'])
+    expect(sortRows(ROWS, 'category', 'asc', '', [...order]).map((row) => row.id)).toEqual([
+      'c3',
+      'b2',
+      'a1',
+    ])
   })
 
   it('同值按标准号稳定排序', () => {
     const sameYear = ROWS.map((row) => ({ ...row, year: 2020 }))
-    expect(sortRows(sameYear, 'year', 'desc', '').map((row) => row.id)).toEqual([
-      'c3',
-      'a1',
-      'b2',
-    ])
+    expect(sortRows(sameYear, 'year', 'desc', '').map((row) => row.id)).toEqual(['c3', 'a1', 'b2'])
   })
 })

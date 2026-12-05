@@ -124,4 +124,3 @@ export function useCanvasMeasure(props: any, d: Record<string, any>) {
     measureGeometry,
   }
 }
-

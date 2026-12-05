@@ -117,7 +117,16 @@ describe('边拖拽：退化与保护', () => {
   })
 
   it('顶点不足 3 个时拒绝', () => {
-    expect(stretchEdge([{ x: 0, y: 0 }, { x: 1, y: 1 }], 0, 100).ok).toBe(false)
+    expect(
+      stretchEdge(
+        [
+          { x: 0, y: 0 },
+          { x: 1, y: 1 },
+        ],
+        0,
+        100,
+      ).ok,
+    ).toBe(false)
   })
 })
 

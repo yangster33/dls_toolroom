@@ -167,4 +167,3 @@ export function useCanvasView(props: any, emit: any, d: Record<string, any>) {
     gridYs,
   }
 }
-

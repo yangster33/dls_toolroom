@@ -233,4 +233,3 @@ export function buildCanvasContexts(d: Record<string, any>) {
 
   return { roomCtx, annotationCtx, itemCtx, overlayCtx }
 }
-

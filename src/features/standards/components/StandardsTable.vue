@@ -28,7 +28,9 @@
           <th class="col-status">
             <button class="sort-btn" type="button" @click="emit('sort', 'status')">
               状态
-              <span v-if="sort === 'status'" class="sort-mark">{{ dir === 'asc' ? '↑' : '↓' }}</span>
+              <span v-if="sort === 'status'" class="sort-mark">{{
+                dir === 'asc' ? '↑' : '↓'
+              }}</span>
             </button>
           </th>
           <th class="col-level">
@@ -40,7 +42,9 @@
           <th class="col-date">
             <button class="sort-btn" type="button" @click="emit('sort', 'effective')">
               有效日期
-              <span v-if="sort === 'effective'" class="sort-mark">{{ dir === 'asc' ? '↑' : '↓' }}</span>
+              <span v-if="sort === 'effective'" class="sort-mark">{{
+                dir === 'asc' ? '↑' : '↓'
+              }}</span>
             </button>
           </th>
           <th class="col-spec">专业</th>
@@ -141,14 +145,21 @@
         />
         <span class="card-code">{{ displayCode(row.code) }}</span>
         <span class="std-status" :class="statusBadgeClass(row.status)">{{ row.status }}</span>
-        <ReviewBadge v-if="row.review.length" :reasons="row.review" compact @click="emit('review', row.id)" />
+        <ReviewBadge
+          v-if="row.review.length"
+          :reasons="row.review"
+          compact
+          @click="emit('review', row.id)"
+        />
       </div>
       <h3 class="card-title">{{ displayTitle(row.title) }}</h3>
       <p class="card-meta">
         {{ row.level }} · {{ row.nature }} · 有效 {{ formatDate(row.effective) }}
       </p>
       <div class="card-tags">
-        <span v-for="name in specNames(row).slice(0, 2)" :key="name" class="spec-pill">{{ name }}</span>
+        <span v-for="name in specNames(row).slice(0, 2)" :key="name" class="spec-pill">{{
+          name
+        }}</span>
         <TagChip
           v-for="key in row.tags.slice(0, 2)"
           :key="key"

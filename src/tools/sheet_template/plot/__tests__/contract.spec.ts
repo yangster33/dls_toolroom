@@ -75,7 +75,9 @@ describe('SheetPage · 结构', () => {
   it('同一 bakedAt 两次烘焙深相等，且不修改模板', () => {
     const template = createTemplate('gb', 'A2', 'landscape')
     const before = JSON.stringify(template)
-    expect(toSheetPage(template, { bakedAt: BAKED })).toEqual(toSheetPage(template, { bakedAt: BAKED }))
+    expect(toSheetPage(template, { bakedAt: BAKED })).toEqual(
+      toSheetPage(template, { bakedAt: BAKED }),
+    )
     expect(JSON.stringify(template)).toBe(before)
   })
 })

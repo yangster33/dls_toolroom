@@ -42,7 +42,11 @@
               <label class="field">
                 <span>引用格式</span>
                 <select v-model="templateId" class="select select-bordered select-sm">
-                  <option v-for="template in TEXT_TEMPLATES" :key="template.id" :value="template.id">
+                  <option
+                    v-for="template in TEXT_TEMPLATES"
+                    :key="template.id"
+                    :value="template.id"
+                  >
                     {{ template.label }}
                   </option>
                 </select>
@@ -65,12 +69,7 @@
                 <input v-model="includeNotes" class="checkbox checkbox-xs" type="checkbox" />
                 <span>包含每项备注</span>
               </label>
-              <textarea
-                class="preview"
-                readonly
-                :value="textPreview"
-                aria-label="导出预览"
-              />
+              <textarea class="preview" readonly :value="textPreview" aria-label="导出预览" />
               <div class="preview-actions">
                 <button class="btn btn-sm" type="button" @click="copyPreview">复制到剪贴板</button>
                 <span class="preview-count">{{ textPreview.length }} 字符</span>
@@ -144,9 +143,7 @@
               <span class="ext">{{ extension }}</span>
             </label>
             <div class="foot-actions">
-              <button class="btn btn-sm btn-ghost" type="button" @click="closeIfIdle">
-                取消
-              </button>
+              <button class="btn btn-sm btn-ghost" type="button" @click="closeIfIdle">取消</button>
               <button
                 class="btn btn-sm btn-primary"
                 type="button"
@@ -168,16 +165,8 @@ import { computed, ref, watch } from 'vue'
 import { downloadBlob } from '@/utils/download'
 import { sanitizeFilename } from '@/utils/filenameTemplate'
 import { useToast } from '@/composables/useToast'
-import {
-  CUSTOM_TEMPLATE_TOKENS,
-  DEFAULT_CUSTOM_TEMPLATE,
-  TEXT_TEMPLATES,
-} from '../constants'
-import type {
-  PreparedDataset,
-  StandardRow,
-  TextTemplateId,
-} from '../types'
+import { CUSTOM_TEMPLATE_TOKENS, DEFAULT_CUSTOM_TEMPLATE, TEXT_TEMPLATES } from '../constants'
+import type { PreparedDataset, StandardRow, TextTemplateId } from '../types'
 import { buildTextExport, copyText } from '../export/text'
 import { buildDocxExport } from '../export/docx'
 import { buildXlsxExport } from '../export/xlsx'
@@ -221,9 +210,7 @@ const extension = computed(() => {
   return '.xlsx'
 })
 
-const baseUrl = computed(() =>
-  typeof window === 'undefined' ? '' : window.location.origin,
-)
+const baseUrl = computed(() => (typeof window === 'undefined' ? '' : window.location.origin))
 
 const textOptions = computed(() => ({
   templateId: templateId.value,
@@ -233,9 +220,7 @@ const textOptions = computed(() => ({
   baseUrl: baseUrl.value,
 }))
 
-const textPreview = computed(() =>
-  buildTextExport(props.rows, props.dataset, textOptions.value),
-)
+const textPreview = computed(() => buildTextExport(props.rows, props.dataset, textOptions.value))
 
 watch(
   () => props.open,

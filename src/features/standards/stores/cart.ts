@@ -7,14 +7,8 @@
 
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-import {
-  CART_STORAGE_KEY,
-  MAX_CART_ITEMS,
-} from '../constants'
-import {
-  DEFAULT_STANDARD_TYPE_ORDER,
-  standardTypeKey,
-} from '../data/typeOrder'
+import { CART_STORAGE_KEY, MAX_CART_ITEMS } from '../constants'
+import { DEFAULT_STANDARD_TYPE_ORDER, standardTypeKey } from '../data/typeOrder'
 import type { CartItem, StandardRow, StandardTypeKey } from '../types'
 
 export type CartSortMode = 'manual' | 'code' | 'effective' | 'added' | 'category'
@@ -240,12 +234,11 @@ export const useStandardsCartStore = defineStore('standardsCart', () => {
       return { added: 0, skipped: 0, invalid: 1, overflow: 0, missing: [] }
     }
 
-    const source =
-      Array.isArray(parsed)
-        ? parsed
-        : parsed && typeof parsed === 'object' && Array.isArray((parsed as { items?: unknown }).items)
-          ? ((parsed as { items: unknown[] }).items)
-          : null
+    const source = Array.isArray(parsed)
+      ? parsed
+      : parsed && typeof parsed === 'object' && Array.isArray((parsed as { items?: unknown }).items)
+        ? (parsed as { items: unknown[] }).items
+        : null
     if (!source) {
       return { added: 0, skipped: 0, invalid: 1, overflow: 0, missing: [] }
     }

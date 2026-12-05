@@ -22,7 +22,10 @@ function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
-function addSupport(doc: LayoutDoc, item: Partial<EquipmentItem> & { kind: EquipmentItem['kind'] }) {
+function addSupport(
+  doc: LayoutDoc,
+  item: Partial<EquipmentItem> & { kind: EquipmentItem['kind'] },
+) {
   const equipment: EquipmentItem = {
     id: item.id ?? `man-${item.kind}`,
     kind: item.kind,
@@ -265,7 +268,12 @@ describe('第 3 步 · 空调铜管', () => {
   })
 
   it('自由端只给 info，不给 warning', () => {
-    const scene = compute(docWithPipe([{ x: 1000, y: 1000 }, { x: 3000, y: 1000 }]))
+    const scene = compute(
+      docWithPipe([
+        { x: 1000, y: 1000 },
+        { x: 3000, y: 1000 },
+      ]),
+    )
     const free = scene.issues.filter((issue) => issue.id.startsWith('ac-pipe-freeend'))
     expect(free).toHaveLength(1)
     expect(free[0]!.severity).toBe('info')
@@ -273,7 +281,10 @@ describe('第 3 步 · 空调铜管', () => {
   })
 
   it('起点室内机不存在 → warning', () => {
-    const doc = docWithPipe([{ x: 1000, y: 1000 }, { x: 3000, y: 1000 }])
+    const doc = docWithPipe([
+      { x: 1000, y: 1000 },
+      { x: 3000, y: 1000 },
+    ])
     ;(doc.items.find((item) => item.kind === 'ac-pipe') as AcPipeItem).fromEquipmentId = 'nope'
     const scene = compute(doc)
     expect(scene.issues.some((issue) => issue.id === 'ac-pipe-start-pipe-1')).toBe(true)

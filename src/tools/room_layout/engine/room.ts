@@ -13,12 +13,7 @@ import {
   nearestWallEdge,
   openingsOnLevel,
 } from '../model/levels'
-import {
-  grossArea,
-  ringInsideRing,
-  ringsOverlap,
-  wallGeometry,
-} from '../model/polygons'
+import { grossArea, ringInsideRing, ringsOverlap, wallGeometry } from '../model/polygons'
 import {
   bboxOfPoints,
   orientedRectInsidePolygon,
@@ -235,14 +230,12 @@ export function buildRoom(doc: LayoutDoc, levelId?: string): RoomModel {
 
   const columns = doc.items
     .filter(
-      (item): item is ColumnItem =>
-        item.kind === 'column' && itemLevelId(doc, item) === level.id,
+      (item): item is ColumnItem => item.kind === 'column' && itemLevelId(doc, item) === level.id,
     )
     .map((item) => ({ ...item.rect }))
   const keepouts = doc.items
     .filter(
-      (item): item is KeepoutItem =>
-        item.kind === 'keepout' && itemLevelId(doc, item) === level.id,
+      (item): item is KeepoutItem => item.kind === 'keepout' && itemLevelId(doc, item) === level.id,
     )
     .map((item) => ({ ...item.rect }))
   const holeObstacles = holes.map((hole) => {

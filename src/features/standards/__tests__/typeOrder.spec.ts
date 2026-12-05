@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  DEFAULT_STANDARD_TYPE_ORDER,
-  normalizeTypeOrder,
-  standardTypeKey,
-} from '../data/typeOrder'
+import { DEFAULT_STANDARD_TYPE_ORDER, normalizeTypeOrder, standardTypeKey } from '../data/typeOrder'
 import { ROWS } from './fixtures'
 
 describe('standard type order', () => {
@@ -11,9 +7,7 @@ describe('standard type order', () => {
     expect(standardTypeKey(ROWS[0]!)).toBe('national-recommended')
     expect(standardTypeKey(ROWS[1]!)).toBe('industry')
     expect(standardTypeKey(ROWS[2]!)).toBe('group')
-    expect(
-      standardTypeKey({ ...ROWS[0]!, nature: '强制性' }),
-    ).toBe('national-mandatory')
+    expect(standardTypeKey({ ...ROWS[0]!, nature: '强制性' })).toBe('national-mandatory')
   })
 
   it('默认顺序包含全部类型', () => {

@@ -88,9 +88,7 @@ function parseSort(raw: string): SortKey {
     relevance: 'relevance',
   }
   if (legacy[raw]) return legacy[raw]
-  return SORT_OPTIONS.some((option) => option.value === raw)
-    ? (raw as SortKey)
-    : 'effective'
+  return SORT_OPTIONS.some((option) => option.value === raw) ? (raw as SortKey) : 'effective'
 }
 
 function parseDirection(raw: string, sort: SortKey): SortDirection {
@@ -104,7 +102,11 @@ function parseReview(raw: string): ReviewMode {
 
 function parseMissing(raw: string): MissingField[] {
   const allowed: MissingField[] = ['scope', 'owner', 'issued', 'effective', 'tags']
-  return [...new Set(split(raw).filter((item): item is MissingField => allowed.includes(item as MissingField)))]
+  return [
+    ...new Set(
+      split(raw).filter((item): item is MissingField => allowed.includes(item as MissingField)),
+    ),
+  ]
 }
 
 export function parseFilters(query: LocationQuery): StandardFilters {
@@ -163,8 +165,7 @@ export function parseFilters(query: LocationQuery): StandardFilters {
     issuedTo: parseDate(first(query.issuedTo)),
     effectiveFrom: parseDate(first(query.effectiveFrom)),
     effectiveTo: parseDate(first(query.effectiveTo)),
-    includeUnknownDates:
-      first(query.unknownDates) === '1' || first(query.unknownDates) === 'true',
+    includeUnknownDates: first(query.unknownDates) === '1' || first(query.unknownDates) === 'true',
     review: parseReview(first(query.review)),
     reasons: [...new Set(split(first(query.reason)))],
     missing: parseMissing(first(query.missing)),
@@ -186,24 +187,16 @@ export function serializeFilters(filters: StandardFilters): Record<string, strin
   const query: Record<string, string> = {}
   if (filters.q) query.q = filters.q
   if (filters.statuses.length) {
-    query.status = filters.statuses
-      .map((value) => STATUS_VALUE_TO_CODE[value] ?? value)
-      .join(',')
+    query.status = filters.statuses.map((value) => STATUS_VALUE_TO_CODE[value] ?? value).join(',')
   }
   if (filters.levels.length) {
-    query.level = filters.levels
-      .map((value) => LEVEL_VALUE_TO_CODE[value] ?? value)
-      .join(',')
+    query.level = filters.levels.map((value) => LEVEL_VALUE_TO_CODE[value] ?? value).join(',')
   }
   if (filters.natures.length) {
-    query.nature = filters.natures
-      .map((value) => NATURE_VALUE_TO_CODE[value] ?? value)
-      .join(',')
+    query.nature = filters.natures.map((value) => NATURE_VALUE_TO_CODE[value] ?? value).join(',')
   }
   if (filters.domains.length) {
-    query.domain = filters.domains
-      .map((value) => DOMAIN_VALUE_TO_CODE[value] ?? value)
-      .join(',')
+    query.domain = filters.domains.map((value) => DOMAIN_VALUE_TO_CODE[value] ?? value).join(',')
   }
   if (filters.specs.length) query.spec = filters.specs.join(',')
   if (filters.tags.length) query.tag = filters.tags.join(',')
@@ -216,9 +209,7 @@ export function serializeFilters(filters: StandardFilters): Record<string, strin
   if (filters.reasons.length) query.reason = filters.reasons.join(',')
   if (filters.missing.length) query.missing = filters.missing.join(',')
   if (filters.kinds.length) {
-    query.kind = filters.kinds
-      .map((value) => KIND_VALUE_TO_CODE[value] ?? value)
-      .join(',')
+    query.kind = filters.kinds.map((value) => KIND_VALUE_TO_CODE[value] ?? value).join(',')
   }
 
   const defaultDir = sortDefaultDir(filters.sort)
@@ -240,10 +231,7 @@ export function useStandardFilters() {
   const router = useRouter()
   const filters = computed(() => parseFilters(route.query))
 
-  function setFilters(
-    patch: Partial<StandardFilters>,
-    options: { push?: boolean } = {},
-  ): void {
+  function setFilters(patch: Partial<StandardFilters>, options: { push?: boolean } = {}): void {
     const next: StandardFilters = { ...filters.value, ...patch }
     const filterKeys: Array<keyof StandardFilters> = [
       'q',

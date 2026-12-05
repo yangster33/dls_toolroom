@@ -143,14 +143,17 @@ export function openingSymbol(spec: OpeningSymbolSpec): OpeningSymbolGeometry {
       geometry.lines.push({ x1: 0, y1: (thickness * 2) / 3, x2: half, y2: (thickness * 2) / 3 })
       const targetX = swing === 'left' ? -half : half
       const direction = { x: swing === 'left' ? -1 : 1, y: 0 }
-      geometry.arrows.push(
-        arrowHead({ x: targetX, y: thickness / 2 }, direction, width / 8),
-      )
+      geometry.arrows.push(arrowHead({ x: targetX, y: thickness / 2 }, direction, width / 8))
       break
     }
     case 'window-sliding': {
       geometry.lines.push({ x1: -half, y1: thickness / 3, x2: half * 0.1, y2: thickness / 3 })
-      geometry.lines.push({ x1: -half * 0.1, y1: (thickness * 2) / 3, x2: half, y2: (thickness * 2) / 3 })
+      geometry.lines.push({
+        x1: -half * 0.1,
+        y1: (thickness * 2) / 3,
+        x2: half,
+        y2: (thickness * 2) / 3,
+      })
       break
     }
     case 'window-fixed': {

@@ -124,7 +124,10 @@ function projectOnSegment(
   const t =
     lengthSquared < 1e-6
       ? 0
-      : Math.min(1, Math.max(0, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared))
+      : Math.min(
+          1,
+          Math.max(0, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared),
+        )
   const projected = { x: start.x + t * dx, y: start.y + t * dy }
   return { point: projected, t, distance: Math.hypot(point.x - projected.x, point.y - projected.y) }
 }
@@ -144,11 +147,7 @@ function nearestOnPolyline(
   return best
 }
 
-function branchTail(
-  branch: SceneTray,
-  index: number,
-  t: number,
-): Array<{ x: number; y: number }> {
+function branchTail(branch: SceneTray, index: number, t: number): Array<{ x: number; y: number }> {
   const points = branch.points
   const result: Array<{ x: number; y: number }> = []
   const start = points[index]!
@@ -215,9 +214,7 @@ export function buildCables(
   for (const cabinet of cabinets) {
     if (cabinet.kind !== 'cabinet') continue
     const center = rectCenter(cabinet.rect)
-    const branch = trays.find(
-      (tray) => tray.role === 'branch' && tray.rowId === cabinet.rowId,
-    )
+    const branch = trays.find((tray) => tray.role === 'branch' && tray.rowId === cabinet.rowId)
     let points: Array<{ x: number; y: number }> = [center]
     let routed = false
     if (branch && paths) {

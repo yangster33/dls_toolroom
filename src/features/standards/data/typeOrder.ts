@@ -35,8 +35,9 @@ export const STANDARD_TYPE_OPTIONS: readonly StandardTypeOption[] = [
   { key: 'other', label: '其他', description: '未归入以上类型的标准' },
 ]
 
-export const DEFAULT_STANDARD_TYPE_ORDER: readonly StandardTypeKey[] =
-  STANDARD_TYPE_OPTIONS.map((option) => option.key)
+export const DEFAULT_STANDARD_TYPE_ORDER: readonly StandardTypeKey[] = STANDARD_TYPE_OPTIONS.map(
+  (option) => option.key,
+)
 
 const TYPE_KEYS = new Set<StandardTypeKey>(DEFAULT_STANDARD_TYPE_ORDER)
 

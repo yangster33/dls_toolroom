@@ -108,7 +108,7 @@ export async function buildXlsxExport(
       pages: row.pages ?? '',
       review: options.includeReview ? reviewReasonLabels(row.review).join('；') : '',
       scope: options.includeScope ? row.scope : '',
-      notes: options.includeNotes ? options.notes.get(row.id) ?? '' : '',
+      notes: options.includeNotes ? (options.notes.get(row.id) ?? '') : '',
     })
 
     const codeCell = added.getCell('code')

@@ -218,7 +218,15 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { buildSheetLayout, type LayoutCell, type LayoutLine, type LayoutShape, type LayoutText, type SheetTemplate, type TextVAlign } from './plot'
+import {
+  buildSheetLayout,
+  type LayoutCell,
+  type LayoutLine,
+  type LayoutShape,
+  type LayoutText,
+  type SheetTemplate,
+  type TextVAlign,
+} from './plot'
 
 import { isGroupVisible, type ViewState } from './sheetView'
 

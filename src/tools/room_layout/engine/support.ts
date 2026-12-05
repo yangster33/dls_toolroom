@@ -107,9 +107,7 @@ function addIssue(
 function mountElevation(doc: LayoutDoc, props: SupportProps): number {
   const level = activeLevel(doc)
   const base = floorElevation(level)
-  return props.mount === 'wall'
-    ? base + (props.wallHeight ?? 1300)
-    : base + (props.baseHeight ?? 0)
+  return props.mount === 'wall' ? base + (props.wallHeight ?? 1300) : base + (props.baseHeight ?? 0)
 }
 
 function distanceToOutline(point: Point, outline: Point[]): number {
@@ -206,11 +204,7 @@ export function doorKeepoutRects(doc: LayoutDoc, levelId: string, center: Point)
 }
 
 /** 维护面：设备正面（朝房间中心）预留的净距，用来阻止其它设备/机柜贴近。 */
-function maintenanceRect(
-  rect: Rect,
-  frontMm: number,
-  roomCenter: Point,
-): Rect {
+function maintenanceRect(rect: Rect, frontMm: number, roomCenter: Point): Rect {
   const center = rectCenter(rect)
   const dx = roomCenter.x - center.x
   const dy = roomCenter.y - center.y
@@ -340,7 +334,12 @@ export function placeSupport(
 
   // 2) 自动项：按组选墙
   const goals: Array<{ kind: SupportKind; family?: PowerFamily; count: number; key: string }> = [
-    { kind: 'power', family: 'distribution', count: doc.goals.distributionCount, key: 'power:distribution' },
+    {
+      kind: 'power',
+      family: 'distribution',
+      count: doc.goals.distributionCount,
+      key: 'power:distribution',
+    },
     { kind: 'power', family: 'rectifier', count: doc.goals.powerCount, key: 'power:rectifier' },
     { kind: 'battery', count: doc.goals.batteryCount, key: 'battery' },
     { kind: 'ac', count: doc.goals.acCount, key: 'ac' },
@@ -424,7 +423,11 @@ export function placeSupport(
     let remaining = Math.max(0, goal.count - defined)
     if (remaining === 0) continue
     const preset = supportDefault(goal.kind, goal.family, doc)
-    const props = propsOf(goal.kind, { family: goal.family, mount: preset.mount } as SupportProps, doc)
+    const props = propsOf(
+      goal.kind,
+      { family: goal.family, mount: preset.mount } as SupportProps,
+      doc,
+    )
     const alongSize = preset.w
     const depth = preset.d
     // 空调要拉开间距（气流交叉），其它设备按 200 紧排成组

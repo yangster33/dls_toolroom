@@ -20,6 +20,7 @@
       @dblclick="onDoubleClick"
       @contextmenu.prevent
     >
+      <!-- prettier-ignore -->
       <CanvasGrid :show-grid="showGrid" :grid-xs="gridXs" :grid-ys="gridYs" :view-rect="viewRect" :is-grid-major="isGridMajor" />
 
       <CanvasDefs :mask-rect="maskRect" :opening-cutouts="openingCutouts" />
@@ -34,7 +35,9 @@
 
 <script setup lang="ts">
 /* eslint-disable @typescript-eslint/no-unused-vars */
+// prettier-ignore
 import { RoomLayer, AnnotationLayer, ItemLayer, OverlayLayer, CanvasGrid, CanvasDefs } from './layers/widgets'
+// prettier-ignore
 import { useCanvasScene, useCanvasView, useCanvasMeasure, useCanvasSelection, useCanvasPreview, useCanvasRays, useCanvasPointer, useCanvasControls, useCanvasLifecycle, useCanvasEdges } from './composables/apis'
 import './styles/canvas-base.css'
 import './styles/canvas-layers.css'
@@ -51,6 +54,7 @@ import { boxOf, pairGap } from '../model/clearance'
 import { clampOpeningOnWall, MAX_OPENING_WALL_DISTANCE, nearestWallEdge } from '../model/levels'
 import { crosshairRays } from '../model/crosshairRays'
 import type { Point, Rect } from '../types'
+// prettier-ignore
 import { pointsAttr, polygonPath, formatLength, formatMm, centerOf, normalizeRect, legendKeyOf, equipmentColor, cableColor, poseTransform, closestOnRect, gapBetween, sameRect, samePoint } from './geometry/primitives'
 import { ROOM_CANVAS_DEFAULTS, type RoomCanvasProps } from './props'
 import type { DragState, RoomCanvasEmits } from './types'
@@ -63,9 +67,7 @@ import { buildOverallDimensions, buildScaleBar } from './annotations/overall'
 const props = withDefaults(defineProps<RoomCanvasProps>(), ROOM_CANVAS_DEFAULTS)
 const snapGrid = computed(() => normalizeSnapGrid(props.snapGrid))
 
-
 const emit = defineEmits<RoomCanvasEmits>()
-
 
 // prettier-ignore
 const {
@@ -120,7 +122,9 @@ const activeVertexIndex = computed(() => (drag.value?.type === 'vertex' ? drag.v
 /** 已点的测量点（世界坐标，会话级，不进文档） */
 const { measurePoints, measureLimit, measureResult, measurePreview, measureGeometry } =
   useCanvasMeasure(props, { screen, hoverPoint, formatLength })
+// prettier-ignore
 const { outlineEdges, edgeHitWidth, activeEdgeIndex, selectedPart, selectedVertexIndex, highlightEdgeIndex, edgeStretch, edgeCursor } = useCanvasEdges(props, { activeOutline, drag, screen })
+// prettier-ignore
 const wallDimensions = computed(() => buildWallDimensions(activeOutline.value, screen.value.px, formatLength))
 /** 与总尺寸重合的边（外轮廓的水平/垂直边）不再重复标注，避免同一数字画两遍 */
 const visibleWallDimensions = computed(() => wallDimensions.value.filter((dim) => !dim.redundant))
@@ -277,7 +281,6 @@ const distanceDimensions = computed(() =>
     subjectBox: subjectBox(),
   }),
 )
-
 
 function nearestVertex(point: Point): { index: number; distance: number } | null {
   let best: { index: number; distance: number } | null = null
@@ -531,8 +534,6 @@ defineExpose({ fit, zoomBy, flashNudge })
 
 const dash = (visible: number, gap: number): string => screen.value.dash(visible, gap)
 
-
-
 // prettier-ignore
 const { roomCtx, annotationCtx, itemCtx, overlayCtx } = buildCanvasContexts({
   activeVertexIndex, angleArcs, angleLabels, dash, distanceDimensions, draftSegment, edgeCursor, edgeHitWidth,
@@ -547,7 +548,3 @@ const { roomCtx, annotationCtx, itemCtx, overlayCtx } = buildCanvasContexts({
   isDrawing, draftLinePoints, draftOutline, cursorRays, cursorRayTicks, cursorRayLabels, formatLength, poseTransform,
 })
 </script>
-
-
-
-

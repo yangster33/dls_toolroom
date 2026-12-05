@@ -515,4 +515,3 @@ export function useCanvasPointer(d: Record<string, any>) {
 
   return { onPointerDown, onPointerMove, onPointerUp, onPointerLeave, onDoubleClick, onWheel }
 }
-

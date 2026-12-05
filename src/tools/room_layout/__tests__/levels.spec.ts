@@ -15,7 +15,13 @@ function legacyDoc(outline: Array<{ x: number; y: number }>): LayoutDoc {
     rules: createDefaultDoc().rules,
     auto: { perRow: 0, powerSide: 'auto', batterySide: 'auto', seed: 1, autoAddRow: true },
     items: [
-      { id: 'legacy-column', kind: 'column', rect: { x: 0, y: 0, w: 400, h: 400 }, label: '柱', locked: true },
+      {
+        id: 'legacy-column',
+        kind: 'column',
+        rect: { x: 0, y: 0, w: 400, h: 400 },
+        label: '柱',
+        locked: true,
+      },
     ],
   } as unknown as LayoutDoc
 }
@@ -129,7 +135,11 @@ describe('第 1 步：楼层 / 楼梯 / 门窗', () => {
     doc.stairs[0]!.toLevelId = 'L1'
     const second = compute(doc)
     expect(second.issues.some((issue) => issue.id === 'stair-same-level-stair-bad')).toBe(true)
-    expect(second.issues.some((issue) => issue.severity === 'error' && issue.id.startsWith('stair-level-missing'))).toBe(false)
+    expect(
+      second.issues.some(
+        (issue) => issue.severity === 'error' && issue.id.startsWith('stair-level-missing'),
+      ),
+    ).toBe(false)
   })
 
   it('门窗贴墙时无警告，移开后有 off-wall 警告', () => {
@@ -192,7 +202,16 @@ describe('第 1 步：楼层 / 楼梯 / 门窗', () => {
     const doc = createDefaultDoc()
     const second = createLevel(doc)
     doc.levels.push(second)
-    setLevelOutline(doc, [{ x: 0, y: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 3000 }, { x: 0, y: 3000 }], second.id)
+    setLevelOutline(
+      doc,
+      [
+        { x: 0, y: 0 },
+        { x: 3000, y: 0 },
+        { x: 3000, y: 3000 },
+        { x: 0, y: 3000 },
+      ],
+      second.id,
+    )
     expect(doc.levels[1]!.outline).toHaveLength(4)
     expect(doc.room.outline).toEqual(doc.levels[0]!.outline)
     expect(doc.room.outline).not.toEqual(doc.levels[1]!.outline)

@@ -11,10 +11,7 @@ export interface ViewState {
   groups: Record<string, boolean>
 }
 
-export function isGroupVisible(
-  state: ViewState | undefined,
-  group: string | undefined,
-): boolean {
+export function isGroupVisible(state: ViewState | undefined, group: string | undefined): boolean {
   if (!state) return true
   if (!group) return true
   return state.groups[group] !== false

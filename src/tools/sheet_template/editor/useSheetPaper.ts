@@ -5,7 +5,20 @@
  */
 import { computed, type Ref } from 'vue'
 import { createDefaultDocument, createTemplate, matchTemplateKind } from '../model/presets'
-import { defaultMargins, formatPaper, isLandscapeOnlyPaper, normalizePaperOrientation, paperDimensions, recommendedFontSizes, snapToSeries, type Margins, type Orientation, type PaperSize, type SheetDocument, type SheetTemplate } from '../plot'
+import {
+  defaultMargins,
+  formatPaper,
+  isLandscapeOnlyPaper,
+  normalizePaperOrientation,
+  paperDimensions,
+  recommendedFontSizes,
+  snapToSeries,
+  type Margins,
+  type Orientation,
+  type PaperSize,
+  type SheetDocument,
+  type SheetTemplate,
+} from '../plot'
 
 import { normalizeGrid, resolveTitleBlockCells } from '../model/grid'
 

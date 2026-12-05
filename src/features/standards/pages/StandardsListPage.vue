@@ -229,14 +229,14 @@
     </div>
 
     <div v-if="selectedCount" class="bulk-bar">
-      <span>已选 <strong>{{ selectedCount }}</strong> 项</span>
+      <span
+        >已选 <strong>{{ selectedCount }}</strong> 项</span
+      >
       <div class="bulk-actions">
         <button class="btn btn-sm btn-primary" type="button" @click="addSelected">
           加入引用篮
         </button>
-        <button class="btn btn-sm btn-ghost" type="button" @click="clearSelection">
-          取消选择
-        </button>
+        <button class="btn btn-sm btn-ghost" type="button" @click="clearSelection">取消选择</button>
       </div>
     </div>
 
@@ -299,7 +299,8 @@ import TypeOrderDialog from '../components/TypeOrderDialog.vue'
 
 useSeo({
   title: '标准库',
-  description: '通信工程标准目录：按标准号、标题、专业、标签、日期与状态检索，支持引用篮与 Word/Excel 导出。',
+  description:
+    '通信工程标准目录：按标准号、标题、专业、标签、日期与状态检索，支持引用篮与 Word/Excel 导出。',
   path: '/standards',
 })
 
@@ -622,9 +623,7 @@ function removeChip(chip: ActiveChip): void {
 function openExport(scope: 'selected' | 'all', ids: readonly string[]): void {
   if (!dataset.value) return
   const allowed = new Set(ids)
-  const requested = cart.items.filter(
-    (item) => scope === 'all' || allowed.has(item.id),
-  )
+  const requested = cart.items.filter((item) => scope === 'all' || allowed.has(item.id))
   const rows = requested
     .map((item) => dataset.value?.byId.get(item.id))
     .filter((row): row is StandardRow => Boolean(row))

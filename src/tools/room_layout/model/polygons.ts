@@ -77,9 +77,7 @@ function fromGeometry(geometry: Polygon | MultiPolygon): PolygonSet[] {
     geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
   return polygons
     .map((rings) => ({
-      outer: normalizeRing(
-        (rings[0] ?? []).map(([x = 0, y = 0]) => ({ x: x!, y: y! })),
-      ),
+      outer: normalizeRing((rings[0] ?? []).map(([x = 0, y = 0]) => ({ x: x!, y: y! }))),
       holes: rings
         .slice(1)
         .map((ring) => normalizeRing(ring.map(([x = 0, y = 0]) => ({ x: x!, y: y! }))))
@@ -108,9 +106,9 @@ export function mergeWithRing(current: PolygonSet, ring: Ring): RingOpResult {
 
   let result: Feature<Polygon | MultiPolygon> | null
   try {
-    result = union(featureCollection([toFeature(current), toFeature({ outer: added, holes: [] })])) as
-      | Feature<Polygon | MultiPolygon>
-      | null
+    result = union(
+      featureCollection([toFeature(current), toFeature({ outer: added, holes: [] })]),
+    ) as Feature<Polygon | MultiPolygon> | null
   } catch {
     return { ok: false, reason: '合并计算失败' }
   }
@@ -132,9 +130,9 @@ export function cutRing(current: PolygonSet, ring: Ring): RingOpResult {
 
   let result: Feature<Polygon | MultiPolygon> | null
   try {
-    result = difference(featureCollection([toFeature(current), toFeature({ outer: hole, holes: [] })])) as
-      | Feature<Polygon | MultiPolygon>
-      | null
+    result = difference(
+      featureCollection([toFeature(current), toFeature({ outer: hole, holes: [] })]),
+    ) as Feature<Polygon | MultiPolygon> | null
   } catch {
     return { ok: false, reason: '挖洞计算失败' }
   }
@@ -181,12 +179,7 @@ export function ringsOverlap(a: Ring, b: Ring): boolean {
   return false
 }
 
-function lineIntersection(
-  p1: Point,
-  d1: Point,
-  p2: Point,
-  d2: Point,
-): Point | null {
+function lineIntersection(p1: Point, d1: Point, p2: Point, d2: Point): Point | null {
   const denominator = d1.x * d2.y - d1.y * d2.x
   if (Math.abs(denominator) < 1e-9) return null
   const t = ((p2.x - p1.x) * d2.y - (p2.y - p1.y) * d2.x) / denominator
@@ -281,11 +274,7 @@ export interface WallGeometry {
  * 墙厚几何：净空轮廓保持不变，墙体**向外**生长。
  * 首版只给外轮廓加墙厚；洞暂不做墙厚（洞视觉上仍是纯洞口）。
  */
-export function wallGeometry(
-  outer: Ring,
-  holes: Ring[],
-  wallThickness: number,
-): WallGeometry {
+export function wallGeometry(outer: Ring, holes: Ring[], wallThickness: number): WallGeometry {
   const thickness = Math.max(0, wallThickness)
   if (thickness < 1) {
     return { structuralOutline: outer, structuralHoles: holes, ok: true, degenerate: false }

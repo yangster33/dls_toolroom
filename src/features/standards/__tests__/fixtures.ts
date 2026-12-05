@@ -1,9 +1,4 @@
-import type {
-  PreparedDataset,
-  StandardRow,
-  StandardsMeta,
-  Taxonomy,
-} from '../types'
+import type { PreparedDataset, StandardRow, StandardsMeta, Taxonomy } from '../types'
 
 export const ROWS: StandardRow[] = [
   {

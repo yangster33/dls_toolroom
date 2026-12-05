@@ -16,12 +16,7 @@ import type {
   SceneRow,
   SceneTray,
 } from '../model/types'
-import {
-  bboxOfPoints,
-  equipmentPolygon,
-  overlapsAny,
-  rowAABB,
-} from '../model/geom'
+import { bboxOfPoints, equipmentPolygon, overlapsAny, rowAABB } from '../model/geom'
 import { stageIndex, targetCabinetCount } from '../model/stage'
 import { buildRoom } from './room'
 import { runChecks } from './checks'
@@ -55,9 +50,7 @@ export function mergeScenes(
   const manualRows = draft.rows.filter((row) => row.origin === 'manual')
   const manualRowRects = manualRows.map((row) => rowAABB(row))
   const manualRowLabels = new Set(manualRows.map((row) => row.label))
-  const autoRowsSource = rowsGenerated
-    ? generated.rows.filter((row) => row.origin === 'auto')
-    : []
+  const autoRowsSource = rowsGenerated ? generated.rows.filter((row) => row.origin === 'auto') : []
   const droppedRows = autoRowsSource.filter(
     (row) =>
       manualRowLabels.has(row.label) ||
@@ -86,9 +79,7 @@ export function mergeScenes(
   const manualTrays = draft.trays.filter((tray) => tray.origin === 'manual')
   const manualMain = manualTrays.some((tray) => tray.role === 'main')
   const manualBranchRows = new Set(
-    manualTrays
-      .filter((tray) => tray.role === 'branch' && tray.rowId)
-      .map((tray) => tray.rowId),
+    manualTrays.filter((tray) => tray.role === 'branch' && tray.rowId).map((tray) => tray.rowId),
   )
   const autoTraysSource = traysGenerated
     ? generated.trays.filter((tray) => tray.origin === 'auto')

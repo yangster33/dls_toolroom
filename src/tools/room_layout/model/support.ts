@@ -262,7 +262,11 @@ export function defaultTerminals(kind: SupportKind, family?: PowerFamily): Termi
     if (family === 'column-head') {
       return [make('dc-in', 'dc-out', 'N'), make('dc-out-1', 'dc-out', 'S')]
     }
-    return [make('ac-in', 'ac-in', 'N'), make('dc-out', 'dc-out', 'S'), make('ground', 'ground', 'E')]
+    return [
+      make('ac-in', 'ac-in', 'N'),
+      make('dc-out', 'dc-out', 'S'),
+      make('ground', 'ground', 'E'),
+    ]
   }
   if (kind === 'battery') {
     return [make('bat-in', 'battery', 'N'), make('bat-out', 'battery', 'S')]
@@ -313,7 +317,6 @@ export function supportDisplayName(kind: SupportKind, props: SupportProps | unde
   }
   return SUPPORT_KIND_LABELS[kind]
 }
-
 
 /** 规格摘要：清单与图例里用的一行文字。 */
 export function specSummary(kind: SupportKind, props: SupportProps | undefined): string {
@@ -401,7 +404,18 @@ export function equipmentListRows(
 
 /** 设备清单 CSV（Excel 直接打开，带 BOM 防乱码）。 */
 export function equipmentListCsv(rows: EquipmentListRow[]): string {
-  const header = ['序号', '编号', '名称', '规格参数', '安装', '标高(mm)', '外形 宽×深×高(mm)', '重量(kg)', '型号', '备注']
+  const header = [
+    '序号',
+    '编号',
+    '名称',
+    '规格参数',
+    '安装',
+    '标高(mm)',
+    '外形 宽×深×高(mm)',
+    '重量(kg)',
+    '型号',
+    '备注',
+  ]
   const lines = [header.join(',')]
   for (const row of rows) {
     lines.push(
@@ -423,7 +437,6 @@ export function equipmentListCsv(rows: EquipmentListRow[]): string {
   }
   return `\ufeff${lines.join('\r\n')}`
 }
-
 
 export interface SupportParamField {
   key: keyof SupportProps

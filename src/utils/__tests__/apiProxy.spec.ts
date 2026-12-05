@@ -26,23 +26,20 @@ describe('apiProxy', () => {
   describe('toProxyUrl', () => {
     it('已知上游改写到对应前缀，并保留 path/query', () => {
       expect(
-        toProxyUrl(
-          'https://api.open-meteo.com/v1/elevation?latitude=30&longitude=120',
-          true,
-        ),
+        toProxyUrl('https://api.open-meteo.com/v1/elevation?latitude=30&longitude=120', true),
       ).toBe('/proxy/openmeteo/v1/elevation?latitude=30&longitude=120')
 
-      expect(
-        toProxyUrl('https://archive-api.open-meteo.com/v1/archive?a=1', true),
-      ).toBe('/proxy/openmeteo-archive/v1/archive?a=1')
+      expect(toProxyUrl('https://archive-api.open-meteo.com/v1/archive?a=1', true)).toBe(
+        '/proxy/openmeteo-archive/v1/archive?a=1',
+      )
 
       expect(
         toProxyUrl('https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson', true),
       ).toBe('/proxy/usgs/fdsnws/event/1/query?format=geojson')
 
-      expect(toProxyUrl('https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH', true)).toBe(
-        '/proxy/gdacs/gdacsapi/api/events/geteventlist/SEARCH',
-      )
+      expect(
+        toProxyUrl('https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH', true),
+      ).toBe('/proxy/gdacs/gdacsapi/api/events/geteventlist/SEARCH')
     })
 
     it('未启用时原样返回', () => {

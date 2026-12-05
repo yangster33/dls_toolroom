@@ -177,11 +177,7 @@ export function buildSnapCandidates(
 }
 
 /** 取优先级最高且在半径内的候选；没有则返回原坐标。 */
-export function snapPoint(
-  context: SnapContext,
-  raw: Point,
-  options: SnapOptions,
-): SnapResult {
+export function snapPoint(context: SnapContext, raw: Point, options: SnapOptions): SnapResult {
   if (!options.enabled) return { point: { ...raw }, kind: null, snapped: false }
   const candidates = buildSnapCandidates(context, raw, options.gridStep).filter(
     (candidate) => candidate.distance <= options.radius,
@@ -298,8 +294,7 @@ function pickAxis(
     const better =
       !best ||
       PRIORITY.indexOf(candidate.kind) < PRIORITY.indexOf(best.kind) ||
-      (PRIORITY.indexOf(candidate.kind) === PRIORITY.indexOf(best.kind) &&
-        distance < best.distance)
+      (PRIORITY.indexOf(candidate.kind) === PRIORITY.indexOf(best.kind) && distance < best.distance)
     if (better) best = { value: candidate.value, kind: candidate.kind, distance }
   }
   if (best) {
@@ -316,11 +311,7 @@ function pickAxis(
  * 逐轴吸附：X / Y 各自取最近的对齐线，未命中则回退网格。
  * 关闭时原样返回（保留到 1 位小数的原始坐标）。
  */
-export function snapAxes(
-  context: SnapContext,
-  raw: Point,
-  options: SnapOptions,
-): AxisSnapResult {
+export function snapAxes(context: SnapContext, raw: Point, options: SnapOptions): AxisSnapResult {
   if (!options.enabled) {
     const point = { x: raw.x, y: raw.y }
     const none: AxisHit = { value: 0, kind: null, line: null, snapped: false }

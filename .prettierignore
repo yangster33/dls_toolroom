@@ -19,6 +19,13 @@ docs/
 plan/
 *.md
 
+# 设计试验稿（logo 研究用 html，不参与构建产物）
+design/
+
+# 标准库生成数据：sha256 记在 meta.json，由 `npm run standards:verify` 校验，
+# 重排 JSON 会让校验直接失败（core.json 还有 10.7 MB，改了也没法审阅）
+public/data/
+
 # Vite 预渲染生成的 sitemap / robots（由脚本产出，非手写）
 public/sitemap.xml
 public/robots.txt

@@ -15,7 +15,10 @@ function score(scene: LayoutScene): number {
 }
 
 function maxPerRow(doc: LayoutDoc): number {
-  const width = Math.max(0, activeLevel(doc).outline.reduce((max, point) => Math.max(max, point.x), 0))
+  const width = Math.max(
+    0,
+    activeLevel(doc).outline.reduce((max, point) => Math.max(max, point.x), 0),
+  )
   return Math.max(1, Math.floor(width / doc.rules.cabinetW))
 }
 
@@ -34,7 +37,10 @@ export function optimizeAuto(doc: LayoutDoc): { doc: LayoutDoc; before: number; 
     const action = rng.int(0, 4)
     const limit = maxPerRow(candidate)
     if (action === 0) {
-      const next = candidate.auto.perRow === 0 ? rng.int(4, limit) : candidate.auto.perRow + (rng.next() < 0.5 ? -1 : 1)
+      const next =
+        candidate.auto.perRow === 0
+          ? rng.int(4, limit)
+          : candidate.auto.perRow + (rng.next() < 0.5 ? -1 : 1)
       candidate.auto.perRow = Math.max(0, Math.min(limit, next))
     } else if (action === 1) {
       candidate.auto.powerSide = rng.pick(['auto', 'left', 'right'] as const)

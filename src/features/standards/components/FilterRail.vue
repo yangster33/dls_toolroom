@@ -35,7 +35,9 @@
     <details class="filter-group" open>
       <summary>
         <span>层级</span>
-        <span class="summary-hint">{{ filters.levels.length ? `${filters.levels.length} 项` : '全部' }}</span>
+        <span class="summary-hint">{{
+          filters.levels.length ? `${filters.levels.length} 项` : '全部'
+        }}</span>
       </summary>
       <div class="check-grid">
         <label v-for="option in LEVEL_OPTIONS" :key="option.code" class="check-item">
@@ -54,7 +56,9 @@
     <details class="filter-group" open>
       <summary>
         <span>性质</span>
-        <span class="summary-hint">{{ filters.natures.length ? `${filters.natures.length} 项` : '全部' }}</span>
+        <span class="summary-hint">{{
+          filters.natures.length ? `${filters.natures.length} 项` : '全部'
+        }}</span>
       </summary>
       <div class="check-grid">
         <label v-for="option in NATURE_OPTIONS" :key="option.code" class="check-item">
@@ -73,7 +77,9 @@
     <details class="filter-group" open>
       <summary>
         <span>领域</span>
-        <span class="summary-hint">{{ filters.domains.length ? `${filters.domains.length} 项` : '全部' }}</span>
+        <span class="summary-hint">{{
+          filters.domains.length ? `${filters.domains.length} 项` : '全部'
+        }}</span>
       </summary>
       <div class="check-grid">
         <label v-for="option in DOMAIN_OPTIONS" :key="option.code" class="check-item">
@@ -94,7 +100,9 @@
     <details class="filter-group" open>
       <summary>
         <span>专业</span>
-        <span class="summary-hint">{{ filters.specs.length ? `${filters.specs.length} 项` : '全部' }}</span>
+        <span class="summary-hint">{{
+          filters.specs.length ? `${filters.specs.length} 项` : '全部'
+        }}</span>
       </summary>
       <div class="spec-list">
         <label
@@ -118,7 +126,9 @@
     <details class="filter-group" open>
       <summary>
         <span>标签</span>
-        <span class="summary-hint">{{ filters.tags.length ? `${filters.tags.length} 项` : '全部' }}</span>
+        <span class="summary-hint">{{
+          filters.tags.length ? `${filters.tags.length} 项` : '全部'
+        }}</span>
       </summary>
       <input
         v-model="tagQuery"
@@ -278,7 +288,9 @@
     <details class="filter-group" open>
       <summary>
         <span>类型</span>
-        <span class="summary-hint">{{ filters.kinds.length ? `${filters.kinds.length} 项` : '全部' }}</span>
+        <span class="summary-hint">{{
+          filters.kinds.length ? `${filters.kinds.length} 项` : '全部'
+        }}</span>
       </summary>
       <div class="check-grid">
         <label v-for="option in KIND_OPTIONS" :key="option.code" class="check-item">
@@ -421,7 +433,9 @@ const reviewReasons = computed(() => {
   const keys = new Set<string>(Object.keys(props.facets.reasons))
   for (const reason of props.filters.reasons) keys.add(reason)
   return [...keys]
-    .filter((reason) => (props.facets.reasons[reason] ?? 0) > 0 || props.filters.reasons.includes(reason))
+    .filter(
+      (reason) => (props.facets.reasons[reason] ?? 0) > 0 || props.filters.reasons.includes(reason),
+    )
     .sort((a, b) => (props.facets.reasons[b] ?? 0) - (props.facets.reasons[a] ?? 0))
 })
 
@@ -523,7 +537,6 @@ function setRecentYears(years: number): void {
 function toggleUnknownDates(): void {
   emit('update', { includeUnknownDates: !props.filters.includeUnknownDates })
 }
-
 </script>
 
 <style scoped>

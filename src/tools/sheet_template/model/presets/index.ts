@@ -3,7 +3,16 @@
  *
  * 只依赖 model 层的类型 / 幅面 / 网格，不依赖 vue。
  */
-import { defaultMargins, isLandscapeOnlyPaper, paperDimensions, textStylesFor, type Orientation, type PaperSize, type SheetDocument, type SheetTemplate } from '../../plot'
+import {
+  defaultMargins,
+  isLandscapeOnlyPaper,
+  paperDimensions,
+  textStylesFor,
+  type Orientation,
+  type PaperSize,
+  type SheetDocument,
+  type SheetTemplate,
+} from '../../plot'
 
 import { gridFromAbsolute, gridToAbsoluteCells } from '../grid'
 import { stableStringify } from '../serialize'

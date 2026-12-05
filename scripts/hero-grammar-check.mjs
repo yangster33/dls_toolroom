@@ -71,11 +71,7 @@ const check = () =>
       if ((a.type === 'device' || b.type === 'device') && e.medium !== 'fiber') {
         problems.push('device link not fiber')
       }
-      if (
-        backboneTypes.has(a.type) &&
-        backboneTypes.has(b.type) &&
-        e.medium === 'wireless'
-      ) {
+      if (backboneTypes.has(a.type) && backboneTypes.has(b.type) && e.medium === 'wireless') {
         problems.push('wireless in backbone')
       }
       if (e.medium === 'wireless' || e.medium === 'microwave') {

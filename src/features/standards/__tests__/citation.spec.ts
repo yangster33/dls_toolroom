@@ -50,9 +50,7 @@ describe('citation', () => {
         dataset,
         options({ customTemplate: '{index}|{code}|{spec}|{tags}|{url}' }),
       ),
-    ).toBe(
-      '1|GB/T 1000-2020|光缆线路|5G、测试方法|https://example.com/standards/a1',
-    )
+    ).toBe('1|GB/T 1000-2020|光缆线路|5G、测试方法|https://example.com/standards/a1')
   })
 
   it('TSV 包含表头并转义制表符/换行', () => {
@@ -80,8 +78,6 @@ describe('citation', () => {
 
   it('空标题不产生多余空格', () => {
     const empty = { ...row, title: '' }
-    expect(formatCitationLine(empty, 1, 'plain', dataset, options())).toBe(
-      'GB/T 1000-2020',
-    )
+    expect(formatCitationLine(empty, 1, 'plain', dataset, options())).toBe('GB/T 1000-2020')
   })
 })

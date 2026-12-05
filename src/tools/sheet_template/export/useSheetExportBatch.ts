@@ -5,7 +5,13 @@
  */
 import { computed, reactive, ref, type Ref } from 'vue'
 import { cloneTemplate } from '../model/serialize'
-import { defaultMargins, isLandscapeOnlyPaper, paperDimensions, type SheetDocument, type SheetTemplate } from '../plot'
+import {
+  defaultMargins,
+  isLandscapeOnlyPaper,
+  paperDimensions,
+  type SheetDocument,
+  type SheetTemplate,
+} from '../plot'
 
 import type { ViewState } from '../sheetView'
 import { downloadBlob } from '@/utils/download'

@@ -140,4 +140,3 @@ export function useCanvasSelection(props: any, d: Record<string, any>) {
     vertexHitRadius,
   }
 }
-

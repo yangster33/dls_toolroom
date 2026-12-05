@@ -1,7 +1,12 @@
 /**
  * 单元格级语义校验：ID 重复、越出图签、宽高为 0、字高低于幅面下限、文字溢出。
  */
-import { measureTextWidth, recommendedFontSizes, type SheetTemplate, type ValidationIssue } from '../../plot'
+import {
+  measureTextWidth,
+  recommendedFontSizes,
+  type SheetTemplate,
+  type ValidationIssue,
+} from '../../plot'
 
 import { resolveTitleBlockCells } from '../grid'
 

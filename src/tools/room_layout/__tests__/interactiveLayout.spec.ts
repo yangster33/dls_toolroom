@@ -9,7 +9,10 @@ import { optimizeAuto } from '../engine/optimizer'
 import { polygonSelfIntersects, rectInsidePolygon, rectsOverlap } from '../model/geom'
 import type { LayoutDoc } from '../model/types'
 
-function pinFirstCabinet(doc: LayoutDoc): { id: string; rect: { x: number; y: number; w: number; h: number } } {
+function pinFirstCabinet(doc: LayoutDoc): {
+  id: string
+  rect: { x: number; y: number; w: number; h: number }
+} {
   const scene = compute(doc)
   const cabinet = scene.equipment.find((item) => item.kind === 'cabinet')
   if (!cabinet) throw new Error('no cabinet')
@@ -159,9 +162,7 @@ describe('交互式机房布局引擎', () => {
     const after = compute(doc)
     const refilled = after.equipment.some(
       (item) =>
-        item.kind === 'cabinet' &&
-        item.rect.x === cabinet.rect.x &&
-        item.rect.y === cabinet.rect.y,
+        item.kind === 'cabinet' && item.rect.x === cabinet.rect.x && item.rect.y === cabinet.rect.y,
     )
     expect(refilled).toBe(false)
     // 墙厚改为向外生长后净空变大，自动补足可在别处补到目标数，因此只校验原位置不被补回
@@ -228,9 +229,7 @@ describe('交互式机房布局引擎', () => {
     expect(merged.equipment.some((item) => item.id === 'man-merge')).toBe(true)
     const overlapping = merged.equipment.filter(
       (item) =>
-        item.kind === 'cabinet' &&
-        item.rect.x === cabinet.rect.x &&
-        item.rect.y === cabinet.rect.y,
+        item.kind === 'cabinet' && item.rect.x === cabinet.rect.x && item.rect.y === cabinet.rect.y,
     )
     expect(overlapping).toHaveLength(1)
   })

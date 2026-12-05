@@ -102,9 +102,7 @@ function asString(value) {
 
 function asStringArray(value) {
   if (!Array.isArray(value)) return []
-  return value
-    .map((item) => asString(item))
-    .filter((item) => item.length > 0)
+  return value.map((item) => asString(item)).filter((item) => item.length > 0)
 }
 
 function asNumberOrNull(value) {
@@ -137,10 +135,14 @@ function verifyFile(file, expected) {
   const buffer = fs.readFileSync(file)
   const digest = crypto.createHash('sha256').update(buffer).digest('hex')
   if (expected.sha256 && expected.sha256 !== digest) {
-    throw new Error(`${path.basename(file)} sha256 不匹配（期望 ${expected.sha256.slice(0, 12)}…，实际 ${digest.slice(0, 12)}…）`)
+    throw new Error(
+      `${path.basename(file)} sha256 不匹配（期望 ${expected.sha256.slice(0, 12)}…，实际 ${digest.slice(0, 12)}…）`,
+    )
   }
   if (typeof expected.bytes === 'number' && expected.bytes !== buffer.byteLength) {
-    throw new Error(`${path.basename(file)} 字节数不匹配（期望 ${expected.bytes}，实际 ${buffer.byteLength}）`)
+    throw new Error(
+      `${path.basename(file)} 字节数不匹配（期望 ${expected.bytes}，实际 ${buffer.byteLength}）`,
+    )
   }
   return buffer
 }
@@ -165,7 +167,10 @@ function verifyBundle(sourceDir) {
   }
 
   const jsonlPath = path.join(sourceDir, 'standards.enriched.jsonl')
-  const lines = fs.readFileSync(jsonlPath, 'utf8').split('\n').filter((line) => line.trim())
+  const lines = fs
+    .readFileSync(jsonlPath, 'utf8')
+    .split('\n')
+    .filter((line) => line.trim())
   const expectedRecords = manifest.files['standards.enriched.jsonl'].records
   if (typeof expectedRecords === 'number' && lines.length !== expectedRecords) {
     throw new Error(`记录数不匹配（manifest ${expectedRecords}，实际 ${lines.length}）`)
@@ -173,9 +178,15 @@ function verifyBundle(sourceDir) {
 
   const reviewPath = path.join(sourceDir, 'review.csv')
   if (fs.existsSync(reviewPath)) {
-    const reviewRows = fs.readFileSync(reviewPath, 'utf8').split('\n').filter((line) => line.trim()).length - 1
+    const reviewRows =
+      fs
+        .readFileSync(reviewPath, 'utf8')
+        .split('\n')
+        .filter((line) => line.trim()).length - 1
     if (manifest.counts?.review !== reviewRows) {
-      throw new Error(`review.csv 行数不匹配（manifest ${manifest.counts?.review}，实际 ${reviewRows}）`)
+      throw new Error(
+        `review.csv 行数不匹配（manifest ${manifest.counts?.review}，实际 ${reviewRows}）`,
+      )
     }
   }
 
@@ -185,7 +196,11 @@ function verifyBundle(sourceDir) {
 function loadTaxonomy(sourceDir, manifest) {
   const taxonomyPath = path.join(sourceDir, 'taxonomy.json')
   const taxonomy = readJson(taxonomyPath)
-  if (!Array.isArray(taxonomy.axes) || !Array.isArray(taxonomy.specialties) || !Array.isArray(taxonomy.tags)) {
+  if (
+    !Array.isArray(taxonomy.axes) ||
+    !Array.isArray(taxonomy.specialties) ||
+    !Array.isArray(taxonomy.tags)
+  ) {
     throw new Error('taxonomy.json 结构不完整')
   }
   const tagKeys = new Set()
@@ -216,7 +231,9 @@ function loadTaxonomy(sourceDir, manifest) {
 function buildRecords(lines, taxonomyInfo) {
   const { tagKeys, specialtyPaths } = taxonomyInfo
   const core = []
-  const detailsByShard = new Map(Array.from({ length: SHARD_COUNT }, (_, i) => [i.toString(16), []]))
+  const detailsByShard = new Map(
+    Array.from({ length: SHARD_COUNT }, (_, i) => [i.toString(16), []]),
+  )
   const seenIds = new Set()
   const seenCodes = new Set()
   const axisOrder = new Map(taxonomyInfo.taxonomy.axes.map((axis, index) => [axis.id, index]))
@@ -381,7 +398,10 @@ function build(args) {
   const outDir = args.out
   const { manifest, lines } = verifyBundle(sourceDir)
   const taxonomyInfo = loadTaxonomy(sourceDir, manifest)
-  if (taxonomyInfo.manifestTaxonomyHash && taxonomyInfo.manifestTaxonomyHash !== taxonomyInfo.taxonomyHash) {
+  if (
+    taxonomyInfo.manifestTaxonomyHash &&
+    taxonomyInfo.manifestTaxonomyHash !== taxonomyInfo.taxonomyHash
+  ) {
     throw new Error(
       `taxonomy_hash 不匹配（manifest ${taxonomyInfo.manifestTaxonomyHash.slice(0, 12)}…，实际 ${taxonomyInfo.taxonomyHash.slice(0, 12)}…）`,
     )
@@ -403,7 +423,9 @@ function build(args) {
   const taxonomyInfoOut = fileInfo(taxonomyName, taxonomyText)
 
   if (coreInfo.gzipBytes > BUDGETS.coreGzip) {
-    throw new Error(`core gzip ${(coreInfo.gzipBytes / 1024 / 1024).toFixed(2)}MB 超出预算 ${(BUDGETS.coreGzip / 1024 / 1024).toFixed(2)}MB`)
+    throw new Error(
+      `core gzip ${(coreInfo.gzipBytes / 1024 / 1024).toFixed(2)}MB 超出预算 ${(BUDGETS.coreGzip / 1024 / 1024).toFixed(2)}MB`,
+    )
   }
   if (taxonomyInfoOut.gzipBytes > BUDGETS.taxonomyGzip) {
     throw new Error(`taxonomy gzip 超出预算`)
@@ -421,9 +443,14 @@ function build(args) {
   }
   detailInfos.sort((a, b) => a.shard.localeCompare(b.shard))
 
-  const totalGzip = coreInfo.gzipBytes + taxonomyInfoOut.gzipBytes + detailInfos.reduce((sum, item) => sum + item.gzipBytes, 0)
+  const totalGzip =
+    coreInfo.gzipBytes +
+    taxonomyInfoOut.gzipBytes +
+    detailInfos.reduce((sum, item) => sum + item.gzipBytes, 0)
   if (totalGzip > BUDGETS.totalGzip) {
-    throw new Error(`数据包 gzip 总量 ${(totalGzip / 1024 / 1024).toFixed(2)}MB 超出预算 ${(BUDGETS.totalGzip / 1024 / 1024).toFixed(2)}MB`)
+    throw new Error(
+      `数据包 gzip 总量 ${(totalGzip / 1024 / 1024).toFixed(2)}MB 超出预算 ${(BUDGETS.totalGzip / 1024 / 1024).toFixed(2)}MB`,
+    )
   }
 
   const meta = {
@@ -493,7 +520,11 @@ function prune(outDir, meta) {
     keepDetailDirs.add(path.posix.dirname(item.name))
   }
   for (const entry of fs.readdirSync(outDir, { withFileTypes: true })) {
-    if (entry.isFile() && /^(core|taxonomy)\.[0-9a-f]{8}\.json$/.test(entry.name) && !keep.has(entry.name)) {
+    if (
+      entry.isFile() &&
+      /^(core|taxonomy)\.[0-9a-f]{8}\.json$/.test(entry.name) &&
+      !keep.has(entry.name)
+    ) {
       fs.rmSync(path.join(outDir, entry.name), { force: true })
     }
   }
@@ -541,8 +572,11 @@ function check(args) {
     const codeKey = `${row.codeNorm}|${row.kind}`
     if (codes.has(codeKey)) throw new Error(`core code_norm + kind 重复: ${codeKey}`)
     codes.add(codeKey)
-    for (const key of row.tags) if (!tagKeys.has(key)) throw new Error(`${row.id} 标签不存在: ${key}`)
-    for (const specialtyPath of row.specs) if (!specialtyPaths.has(specialtyPath)) throw new Error(`${row.id} 专业不存在: ${specialtyPath}`)
+    for (const key of row.tags)
+      if (!tagKeys.has(key)) throw new Error(`${row.id} 标签不存在: ${key}`)
+    for (const specialtyPath of row.specs)
+      if (!specialtyPaths.has(specialtyPath))
+        throw new Error(`${row.id} 专业不存在: ${specialtyPath}`)
   }
 
   let detailCount = 0
@@ -558,7 +592,8 @@ function check(args) {
     }
     detailCount += details.length
   }
-  if (detailCount !== core.length) throw new Error(`详情总数 ${detailCount} 与 core ${core.length} 不匹配`)
+  if (detailCount !== core.length)
+    throw new Error(`详情总数 ${detailCount} 与 core ${core.length} 不匹配`)
   if (meta.counts.review !== core.filter((row) => row.review.length > 0).length) {
     throw new Error('meta.counts.review 与 core 不一致')
   }
