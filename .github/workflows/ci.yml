@@ -87,8 +87,11 @@ jobs:
 
       - name: 校验「势」tab 已包含（P2-7 回归）
         run: |
-          # 无 .env 时也应包含势 tab；若这里失败说明默认值被改回了 '=== true'
-          if ! grep -q "DlsMoment\|势" dist/index.html; then
-            echo "::error::dist/index.html 未包含「势」tab —— VITE_ENABLE_MOMENT_TAB 默认值回归"
+          # 「势」tab 只出现在工具详情页的条文页签里（DlsMainLayout 的 docs 区），
+          # 首页是 SPA 外壳，从来不含它 —— 原先 grep dist/index.html 这条门禁
+          # 一加就是恒失败的（CI 从 2026-10-10 起没真跑过，所以没人发现）。
+          # 改成检查一个真实工具页，并顺带确认开关没被反成 '=== true'。
+          if ! grep -q "势" dist/tools/coord_convert/index.html; then
+            echo "::error::dist/tools/coord_convert/index.html 未包含「势」tab —— VITE_ENABLE_MOMENT_TAB 默认值回归"
             exit 1
           fi
