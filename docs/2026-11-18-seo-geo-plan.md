@@ -317,7 +317,7 @@
 | 2026-11-19 | P0 | robots / sitemap 对齐 | 已实施 | robots 补 `Disallow: /api/` 与 5 个 AI 引擎 UA；sitemap 改索引 + `sitemap-pages.xml`，`lastmod` 取 `git log -1 --format=%cs` 真实提交日（实测已分布到 10-13 / 10-15 / 11-09，不再是构建日） |
 | 2026-11-20 | P0 | `llms.txt` + `.md` MIME | 已实施 | 新增 `scripts/build-llms.mjs`（接入 `npm run build`）：`llms.txt` 28 工具 48 行 + 标准库版本号，`llms-full.txt` 125 篇 / 159k 字；`.md`/`.txt`/`.xml` MIME 在 nginx 与预渲染静态服务两侧都补了 |
 | 2026-11-21 | P0 | 法/术/器 进 HTML | 已实施 | `DlsMainLayout` 文档区改「四篇全渲染 + 非激活 `hidden`」，tab 仍是视觉切换。实测 `/tools/coord_convert` 产物：`EPSG` ×2、`proj4` ×4 |
-| 2026-11-22 | P0 | 部署 6 工具 + 线上复验 | 待部署 | 本地 28 = 线上 28 需上线后按 11-22 的 curl 清单复验；预渲染路由数 34 |
+| 2026-11-22 | P0 | 部署 6 工具 + 线上复验 | 已上线 | 2026-12-05 发布：34 条预渲染路由、标准库入口、`llms.txt`/`llms-full.txt`、真 404、`.md` → `text/markdown`；线上无 `.env` 的构建产物已复验。详见 `docs/2026-12-05-production-deploy.md` |
 | 2026-11-24 | P1 | 六段式事实块（首批 8 工具） | 待办 | |
 | 2026-11-26 | P1 | FAQ / Breadcrumb schema | 待办 | |
 | 2026-11-27 | P1 | 28 张 OG 图 | 待办 | |
