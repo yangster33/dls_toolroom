@@ -44,7 +44,11 @@ jobs:
 
   e2e:
     name: E2E (Playwright)
-    runs-on: ubuntu-latest
+    # 钉住 24.04：ubuntu-latest 已滚到 26.04，而 Playwright 1.55 没有
+    # ubuntu26.04-x64 的 chromium 构建，install 会直接
+    # 「ERROR: Playwright does not support chromium on ubuntu26.04-x64」秒退。
+    # 升 Playwright 到发布支持 26.04 的版本后，再把这里改回 ubuntu-latest。
+    runs-on: ubuntu-24.04
     needs: verify
     # 安装 + 12 个 spec 的正常耗时在 5 分钟内；给足余量但别让卡死的下载烧 6 小时
     timeout-minutes: 25
@@ -58,14 +62,20 @@ jobs:
 
       - run: npm ci
 
-      # 「安装 chromium」这一步在 run #17 首次跑到时就 1 秒退出（exit code 1），
-      # 一条测试都没跑。原因只能从日志正文看，而日志要授权下载，所以这里改成
-      # 自带诊断：系统依赖尽力装（runner 镜像通常已带齐运行库），浏览器本体必须装；
-      # 失败时把输出逐行写成 ::error::，报错原文就会挂到公开的 check-run annotations 上。
+      # 平台漂移会让 browser 安装直接不成立（见上面 runs-on 的说明），
+      # 所以先落一行系统指纹，出问题一眼能看出来跑在哪个发行版上。
+      - name: 记录运行环境
+        run: |
+          . /etc/os-release && echo "runner: $PRETTY_NAME ($(uname -m))"
+          echo "node $(node -v) · npm $(npm -v) · $(npx playwright --version)"
+
+      # 这一步自带诊断的由来：run #17 它 1 秒退出，日志正文要授权下载、本地读不到，
+      # 于是把输出逐行写成 ::error:: —— run #18 的注解里就是靠这个拿到
+      # 「Playwright does not support chromium on ubuntu26.04-x64」这句话的。
+      # 保留这套诊断：平台/网络再漂移时，报错原文会直接挂在 check-run annotations 上。
       - name: 安装 chromium
         run: |
           set -o pipefail
-          echo "node $(node -v) · npm $(npm -v) · $(npx playwright --version)"
 
           install_deps() {
             npx playwright install-deps chromium
@@ -96,7 +106,14 @@ jobs:
         run: npm run build-only
 
       - name: 运行 E2E
-        run: npx playwright test
+        run: |
+          set -o pipefail
+          if ! npx playwright test 2>&1 | tee /tmp/e2e.log; then
+            echo "::error::E2E 有失败，摘要（含失败的 spec 与断言）如下："
+            grep -E '✘|×|failed|passed|Error:|Expected|Received|Timeout' /tmp/e2e.log \
+              | tail -40 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
         env:
           # 强制走 chromium 而非 msedge（Linux runner 没有 Edge）
           PLAYWRIGHT_CHANNEL: chromium
